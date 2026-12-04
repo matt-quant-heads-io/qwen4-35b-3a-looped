@@ -63,32 +63,44 @@ IFS='|' read -r TAG MODE PASSES CKPT <<< "${ARM}"
 [[ "${PASSES}" =~ ^[0-9]+$ ]] || die "passes must be an integer: '${PASSES}'"
 case "${MODE}" in
   stock)   [[ "${PASSES}" == 1 && "${CKPT,,}" == none ]] || die "stock arm must be passes=1 ckpt=none: '${ARM}'" ;;
-  looped)  [[ "${PASSES}" -ge 1 && "${PASSES}" -le 8 ]] || die "looped arm needs 1 <= passes <= 8: '${ARM}'"
+  looped)  [[ "${PASSES}" -ge 2 && "${PASSES}" -le 8 ]] || die "looped arm needs 2 <= passes <= 8 (with passes=1 the plugin loads no adapter and serves stock): '${ARM}'"
            [[ -f "${CKPT}" ]] || die "adapter checkpoint not found: ${CKPT}" ;;
   control) [[ "${PASSES}" == 1 ]] || die "control arm runs the single-pass topology (passes=1): '${ARM}'"
            [[ -f "${CKPT}" ]] || die "adapter checkpoint not found: ${CKPT}" ;;
   *) die "unknown arm mode '${MODE}' (stock|looped|control)" ;;
 esac
-[[ "${EFFORT}" =~ ^(none|minimal|low|medium|high|xhigh|max)$ ]] || die "effort must be one of none|minimal|low|medium|high|xhigh|max"
+[[ "${EFFORT}" =~ ^(low|high|xhigh)$ ]] || die "effort must be low|high|xhigh (the Qwen4 encoder's reasoning efforts; anything else is rejected per request or disables thinking)"
 
 mkdir -p "${OUT}"
 EXPORT="${OUT}/automationbench_${TAG}.json"
 SUMMARY="${OUT}/automationbench_${TAG}.summary.json"
 SERVE_LOG="${OUT}/serve_${TAG}.log"
 AB_LOG="${OUT}/auto-bench_${TAG}.log"
+RUN_META="${OUT}/automationbench_${TAG}.run.json"   # the run's own parameters, read back by write_summary
 
 # ---- summary: the harness export -> bench/-style summary.json (stdlib only, runs in isolated mode) ----
 write_summary() {
   [[ -f "${EXPORT}" ]] || die "no export JSON at ${EXPORT}"
   local harness_rev; harness_rev="$(git -C "${AB_HARNESS}" rev-parse --short HEAD 2>/dev/null || echo unknown)"
-  "${PY}" -I - "${EXPORT}" "${SUMMARY}" "${TAG}" "${MODE}" "${PASSES}" "${CKPT}" "${CONC}" "${harness_rev}" <<'PY'
-import json, sys
-export, out, tag, mode, passes, ckpt, conc, harness_rev = sys.argv[1:9]
+  "${PY}" -I - "${EXPORT}" "${SUMMARY}" "${TAG}" "${MODE}" "${PASSES}" "${CKPT}" "${CONC}" "${harness_rev}" "${RUN_META}" "${LIMIT}" "${AB_ALLOW_INCOMPLETE:-0}" <<'PY'
+import json, os, sys
+export, out, tag, mode, passes, ckpt, conc, harness_rev, run_meta_path, limit, allow_incomplete = sys.argv[1:12]
 data = json.load(open(export))
 tasks = data["tasks"]
 meta = data.get("meta", {})
 summ = data.get("summary", {})
 n = len(tasks)
+run_meta = json.load(open(run_meta_path)) if os.path.isfile(run_meta_path) else {}
+# A run whose model side failed still exports with rc=0 (such tasks only show as zero output tokens, score 0),
+# so refuse to summarise an incomplete or failure-ridden export instead of publishing it as a result.
+zero_out = sum(1 for t in tasks if int(t.get("output_tokens", 0) or 0) == 0)
+want = int(run_meta.get("limit", limit) or 0) or 600          # the public set: 6 domains x 100 tasks
+problems = []
+if n != want: problems.append(f"{n} tasks exported, expected {want}")
+if int(summ.get("total_tasks", n) or n) != n: problems.append("summary.total_tasks != len(tasks)")
+if zero_out > max(1, n // 33): problems.append(f"{zero_out} tasks produced no output tokens (model-side failures)")
+if problems and allow_incomplete != "1":
+    sys.exit("[automationbench] REFUSING to write a summary: " + "; ".join(problems) + " (AB_ALLOW_INCOMPLETE=1 overrides)")
 passed = sum(1 for t in tasks if t.get("passed"))
 public_domains = ("sales", "marketing", "operations", "support", "finance", "hr")
 by_domain = {}
@@ -114,15 +126,16 @@ summary = {
     "aborted": len(summ.get("aborted_tasks", []) or []),
     "tasks_with_errors": int(summ.get("tasks_with_errors", 0) or 0),
     "tasks_with_empty_responses": int(summ.get("tasks_with_empty_responses", 0) or 0),
+    "tasks_with_zero_output": zero_out,
     "mean_tokens": round(sum(out_tokens) / max(1, n), 1),
     "total_output_tokens": sum(out_tokens),
     "mean_steps": round(sum(steps) / max(1, n), 2),
     "hit_step_cap": sum(1 for s in steps if s >= int(meta.get("max_steps", 50) or 50)),
-    "total_tool_calls": int(summ.get("total_tool_calls", 0) or 0),
+    "total_tool_calls": sum(int(t.get("num_tool_calls", 0) or 0) for t in tasks),   # per task: the heal pass does not refresh the aggregate
     "reasoning_effort": meta.get("reasoning_effort"),
     "max_steps": meta.get("max_steps"),
     "toolset": meta.get("toolset"),
-    "max_concurrent": int(conc),
+    "max_concurrent": int(run_meta.get("max_concurrent", conc)),
     "domains": meta.get("domains"),
     "duration_seconds": meta.get("duration_seconds"),
     "harness": f"UpstageShareSpace/AutomationBench @ {harness_rev} (benchmark_version {meta.get('benchmark_version')})",
@@ -134,7 +147,7 @@ summary = {
 json.dump(summary, open(out, "w"), indent=1)
 print(f"[automationbench] {tag}: {passed}/{n} = {summary['acc_pct']}% (aborted {summary['aborted']}, "
       f"errors {summary['tasks_with_errors']}, mean {summary['mean_tokens']} output tok/task, "
-      f"mean {summary['mean_steps']} steps)", flush=True)
+      f"mean {summary['mean_steps']} steps, zero-output {zero_out})", flush=True)
 PY
 }
 
@@ -149,7 +162,7 @@ if [[ "${SUMMARY_ONLY}" == 1 ]]; then write_summary; exit 0; fi
 
 # ---- pre-flight: the GPU must be idle (orphan EngineCore processes keep memory) and the port free ----
 gpu_used_mib() { nvidia-smi --query-gpu=memory.used --format=csv,noheader,nounits -i "${GPU}" | tr -d ' '; }
-used="$(gpu_used_mib)"
+used="$(gpu_used_mib || true)"
 [[ "${used}" =~ ^[0-9]+$ ]] || die "could not read GPU ${GPU} memory via nvidia-smi"
 [[ "${used}" -lt 2048 ]] || die "GPU ${GPU} already has ${used} MiB in use (another job or an orphan EngineCore) -- refusing"
 "${PY}" -I -c 'import socket,sys; s=socket.socket(); s.bind(("127.0.0.1", int(sys.argv[1]))); s.close()' "${PORT}" 2>/dev/null \
@@ -157,8 +170,15 @@ used="$(gpu_used_mib)"
 
 # ---- server: same engine settings as bench/common.py build_engine(), one topology per server ----
 ple_host="$("${PY}" -I -c 'import json,sys; print("false" if json.load(open(sys.argv[1])).get("quantization_config") is not None else "true")' "${MODEL}/config.json")"
+# Never inherit topology settings from the caller's environment (bench/common.py clears them the same way):
+# a stale VLLM_LOOPED_CONTROL_T1=1 would silently turn a looped arm into the control topology.
+for v in $(env | sed -n 's/^\(VLLM_LOOPED_[A-Za-z0-9_]*\)=.*/\1/p'); do unset "${v}"; done
 SERVE_ENV=(CUDA_VISIBLE_DEVICES="${GPU}" HF_HOME="${HF_HOME}" HF_HUB_OFFLINE=1 VLLM_USE_BREAKABLE_CUDAGRAPH=0 VLLM_WORKER_MULTIPROC_METHOD=spawn)
-SERVE_ARGS=("${MODEL}" --served-model-name "${TAG}" --host 127.0.0.1 --port "${PORT}" --trust-remote-code --seed 0
+# --tokenizer-mode qwen4 for EVERY arm: vLLM auto-selects the native Qwen4 chat renderer only when the resolved
+# architecture is the stock class name (config/model.py); with the looped --hf-overrides below it would fall
+# back to the HF renderer, which has no chat template for this checkpoint (400 on every request), and even a
+# template would render prompts differently from stock. Explicit = identical rendering for all arms.
+SERVE_ARGS=("${MODEL}" --served-model-name "${TAG}" --host 127.0.0.1 --port "${PORT}" --trust-remote-code --seed 0 --tokenizer-mode qwen4
   --max-model-len 65536 --max-num-seqs 32 --gpu-memory-utilization 0.90 --disable-prefix-caching --disable-flashinfer-autotune
   --compilation-config '{"mode":0,"cudagraph_mode":"FULL_DECODE_ONLY"}'
   --additional-config '{"gdn_prefill_backend":"triton"}'
@@ -177,10 +197,17 @@ if [[ "${MODE}" != stock ]]; then
 fi
 
 SERVER_PID=""
+AB_PID=""
 proc_tree() { local p="$1"; echo "${p}"; local c; for c in $(pgrep -P "${p}" 2>/dev/null); do proc_tree "${c}"; done; }
-cleanup() {
-  local rc=$?
+cleanup() {  # cleanup EXIT|INT|TERM
+  local rc=$? why="${1:-EXIT}"
   trap - EXIT INT TERM
+  case "${why}" in INT) rc=130 ;; TERM) rc=143 ;; esac
+  if [[ -n "${AB_PID}" ]] && kill -0 "${AB_PID}" 2>/dev/null; then
+    log "stopping auto-bench pid ${AB_PID}"
+    # shellcheck disable=SC2046
+    kill -TERM $(proc_tree "${AB_PID}") 2>/dev/null || true
+  fi
   if [[ -n "${SERVER_PID}" ]] && kill -0 "${SERVER_PID}" 2>/dev/null; then
     local tree; tree="$(proc_tree "${SERVER_PID}" | tr '\n' ' ')"
     log "stopping server pid ${SERVER_PID} (tree: ${tree})"
@@ -199,7 +226,9 @@ cleanup() {
   if [[ "${u}" -lt 2048 ]]; then log "GPU ${GPU} released (${u} MiB used)"; else log "WARNING: GPU ${GPU} still has ${u} MiB in use -- check for orphan EngineCore processes"; fi
   exit "${rc}"
 }
-trap cleanup EXIT INT TERM
+trap 'cleanup EXIT' EXIT
+trap 'cleanup INT' INT
+trap 'cleanup TERM' TERM
 
 log "arm ${TAG} (${MODE}, passes=${PASSES}, ckpt=${CKPT}) on GPU ${GPU}, port ${PORT}; serve log ${SERVE_LOG}"
 env "${SERVE_ENV[@]}" "${VLLM_SERVE}" "${SERVE_ARGS[@]}" > "${SERVE_LOG}" 2>&1 < /dev/null &
@@ -212,13 +241,23 @@ until curl -sf "http://127.0.0.1:${PORT}/v1/models" 2>/dev/null | grep -q "\"${T
   sleep 10
 done
 log "server ready ($(grep -c 'engine ready\|Application startup complete' "${SERVE_LOG}" || true) startup markers)"
+# The engine-config line of the serve log must show the native renderer. Adapter arms must have resolved
+# to the plugin's class; the plugin loads VLLM_LOOPED_CKPT inside load_weights() and raises on a missing or
+# unreadable checkpoint (the server would have exited), and the only no-adapter path logs a WARNING
+# ("adapters remain zero-initialized") that reaches stderr. Its INFO "Loaded ... adapters" line does not
+# appear in vLLM logs (plugin logger outside the vllm namespace), so it is deliberately not required.
+grep -q "tokenizer_mode=qwen4" "${SERVE_LOG}" || die "server is not using the native Qwen4 chat renderer (no tokenizer_mode=qwen4 in ${SERVE_LOG})"
 if [[ "${MODE}" != stock ]]; then
-  grep -q "LoopedQwen4MoeForCausalLM" "${SERVE_LOG}" || die "looped arm requested but the serve log never mentions LoopedQwen4MoeForCausalLM"
+  grep -q "Resolved architecture: LoopedQwen4MoeForCausalLM" "${SERVE_LOG}" || die "adapter arm but the architecture did not resolve to LoopedQwen4MoeForCausalLM (see ${SERVE_LOG})"
+  grep -q "adapters remain zero-initialized" "${SERVE_LOG}" && die "the plugin served zero-initialised adapters (see ${SERVE_LOG})"
+else
+  grep -q "Resolved architecture: Qwen4MoeForConditionalGeneration" "${SERVE_LOG}" || die "stock arm did not resolve to Qwen4MoeForConditionalGeneration (see ${SERVE_LOG})"
+  grep -q "Loaded Looped" "${SERVE_LOG}" && die "stock arm but the serve log reports loaded loop adapters (see ${SERVE_LOG})"
 fi
 
 # ---- smoke: one request with a tool definition must come back with parsed tool_calls and a reasoning field ----
 "${PY}" -I - "${PORT}" "${TAG}" "${EFFORT}" <<'PY'
-import json, sys, urllib.request
+import json, sys, urllib.error, urllib.request
 port, tag, effort = sys.argv[1], sys.argv[2], sys.argv[3]
 url = f"http://127.0.0.1:{port}/v1/chat/completions"
 body = {
@@ -227,13 +266,16 @@ body = {
     "tools": [{"type": "function", "function": {"name": "get_weather", "description": "Get the current weather for a city",
                "parameters": {"type": "object", "properties": {"city": {"type": "string"}}, "required": ["city"]}}}],
     "reasoning_effort": effort,
-    "max_tokens": 4096,
+    "max_tokens": 16384,
 }
 ok_tool = ok_reason = False
 for attempt in range(3):
     req = urllib.request.Request(url, data=json.dumps(body).encode(), headers={"Content-Type": "application/json"})
-    with urllib.request.urlopen(req, timeout=900) as r:
-        resp = json.load(r)
+    try:
+        with urllib.request.urlopen(req, timeout=900) as r:
+            resp = json.load(r)
+    except urllib.error.HTTPError as e:
+        sys.exit(f"[smoke] FAILED: HTTP {e.code} from the server: {e.read().decode(errors='replace')[:800]}")
     choice = resp["choices"][0]
     msg = choice["message"]
     calls = msg.get("tool_calls") or []
@@ -260,9 +302,16 @@ AB_ARGS=(--model "${TAG}" --base-url "http://127.0.0.1:${PORT}/v1" --api chat_co
   --reasoning-effort "${EFFORT}" --max-concurrent "${CONC}" --max-steps "${STEPS}" --export-json "${EXPORT}")
 if [[ "${LIMIT}" -gt 0 ]]; then AB_ARGS+=(--num-examples "${LIMIT}"); fi
 log "running auto-bench (${LIMIT:-0} = all tasks when 0) -> ${EXPORT}; log ${AB_LOG}"
+printf '{"limit": %d, "max_concurrent": %d, "max_steps": %d, "reasoning_effort": "%s", "started_utc": "%s"}\n' \
+  "${LIMIT}" "${CONC}" "${STEPS}" "${EFFORT}" "$(date -u +%Y-%m-%dT%H:%M:%SZ)" > "${RUN_META}"
 (
   cd "${AB_HARNESS}"
   OPENAI_API_KEY=dummy exec "${UV}" run --no-sync auto-bench "${AB_ARGS[@]}"
-) > "${AB_LOG}" 2>&1
+) > "${AB_LOG}" 2>&1 &
+AB_PID=$!
+ab_rc=0; wait "${AB_PID}" || ab_rc=$?
+AB_PID=""
+(( ab_rc == 0 )) || die "auto-bench exited with rc=${ab_rc} (see ${AB_LOG})"
+kill -0 "${SERVER_PID}" 2>/dev/null || die "the vLLM server died during the run (see ${SERVE_LOG}); the export cannot be trusted"
 log "auto-bench finished (rc=0)"
 write_summary
