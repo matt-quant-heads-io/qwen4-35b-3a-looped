@@ -23,7 +23,8 @@ Generated code is executed by the vendored graders in subprocesses -- run under 
 
     scripts/as_grader.sh /opt/vllm/bin/python bench/ref_suites.py --arms "stock|stock|1|none" --out <dir>
 
-Writes `<out>/<suite>_<tag>.jsonl` and `<out>/<suite>_<tag>.summary.json` per suite and arm.
+Writes `<out>/<suite>_<tag>.jsonl` (one row per item: verdict, token counts and the decoded completion) and
+`<out>/<suite>_<tag>.summary.json` per suite and arm.
 """
 from __future__ import annotations
 
@@ -144,7 +145,10 @@ def main() -> None:
             fin = str(g.finish_reason or "stop")
             ok = bool(grade_item_for(sname, it, raw, thinking))
             qid = str(it.get("question_id") or it.get("task_id") or it.get("id") or idx)
-            per_suite[sname].append({"i": idx, "question_id": qid, "passed": ok, "tokens": len(g.token_ids), "finish": fin})
+            # The decoded completion is stored with the verdict so an item can be re-graded (or audited) without
+            # regenerating it; prompt_tokens is the rendered prompt length the request's max_tokens was derived from.
+            per_suite[sname].append({"i": idx, "question_id": qid, "passed": ok, "tokens": len(g.token_ids), "finish": fin,
+                                     "prompt_tokens": rendered[sname][idx][1], "raw": raw})
 
         for sname in todo:
             cfg = suites[sname]
