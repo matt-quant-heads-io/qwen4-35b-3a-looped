@@ -31,7 +31,19 @@ if [ ! -e "${SITE_PKGS}/sitecustomize.py" ]; then
   ln -s "${ROOT}/scripts/sandbox_sitecustomize.py" "${SITE_PKGS}/sitecustomize.py"
 fi
 
+# Pipeline knobs read by the vendored scripts (LOOPED_ROLLOUT_GPUS, LOOPED_ENGRAM_DISK_OFFLOAD,
+# LOOPED_VLLM_CACHE_BASE, LOOPED_ROLLOUT_MAX_NUM_SEQS, ...) are passed through when the caller
+# exported them; the two sandbox variables below are always set here and never inherited.
+PASSTHRU=()
+for k in $(compgen -e); do
+  case "${k}" in
+    LOOPED_SANDBOX_LIMITS|LOOPED_SANDBOX_TRUSTED) ;;
+    LOOPED_*) PASSTHRU+=("${k}=${!k}") ;;
+  esac
+done
+
 exec runuser -u grader -- env -i \
+  "${PASSTHRU[@]}" \
   HOME="${GRADER_HOME}" \
   XDG_CACHE_HOME="${GRADER_HOME}/.cache" \
   TRITON_CACHE_DIR="${GRADER_HOME}/.triton" \
