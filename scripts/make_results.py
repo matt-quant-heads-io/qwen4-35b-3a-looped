@@ -11,9 +11,9 @@ It never recomputes a score.  Arms or suites without a summary are shown as "—
 renders; the raw summaries and training logs are copied under results/raw/ so the numbers are reproducible
 from git without /dev/shm.
 
-Chart: grouped bars per benchmark, four arms in a fixed categorical order (stock blue, 2x orange, 3x aqua,
-control yellow -- the palette validated with the dataviz skill's checker; adjacent-pair CVD dE 11.8, hairline
-grid, legend + value labels because three of the hues sit below 3:1 on white).
+Chart: a scorecard in the style of the reference repo's assets/charts/01_hero_benchmark_comparison.png (one row per
+benchmark: stock / 2-pass / 3-pass bars, the control arm in the baseline column, average tokens and a gain pill),
+built as SVG and rasterised with rsvg-convert (apt-get install -y librsvg2-bin), as the reference script does.
 """
 from __future__ import annotations
 
@@ -283,77 +283,178 @@ def data_section(data: Path) -> str:
 
 
 # ----------------------------------------------------------------------------- chart
-def draw_chart(panels: Sequence[Tuple[str, List[Tuple[str, str, str]]]], summaries: Dict[Tuple[str, str], dict], out_png: Path) -> None:
-    import matplotlib
+# Scorecard in the style of the reference repo's assets/charts/01_hero_benchmark_comparison.png
+# (third_party/loopedqwen/scripts/generate_release_charts.py): dark panel, one row per benchmark with the
+# stock / 2-pass / 3-pass bars, the single-pass control in the baseline column, average tokens and a gain
+# pill.  Built as SVG and rasterised with rsvg-convert (librsvg2-bin), exactly like the reference script.
+SVG_W = 1060
+BG_PANEL, BG_PANEL_ALT, BORDER, GRIDC = "#111A2E", "#16223B", "#28395E", "#1E2D4D"
+TXT, LIGHT, SUB = "#F8FAFC", "#E2E8F0", "#CBD5E1"
+C_STOCK_BAR, C_T2, C_T3, C_CTRL, C_GREEN, C_CORAL = "#475569", "#38BDF8", "#A78BFA", "#FBBF24", "#34D399", "#FB7185"
+FONT_SANS = "Inter, SF Pro Display, Ubuntu Sans, Ubuntu, DejaVu Sans, Helvetica Neue, Arial, sans-serif"
+FONT_MONO = "JetBrains Mono, SF Mono, Ubuntu Mono, DejaVu Sans Mono, Menlo, monospace"
+# category label per suite (the item count comes from the summaries)
+CATEGORY = {
+    "gpqa_diamond": "PhD science", "healthbench_professional": "Health rubric†", "automationbench_public": "Agentic tools‡",
+    "humaneval_plus_direct": "No-think code", "mbpp_plus_direct": "No-think code", "humaneval_plus_think": "CoT code",
+    "mbpp_plus_think": "CoT code", "humanevalfix_think": "Bug repair", "mmlu_pro_500": "Knowledge",
+    "livecodebench_v6_full": "Competitive coding", "aime_2024_official": "Math", "aime_2025_official": "Math",
+}
 
-    matplotlib.use("Agg")
-    import matplotlib.pyplot as plt
-    from matplotlib.patches import FancyBboxPatch, Patch, Rectangle
 
-    fig_w, fig_h, dpi = 15.0, 9.0, 200
-    fig = plt.figure(figsize=(fig_w, fig_h), dpi=dpi, facecolor=SURFACE)
-    plt.rcParams["font.family"] = "DejaVu Sans"
-    left, width = 0.055, 0.925
-    layout = [(0.57, 0.30), (0.10, 0.34)]  # (bottom, height) in figure fraction, top panel first
-    y_max = 108.0
+def _esc(s: str) -> str:
+    import html
 
-    for (title, groups), (bottom, height) in zip(panels, layout):
-        ax = fig.add_axes([left, bottom, width, height], facecolor=SURFACE)
-        n = len(groups)
-        ax.set_xlim(-0.5, n - 0.5)
-        ax.set_ylim(0, y_max)
-        ax_w_px = width * fig_w * dpi
-        ax_h_px = height * fig_h * dpi
-        dx = n / ax_w_px  # data units per px
-        dy = y_max / ax_h_px
-        group_px = ax_w_px / n
-        bar_px = min(24.0, max(6.0, (0.70 * group_px - 3 * 2) / len(ARMS)))
-        bar_w, gap = bar_px * dx, 2 * dx
-        total = len(ARMS) * bar_w + (len(ARMS) - 1) * gap
-        r_px = min(4.0, bar_px / 2)
-        for gi, (suite, label, _note) in enumerate(groups):
-            start = gi - total / 2
-            for ai, (arm, _arm_label) in enumerate(ARMS):
-                x0 = start + ai * (bar_w + gap)
-                v = score_of(summaries.get((suite, arm)))
-                if v is None:
-                    ax.text(x0 + bar_w / 2, 1.0, "—", ha="center", va="bottom", fontsize=7, color=TEXT2)
-                    continue
-                h_px = v / dy
-                if h_px >= 2 * r_px + 2:
-                    # 4px rounded data-end; the box extends below the baseline and is clipped there -> square bottom
-                    patch = FancyBboxPatch((x0, -r_px * dy), bar_w, v + r_px * dy,
-                                           boxstyle=f"round,pad=0,rounding_size={r_px * dx}", mutation_aspect=dy / dx,
-                                           facecolor=COLORS[arm], edgecolor="none", linewidth=0, clip_on=True)
-                else:
-                    patch = Rectangle((x0, 0), bar_w, v, facecolor=COLORS[arm], edgecolor="none", linewidth=0)
-                ax.add_patch(patch)
-                ax.text(x0 + bar_w / 2, v + 1.2, f"{v:.1f}", ha="center", va="bottom", fontsize=6.3, color=TEXT2)
-        ax.set_xticks(range(n))
-        ax.set_xticklabels([f"{lab}\n{note}" for _s, lab, note in groups], fontsize=7.6, color=TEXT1, linespacing=1.25)
-        ax.tick_params(axis="x", length=0, pad=6)
-        ax.set_yticks(range(0, 101, 20))
-        ax.set_yticklabels([str(t) for t in range(0, 101, 20)], fontsize=7, color=TEXT2)
-        ax.tick_params(axis="y", length=0, pad=4)
-        ax.yaxis.grid(True, color=GRID, linewidth=0.6, zorder=0)
-        ax.set_axisbelow(True)
-        for side in ("top", "right", "left"):
-            ax.spines[side].set_visible(False)
-        ax.spines["bottom"].set_color(GRID)
-        ax.spines["bottom"].set_linewidth(0.6)
-        ax.set_ylabel("accuracy / score (%)", fontsize=7.5, color=TEXT2, labelpad=6)
-        ax.set_title(title, loc="left", fontsize=9.5, color=TEXT1, pad=8)
+    return html.escape(str(s), quote=True)
 
-    handles = [Patch(facecolor=COLORS[a], edgecolor="none", label=lab) for a, lab in ARMS]
-    fig.legend(handles=handles, loc="upper right", bbox_to_anchor=(0.98, 0.985), ncol=len(ARMS), frameon=False,
-               fontsize=8.5, handlelength=1.2, handleheight=0.9, labelcolor=TEXT1)
-    fig.text(0.055, 0.965, "Looped Qwen4-35B-A3B — stock vs 2x vs 3x loops vs single-pass LoRA control", fontsize=12.5, color=TEXT1, weight="bold")
-    fig.text(0.055, 0.937, "Same BF16 base and sampling for every arm; 1x is the stock model by the parity proof. "
-             "† non-official grader (stock Qwen4 at low effort), not comparable to the published chart.  "
-             "‡ public Zapier set, not the private AutomationBench-AA.  — = not run.",
-             fontsize=7.6, color=TEXT2)
-    fig.savefig(out_png, dpi=dpi, facecolor=SURFACE)
-    plt.close(fig)
+
+def _fmt_tok(v: Optional[float]) -> str:
+    if v is None:
+        return "—"
+    if v >= 10000:
+        return f"{v / 1000:.1f}k"
+    return f"{v:,.0f}"
+
+
+def build_scorecard_svg(rows: List[Tuple[str, str, str]], summaries: Dict[Tuple[str, str], dict], *, title: str, subtitle: str,
+                        kicker: str, footer_left: str, footer_right: str, note: str) -> str:
+    """One row per benchmark: stock / 2x / 3x bars (control in its own column), avg tokens stock -> best looped, gain pill."""
+    arms = [a for a, _ in ARMS]
+    data = []
+    for suite, label, _note in rows:
+        vals = {a: score_of(summaries.get((suite, a))) for a in arms}
+        toks = {a: (summaries.get((suite, a)) or {}).get("mean_tokens") for a in arms}
+        n = next((s.get("n") for a in arms if (s := summaries.get((suite, a))) is not None), None)
+        data.append({"suite": suite, "label": label, "n": n, "vals": vals, "toks": toks})
+
+    present = [v for d in data for v in d["vals"].values() if v is not None]
+    vmin = 0.0 if not present else float(max(0, min(90, 10 * ((min(present) - 3) // 10))))
+    vmax = 100.0
+    row_h = 94
+    px, py, pw = 36, 178, SVG_W - 72
+    hy = py + 34
+    ph = 34 + 16 + 46 + row_h * len(data) + 10
+    H = py + ph + 36 + 44 + 60
+    col_bench, bar_x, bar_w, col_ctrl, col_tok, col_delta = 58, 284, 262, 648, 758, 906
+
+    def w_for(v: float) -> float:
+        return max(10.0, (v - vmin) / (vmax - vmin) * bar_w)
+
+    parts: List[str] = []
+    legend = [(36, C_STOCK_BAR, TXT, "Stock Qwen4-35B-A3B (1x)"), (268, "url(#t2Grad)", TXT, "Looped (2 passes)"),
+              (456, "url(#t3Grad)", TXT, "Looped (3 passes)"), (644, C_CTRL, C_CTRL, "Control: same LoRA, 1 pass")]
+    ly = 156
+    for lx, fill, tc, lab in legend:
+        stroke = ' stroke="#94A3B8" stroke-width="1"' if fill == C_STOCK_BAR else ""
+        parts.append(f'<rect x="{lx}" y="{ly - 12}" width="17" height="15" rx="4" fill="{fill}"{stroke}/>')
+        parts.append(f'<text x="{lx + 24}" y="{ly + 1}" font-family="{FONT_SANS}" font-size="15" font-weight="600" fill="{tc}">{_esc(lab)}</text>')
+    parts.append(f'<rect x="{px}" y="{py}" width="{pw}" height="{ph}" rx="14" fill="{BG_PANEL}" stroke="{BORDER}" stroke-width="1.2"/>')
+    for x, lab, col, anchor in ((col_bench, "BENCHMARK", C_T2, "start"), (bar_x, f"ACCURACY ({vmin:.0f}%–100%)", C_T2, "start"),
+                                (col_ctrl, "CONTROL", C_CTRL, "start"), (col_tok, "AVG TOKENS", C_GREEN, "start"), (col_delta + 49, "GAIN", TXT, "middle")):
+        parts.append(f'<text x="{x}" y="{hy}" text-anchor="{anchor}" font-family="{FONT_MONO}" font-size="12.5" font-weight="700" letter-spacing="1" fill="{col}">{_esc(lab)}</text>')
+    parts.append(f'<line x1="{px + 18}" y1="{hy + 14}" x2="{px + pw - 18}" y2="{hy + 14}" stroke="{BORDER}" stroke-width="1.2"/>')
+    tick = int(vmin) + 10
+    while tick <= 100:
+        gx = bar_x + w_for(tick) if tick > vmin else bar_x
+        parts.append(f'<line x1="{gx:.1f}" y1="{hy + 16}" x2="{gx:.1f}" y2="{py + ph - 28}" stroke="{GRIDC}" stroke-width="1" stroke-dasharray="3,4"/>')
+        parts.append(f'<text x="{gx:.1f}" y="{py + ph - 9}" text-anchor="middle" font-family="{FONT_MONO}" font-size="12" fill="{SUB}">{tick}%</text>')
+        tick += 10
+
+    for idx, d in enumerate(data):
+        ry = hy + 46 + idx * row_h
+        if idx > 0:
+            parts.append(f'<line x1="{px + 18}" y1="{ry - 26}" x2="{px + pw - 18}" y2="{ry - 26}" stroke="{GRIDC}" stroke-width="1"/>')
+        cat = CATEGORY.get(d["suite"], "")
+        cat_line = f"{cat} · {d['n']} items" if d["n"] else cat
+        parts.append(f'<text x="{col_bench}" y="{ry + 8}" font-family="{FONT_SANS}" font-size="17" font-weight="700" fill="{TXT}">{_esc(d["label"].replace(" †", "").replace(" ‡", ""))}</text>')
+        parts.append(f'<text x="{col_bench}" y="{ry + 29}" font-family="{FONT_SANS}" font-size="13.5" fill="{SUB}">{_esc(cat_line)}</text>')
+        v = d["vals"]
+        bars = [("stock", C_STOCK_BAR, LIGHT, "", ry - 14), ("loop_t2", "url(#t2Grad)", C_T2, " (2p)", ry + 4), ("loop_t3", "url(#t3Grad)", C_T3, " (3p)", ry + 22)]
+        for arm, fill, tcol, tag, by in bars:
+            val = v.get(arm)
+            if val is None:
+                parts.append(f'<text x="{bar_x}" y="{by + 12}" font-family="{FONT_MONO}" font-size="13" fill="{SUB}">— {tag.strip() or "stock"} pending</text>')
+                continue
+            wv = w_for(val)
+            parts.append(f'<rect x="{bar_x}" y="{by}" width="{wv:.1f}" height="15" rx="4" fill="{fill}"/>')
+            parts.append(f'<text x="{bar_x + wv + 8:.1f}" y="{by + 12}" font-family="{FONT_MONO}" font-size="13.5" font-weight="{700 if arm != "stock" else 600}" fill="{tcol}">{val:.1f}%{tag}</text>')
+        # control column (baseline-style column of the reference chart)
+        cv = v.get("control_t1")
+        if cv is not None:
+            parts.append(f'<text x="{col_ctrl}" y="{ry + 8}" font-family="{FONT_MONO}" font-size="14.5" font-weight="700" fill="{C_CTRL}">{cv:.1f}%</text>')
+            parts.append(f'<text x="{col_ctrl}" y="{ry + 27}" font-family="{FONT_MONO}" font-size="12.5" fill="{SUB}">{_esc(_fmt_tok(d["toks"].get("control_t1")))} tok</text>')
+        else:
+            parts.append(f'<text x="{col_ctrl}" y="{ry + 18}" font-family="{FONT_MONO}" font-size="15" fill="{SUB}">—</text>')
+        # best looped arm (ties -> 2 passes, the cheaper one) drives the tokens column and the gain pill
+        looped = [(a, v[a]) for a in ("loop_t2", "loop_t3") if v.get(a) is not None]
+        best = max(looped, key=lambda t: (t[1], t[0] == "loop_t2")) if looped else None
+        st, sv = d["toks"].get("stock"), v.get("stock")
+        if best and st is not None and d["toks"].get(best[0]) is not None:
+            lt = d["toks"][best[0]]
+            tag = "2p" if best[0] == "loop_t2" else "3p"
+            parts.append(f'<text x="{col_tok}" y="{ry + 8}" font-family="{FONT_MONO}" font-size="13.5" font-weight="600" fill="{LIGHT}">{_esc(_fmt_tok(st))} → {_esc(_fmt_tok(lt))}</text>')
+            pct = (lt - st) / st * 100.0 if st else 0.0
+            parts.append(f'<text x="{col_tok}" y="{ry + 27}" font-family="{FONT_MONO}" font-size="13" font-weight="700" fill="{C_GREEN if pct <= 0 else C_T2}">{pct:+.0f}% tok ({tag})</text>')
+        elif st is not None:
+            parts.append(f'<text x="{col_tok}" y="{ry + 8}" font-family="{FONT_MONO}" font-size="13.5" font-weight="600" fill="{LIGHT}">{_esc(_fmt_tok(st))} tok</text>')
+            parts.append(f'<text x="{col_tok}" y="{ry + 27}" font-family="{FONT_MONO}" font-size="12.5" fill="{SUB}">looped pending</text>')
+        else:
+            parts.append(f'<text x="{col_tok}" y="{ry + 18}" font-family="{FONT_MONO}" font-size="15" fill="{SUB}">—</text>')
+        if best and sv is not None:
+            delta = best[1] - sv
+            pos = delta >= 0
+            p_bg, p_fg = ("#063E31", C_GREEN) if pos else ("#2C1424", C_CORAL)
+            label = f"{delta:+.1f} pts" if abs(delta) >= 0.05 else "ties"
+            parts.append(f'<rect x="{col_delta}" y="{ry - 4}" width="98" height="36" rx="8" fill="{p_bg}" stroke="{p_fg}" stroke-opacity="0.7" stroke-width="1.3"/>')
+            parts.append(f'<text x="{col_delta + 49}" y="{ry + 19}" text-anchor="middle" font-family="{FONT_MONO}" font-size="14" font-weight="700" fill="{p_fg}">{_esc(label)}</text>')
+        else:
+            parts.append(f'<rect x="{col_delta}" y="{ry - 4}" width="98" height="36" rx="8" fill="{BG_PANEL_ALT}" stroke="{BORDER}" stroke-width="1.3"/>')
+            parts.append(f'<text x="{col_delta + 49}" y="{ry + 19}" text-anchor="middle" font-family="{FONT_MONO}" font-size="13" fill="{SUB}">pending</text>')
+
+    ny = py + ph + 12
+    parts.append(f'<rect x="36" y="{ny}" width="{pw}" height="36" rx="8" fill="{BG_PANEL_ALT}" stroke="{BORDER}" stroke-width="1"/>')
+    parts.append(f'<text x="54" y="{ny + 23}" font-family="{FONT_SANS}" font-size="13.5" fill="{LIGHT}">{_esc(note)}</text>')
+    body = "\n".join(parts)
+    return f"""<svg xmlns="http://www.w3.org/2000/svg" width="{SVG_W}" height="{H}" viewBox="0 0 {SVG_W} {H}">
+  <defs>
+    <linearGradient id="bgGrad" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#090F1D"/><stop offset="55%" stop-color="#0E172B"/><stop offset="100%" stop-color="#091020"/>
+    </linearGradient>
+    <radialGradient id="topGlow" cx="18%" cy="0%" r="58%">
+      <stop offset="0%" stop-color="#38BDF8" stop-opacity="0.13"/><stop offset="100%" stop-color="#38BDF8" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="t2Grad" x1="0" y1="0" x2="1" y2="0"><stop offset="0%" stop-color="#0284C7"/><stop offset="100%" stop-color="#38BDF8"/></linearGradient>
+    <linearGradient id="t3Grad" x1="0" y1="0" x2="1" y2="0"><stop offset="0%" stop-color="#7C3AED"/><stop offset="100%" stop-color="#A78BFA"/></linearGradient>
+  </defs>
+  <rect width="{SVG_W}" height="{H}" fill="url(#bgGrad)"/>
+  <rect width="{SVG_W}" height="{H}" fill="url(#topGlow)"/>
+  <rect x="36" y="32" width="11" height="11" rx="3" fill="{C_T2}"/>
+  <text x="56" y="42" font-family="{FONT_MONO}" font-size="13" font-weight="700" letter-spacing="1.4" fill="{C_T2}">{_esc(kicker)}</text>
+  <text x="36" y="80" font-family="{FONT_SANS}" font-size="29" font-weight="800" fill="{TXT}" letter-spacing="-0.4">{_esc(title)}</text>
+  <text x="36" y="109" font-family="{FONT_SANS}" font-size="16" font-weight="400" fill="{SUB}">{_esc(subtitle)}</text>
+  <line x1="36" y1="127" x2="{SVG_W - 36}" y2="127" stroke="{BORDER}" stroke-width="1"/>
+  {body}
+  <line x1="36" y1="{H - 44}" x2="{SVG_W - 36}" y2="{H - 44}" stroke="{BORDER}" stroke-width="1"/>
+  <text x="36" y="{H - 19}" font-family="{FONT_SANS}" font-size="13" fill="{SUB}">{_esc(footer_left)}</text>
+  <text x="{SVG_W - 36}" y="{H - 19}" text-anchor="end" font-family="{FONT_MONO}" font-size="12.5" font-weight="600" fill="{C_T2}">{_esc(footer_right)}</text>
+</svg>
+"""
+
+
+def render_chart(rows: List[Tuple[str, str, str]], summaries: Dict[Tuple[str, str], dict], out_svg: Path, out_png: Path, *, demo: bool = False) -> None:
+    svg = build_scorecard_svg(
+        rows, summaries,
+        kicker="LOOPING RETROFIT ON FROZEN QWEN4-35B-A3B" + ("  ·  DEMO LAYOUT, SYNTHETIC NUMBERS" if demo else ""),
+        title="55M-param loop adapter: stock vs 2 and 3 passes" + (" (DEMO)" if demo else ""),
+        subtitle="Chart benchmarks + reference suites vs. stock Qwen4-35B-A3B and a matched single-pass LoRA control; same BF16 base, sampling and caps.",
+        footer_left="† HealthBench: non-official grader (stock Qwen4, low effort)  ·  ‡ AutomationBench: public Zapier set, not AutomationBench-AA",
+        footer_right=f"results/RESULTS.md  ·  commit {git_rev()}",
+        note="Tokens = mean new tokens per item (stock → best looped arm); 1x is the stock model by the parity proof; LoopCD off (omega 0.0).",
+    )
+    out_svg.write_text(svg, encoding="utf-8")
+    if shutil.which("rsvg-convert") is None:
+        raise SystemExit("rsvg-convert not found (apt-get install -y librsvg2-bin); the SVG was written but no PNG")
+    subprocess.run(["rsvg-convert", "-z", "2", str(out_svg), "-o", str(out_png)], check=True)
 
 
 # ----------------------------------------------------------------------------- report
@@ -371,6 +472,7 @@ def main() -> None:
     ap.add_argument("--data", default="/dev/shm/data/v3_bugopt")
     ap.add_argument("--logs", default="/dev/shm/logs")
     ap.add_argument("--out", default=str(ROOT / "results"))
+    ap.add_argument("--demo-layout", action="store_true", help="Render the chart with SYNTHETIC numbers to check the layout (never for results)")
     args = ap.parse_args()
 
     bench, runs, data, logs, out = Path(args.bench), Path(args.runs), Path(args.data), Path(args.logs), Path(args.out)
@@ -399,10 +501,21 @@ def main() -> None:
             shutil.copy2(meta, dst)
 
     # ---- chart
-    draw_chart([("Chart benchmarks", chart_rows), ("Reference suites (vendored vllm_eval_uncapped, full-external protocol)", ref_rows)],
-               summaries, out / "chart.png")
+    if args.demo_layout:
+        import random
 
-    # ---- markdown
+        rng = random.Random(0)
+        for suite, _l, _n in all_rows:
+            base = rng.uniform(35, 92)
+            for a in arms:
+                summaries[(suite, a)] = {"suite": suite, "arm": a, "acc_pct": round(min(100.0, base + rng.uniform(-6, 6)), 2),
+                                         "mean_tokens": round(rng.uniform(300, 30000), 1), "n": 100, "_path": "demo"}
+    render_chart(all_rows, summaries, out / "chart.svg", out / "chart.png", demo=bool(args.demo_layout))
+
+    # ---- markdown (never from the synthetic demo numbers)
+    if args.demo_layout:
+        print(f"[results] demo layout written to {out / 'chart.png'} (synthetic numbers; no RESULTS.md)")
+        return
     now = dt.datetime.now(dt.timezone.utc).strftime("%Y-%m-%d %H:%M UTC")
     md: List[str] = []
     md.append("# Looped Qwen4-35B-A3B: 1x / 2x / 3x gated-workspace adapter — results\n")
