@@ -64,7 +64,10 @@ from .modeling_looped_qwen3_5 import (
     validate_loop_cd_buffers,
 )
 
-logger = init_logger(__name__)
+# A child of the "vllm" logger: vLLM configures only that namespace (propagate=False), so a logger
+# named after this package would never reach the engine logs and the adapter-load line below could
+# not be checked by the benchmark drivers.
+logger = init_logger("vllm." + __name__)
 
 
 def _default_qwen4_geometry_for_layers(num_layers: int) -> Tuple[int, int, int]:

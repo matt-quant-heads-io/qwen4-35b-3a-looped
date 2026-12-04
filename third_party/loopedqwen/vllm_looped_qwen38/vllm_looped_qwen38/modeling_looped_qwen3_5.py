@@ -71,7 +71,10 @@ try:
 except ImportError:
     _vllm_get_forward_context = None
 
-logger = init_logger(__name__)
+# A child of the "vllm" logger: vLLM configures only that namespace (propagate=False), so a logger
+# named after this package would never reach the engine logs and the adapter-load line below could
+# not be checked by the benchmark drivers.
+logger = init_logger("vllm." + __name__)
 
 
 def _resolve_forward_context_query_start_loc() -> Optional[torch.Tensor]:
