@@ -504,6 +504,14 @@ open(out_path, "w").write(json.dumps(res))
 
 def _vllm_worker_env(ckpt: str, T: int, control_t1: bool) -> Dict[str, str]:
     env = os.environ.copy()
+    # The worker is an inline `python -c` interpreter. Under scripts/as_grader.sh (LOOPED_SANDBOX_LIMITS=1)
+    # the sandbox sitecustomize treats every `-c` child as generated code and caps its address space at
+    # 4 GiB, which kills the vLLM engine before it starts ("OpenBLAS error: Memory allocation still failed").
+    # The worker runs no generated code (candidates are executed by this process), so the limits are
+    # switched off for it and its engine processes only; this process keeps LOOPED_SANDBOX_LIMITS=1, which
+    # the graders' solution subprocesses inherit.
+    if env.get("LOOPED_SANDBOX_LIMITS") == "1":
+        env["LOOPED_SANDBOX_LIMITS"] = "0"
     env["VLLM_LOOPED_NUM_PASSES"] = "1" if control_t1 else str(T)
     if control_t1:
         env["VLLM_LOOPED_CONTROL_T1"] = "1"
