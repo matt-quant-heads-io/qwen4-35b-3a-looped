@@ -320,12 +320,30 @@ def main():
     ap.add_argument("--out", default="runs/qwen4_35b_v41")
     ap.add_argument("--seed", type=int, default=0)
     ap.add_argument("--dry-run", action="store_true")
+    ap.add_argument(
+        "--distributed",
+        action="store_true",
+        help="Data-parallel over MLX_WORLD_SIZE NCCL ranks (one GPU each). Every rank runs "
+        "--grad-accum micro-batches from its own sample stream; accumulated gradients are averaged "
+        "across ranks before clipping, so the effective batch is grad_accum * world_size. Rank 0 "
+        "owns logs, checkpoints and resume state.",
+    )
     args = ap.parse_args()
+
+    dist_group = None
+    rank, world = 0, 1
+    if args.distributed:
+        dist_group = mx.distributed.init(backend="nccl", strict=True)
+        rank, world = int(dist_group.rank()), int(dist_group.size())
+    is_main = rank == 0
+
+    def _rank_seed(step0: int = 0) -> int:
+        return args.seed + 7919 * rank + 104729 * step0
 
     out = Path(args.out)
     out.mkdir(parents=True, exist_ok=True)
-    rng = random.Random(args.seed)
-    mx.random.seed(args.seed)
+    rng = random.Random(_rank_seed())
+    mx.random.seed(args.seed)  # identical adapter init on every rank; re-seeded per rank below
     if args.delta_chunk_size > 0:
         install_chunked_gated_delta_training(args.delta_chunk_size)
 
@@ -372,12 +390,15 @@ def main():
     if args.resume:
         model.load_adapters(args.resume, strict=False)
         print(f"resumed / warm-started Qwen4 adapters from {args.resume}", flush=True)
+    if world > 1:
+        mx.random.seed(_rank_seed() + 1)  # per-rank dropout / elision randomness
 
     model.train()
     print(
         f"LoopedQwen4 initialized ({n_layers}L -> prelude 0..{cs - 1}, core {cs}..{ce - 1}, coda {ce}..{n_layers - 1}, "
         f"coda_lora={coda_l}, delta_rms_match={cfg.delta_rms_match}, control_t1={cfg.control_t1}): "
-        f"{model.num_trainable_parameters():,} trainable params",
+        f"{model.num_trainable_parameters():,} trainable params"
+        + (f" [distributed rank {rank}/{world}, effective batch {args.grad_accum * world}]" if world > 1 else ""),
         flush=True,
     )
 
@@ -552,9 +573,10 @@ def main():
                 "prog_gain_t3": round(n_t2 - n_t3, 5),
                 **model.gate_diagnostics(),
             }
-            with val_log_path.open("a") as vf:
-                vf.write(json.dumps(vrec) + "\n")
-            print(f"[val step {cur_step:4d}] {json.dumps(vrec)}", flush=True)
+            if is_main:
+                with val_log_path.open("a") as vf:
+                    vf.write(json.dumps(vrec) + "\n")
+                print(f"[val step {cur_step:4d}] {json.dumps(vrec)}", flush=True)
             return vrec
         finally:
             if was_tr:
@@ -566,7 +588,12 @@ def main():
     if args.auto_resume and resume_st_path.exists() and resume_meta_path.exists():
         meta_blob = pickle.loads(resume_meta_path.read_bytes())
         start_step = int(meta_blob["next_step"])
-        rng.setstate(meta_blob["rng_state"])
+        if world > 1:
+            # the saved state is rank 0's stream; every rank needs its own after a resume
+            rng = random.Random(_rank_seed(start_step))
+            mx.random.seed(_rank_seed(start_step) + 1)
+        else:
+            rng.setstate(meta_blob["rng_state"])
         saved_arrays = dict(mx.load(str(resume_st_path)))
         model.load_weights([(k[6:], v) for k, v in saved_arrays.items() if k.startswith("model.")], strict=False)
         for gname, keys, opt, _ in opt_groups:
@@ -818,6 +845,31 @@ def main():
                 del anchor, s0, stem_cap, grads, flat_g, ref_idx, ref_top_lp, ref_taps, ref_stop_lp, ce_ao_ref, ce_prev_ref
                 mx.clear_cache()
 
+            if world > 1:
+                # Average the accumulated micro-batch gradients across ranks (same mean as a
+                # single process with grad_accum * world micro-batches), plus the logged scalars
+                # so every rank sees the same loss / non-finite verdict.
+                accum_grads = {
+                    k: mx.distributed.all_sum(v, group=dist_group) / float(world) for k, v in accum_grads.items()
+                }
+                stat_vec = mx.array(
+                    [
+                        sum(step_losses) / len(step_losses),
+                        sum(step_kls) / len(step_kls),
+                        sum(step_mtps) / len(step_mtps),
+                        sum(step_taps) / len(step_taps),
+                        sum(step_margins) / len(step_margins),
+                        sum(step_progs) / len(step_progs),
+                    ],
+                    dtype=mx.float32,
+                )
+                stat_vec = mx.distributed.all_sum(stat_vec, group=dist_group) / float(world)
+                mx.eval(*accum_grads.values(), stat_vec)
+                sv = stat_vec.tolist()
+                step_losses, step_kls, step_mtps, step_taps, step_margins, step_progs = (
+                    [sv[0]], [sv[1]], [sv[2]], [sv[3]], [sv[4]], [sv[5]]
+                )
+
             # Per-group norm clipping so LoRA norms never starve 1D gate gradients
             non_lora_keys = [k for k in accum_grads if not _is_lora_group(k)]
             lora_keys_all = [k for k in accum_grads if _is_lora_group(k)]
@@ -858,6 +910,13 @@ def main():
             mx.clear_cache()
 
             gdiag = model.gate_diagnostics()
+            if not is_main:
+                # non-main ranks hold identical parameters; only rank 0 logs and writes files
+                if args.val_every > 0 and ((step + 1) % args.val_every == 0 or step + 1 == args.steps):
+                    _run_val(step + 1)
+                if args.dry_run and step >= 1:
+                    break
+                continue
             rec = {
                 "step": step,
                 "lora_frozen": lora_frozen,
@@ -922,10 +981,19 @@ def main():
             if args.dry_run and step >= 1:
                 break
 
-    if resume_st_path.exists():
+    if is_main and resume_st_path.exists():
         resume_st_path.unlink()
-    if resume_meta_path.exists():
+    if is_main and resume_meta_path.exists():
         resume_meta_path.unlink()
+    if world > 1:
+        # Consistency check (and final barrier): replicas must hold identical adapters.
+        drift = mx.array(0.0, dtype=mx.float32)
+        for v in model.trainable_state().values():
+            vm = mx.distributed.all_sum(v.astype(mx.float32), group=dist_group) / float(world)
+            drift = mx.maximum(drift, mx.max(mx.abs(v.astype(mx.float32) - vm)))
+        mx.eval(drift)
+        if is_main:
+            print(f"[distributed] max cross-rank adapter drift: {float(drift.item()):.3e}", flush=True)
     print("done")
 
 
