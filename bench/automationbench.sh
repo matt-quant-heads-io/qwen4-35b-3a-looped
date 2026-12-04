@@ -1,0 +1,268 @@
+#!/usr/bin/env bash
+# AutomationBench (public Zapier set: 6 domains x 100 tasks) for ONE arm.
+#
+# The upstream harness (UpstageShareSpace/AutomationBench, clone at ${AB_HARNESS}, `auto-bench` CLI) drives
+# an OpenAI-compatible chat-completions endpoint with function-calling tools and scores every task by its
+# assertions over a simulated tool world that runs in-process (no containers needed).  This script
+#   1. serves one arm with the vLLM OpenAI server on one GPU (engine settings = bench/common.py),
+#   2. waits for the server, smoke-tests tool calling + reasoning parsing through the OpenAI API,
+#   3. runs `auto-bench` against it (export JSON = the harness's own result file),
+#   4. writes <out>/automationbench_<tag>.summary.json in the shape of the other bench/ summaries,
+#   5. stops the server and verifies the GPU memory is released.
+#
+#   bench/automationbench.sh --arm "stock|stock|1|none"      --gpu 4 --port 8001 --out /dev/shm/bench/stock/automationbench
+#   bench/automationbench.sh --arm "loop_t2|looped|2|$CKPT"   --gpu 5 --port 8002 --out /dev/shm/bench/loop_t2/automationbench
+#   bench/automationbench.sh --arm "loop_t3|looped|3|$CKPT"   --gpu 6 --port 8003 --out /dev/shm/bench/loop_t3/automationbench
+#   bench/automationbench.sh --arm "control_t1|control|1|$CTRL" --gpu 7 --port 8004 --out /dev/shm/bench/control_t1/automationbench
+#   bench/automationbench.sh --summary-only --arm "..." --out <dir>       # rebuild the summary from an existing export
+#
+# Protocol, identical for every arm (never change it between arms): toolset `api`, reasoning_effort xhigh
+# (passed by the harness on every request; the Qwen4 chat template honours it), step cap 50, 24 concurrent
+# tasks, sampling = the model's generation_config.json (temperature 1.0 / top_p 0.95 / top_k 20 = the model
+# card's thinking-mode settings; the harness sends no sampling overrides), 65,536-token context, no per-turn
+# max_tokens (harness default).  This is the PUBLIC set, not the AutomationBench-AA private variant on the
+# published chart -- label it as such.
+set -euo pipefail
+
+ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+MODEL="${MODEL:-/dev/shm/hf/hub/models--Qwen--Qwen4-35B-A3B/snapshots/849378c8db0d4537b7c6731738147378729d8920}"
+AB_HARNESS="${AB_HARNESS:-/tmp/AutomationBench}"
+VLLM_SERVE="${VLLM_SERVE:-/opt/vllm/bin/vllm-serve}"
+PY="${PY:-/opt/vllm/bin/python}"
+UV="${UV:-/usr/local/bin/uv}"
+export HF_HOME="${HF_HOME:-/dev/shm/hf}" HF_HUB_OFFLINE=1
+export UV_CACHE_DIR="${UV_CACHE_DIR:-/dev/shm/uv_cache}" UV_LINK_MODE=copy UV_PYTHON_INSTALL_DIR="${UV_PYTHON_INSTALL_DIR:-/opt/uv_python}"
+
+ARM="" OUT="" GPU="" PORT="" LIMIT=0 CONC=24 STEPS=50 EFFORT=xhigh READY_TIMEOUT=2400 SUMMARY_ONLY=0
+usage() { sed -n '2,25p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'; exit 2; }
+die() { echo "[automationbench] ERROR: $*" >&2; exit 1; }
+log() { echo "[automationbench] $(date -u +%H:%M:%S) $*"; }
+
+while [[ $# -gt 0 ]]; do
+  case "$1" in
+    --arm) ARM="$2"; shift 2 ;;
+    --out) OUT="$2"; shift 2 ;;
+    --gpu) GPU="$2"; shift 2 ;;
+    --port) PORT="$2"; shift 2 ;;
+    --limit) LIMIT="$2"; shift 2 ;;
+    --max-concurrent) CONC="$2"; shift 2 ;;
+    --max-steps) STEPS="$2"; shift 2 ;;
+    --effort) EFFORT="$2"; shift 2 ;;
+    --ready-timeout) READY_TIMEOUT="$2"; shift 2 ;;
+    --summary-only) SUMMARY_ONLY=1; shift ;;
+    -h|--help) usage ;;
+    *) die "unknown argument: $1" ;;
+  esac
+done
+[[ -n "${ARM}" && -n "${OUT}" ]] || usage
+
+# ---- arm spec: tag|mode|passes|ckpt (same grammar and checks as bench/common.py ArmSpec.parse) ----
+IFS='|' read -r TAG MODE PASSES CKPT <<< "${ARM}"
+[[ -n "${TAG}" && -n "${MODE}" && -n "${PASSES}" && -n "${CKPT}" ]] || die "arm spec must be tag|mode|passes|ckpt, got '${ARM}'"
+[[ "${TAG}" =~ ^[A-Za-z0-9_.-]+$ ]] || die "arm tag must be [A-Za-z0-9_.-]+: '${TAG}'"
+[[ "${PASSES}" =~ ^[0-9]+$ ]] || die "passes must be an integer: '${PASSES}'"
+case "${MODE}" in
+  stock)   [[ "${PASSES}" == 1 && "${CKPT,,}" == none ]] || die "stock arm must be passes=1 ckpt=none: '${ARM}'" ;;
+  looped)  [[ "${PASSES}" -ge 1 && "${PASSES}" -le 8 ]] || die "looped arm needs 1 <= passes <= 8: '${ARM}'"
+           [[ -f "${CKPT}" ]] || die "adapter checkpoint not found: ${CKPT}" ;;
+  control) [[ "${PASSES}" == 1 ]] || die "control arm runs the single-pass topology (passes=1): '${ARM}'"
+           [[ -f "${CKPT}" ]] || die "adapter checkpoint not found: ${CKPT}" ;;
+  *) die "unknown arm mode '${MODE}' (stock|looped|control)" ;;
+esac
+[[ "${EFFORT}" =~ ^(none|minimal|low|medium|high|xhigh|max)$ ]] || die "effort must be one of none|minimal|low|medium|high|xhigh|max"
+
+mkdir -p "${OUT}"
+EXPORT="${OUT}/automationbench_${TAG}.json"
+SUMMARY="${OUT}/automationbench_${TAG}.summary.json"
+SERVE_LOG="${OUT}/serve_${TAG}.log"
+AB_LOG="${OUT}/auto-bench_${TAG}.log"
+
+# ---- summary: the harness export -> bench/-style summary.json (stdlib only, runs in isolated mode) ----
+write_summary() {
+  [[ -f "${EXPORT}" ]] || die "no export JSON at ${EXPORT}"
+  local harness_rev; harness_rev="$(git -C "${AB_HARNESS}" rev-parse --short HEAD 2>/dev/null || echo unknown)"
+  "${PY}" -I - "${EXPORT}" "${SUMMARY}" "${TAG}" "${MODE}" "${PASSES}" "${CKPT}" "${CONC}" "${harness_rev}" <<'PY'
+import json, sys
+export, out, tag, mode, passes, ckpt, conc, harness_rev = sys.argv[1:9]
+data = json.load(open(export))
+tasks = data["tasks"]
+meta = data.get("meta", {})
+summ = data.get("summary", {})
+n = len(tasks)
+passed = sum(1 for t in tasks if t.get("passed"))
+public_domains = ("sales", "marketing", "operations", "support", "finance", "hr")
+by_domain = {}
+for t in tasks:
+    name = str(t.get("name", ""))
+    dom = name.split(".", 1)[0] if "." in name else "other"
+    if dom not in public_domains:
+        dom = "other"
+    d = by_domain.setdefault(dom, {"n": 0, "passed": 0})
+    d["n"] += 1
+    d["passed"] += 1 if t.get("passed") else 0
+for d in by_domain.values():
+    d["acc_pct"] = round(100.0 * d["passed"] / max(1, d["n"]), 2)
+out_tokens = [int(t.get("output_tokens", 0) or 0) for t in tasks]
+steps = [int(t.get("steps", 0) or 0) for t in tasks]
+summary = {
+    "suite": "automationbench_public",
+    "arm": tag, "mode": mode, "passes": int(passes), "ckpt": ckpt,
+    "n": n, "passed": passed,
+    "acc_pct": round(100.0 * passed / max(1, n), 2),
+    "avg_score_pct": round(100.0 * sum(float(t.get("score", 0.0) or 0.0) for t in tasks) / max(1, n), 2),
+    "by_domain": dict(sorted(by_domain.items())),
+    "aborted": len(summ.get("aborted_tasks", []) or []),
+    "tasks_with_errors": int(summ.get("tasks_with_errors", 0) or 0),
+    "tasks_with_empty_responses": int(summ.get("tasks_with_empty_responses", 0) or 0),
+    "mean_tokens": round(sum(out_tokens) / max(1, n), 1),
+    "total_output_tokens": sum(out_tokens),
+    "mean_steps": round(sum(steps) / max(1, n), 2),
+    "hit_step_cap": sum(1 for s in steps if s >= int(meta.get("max_steps", 50) or 50)),
+    "total_tool_calls": int(summ.get("total_tool_calls", 0) or 0),
+    "reasoning_effort": meta.get("reasoning_effort"),
+    "max_steps": meta.get("max_steps"),
+    "toolset": meta.get("toolset"),
+    "max_concurrent": int(conc),
+    "domains": meta.get("domains"),
+    "duration_seconds": meta.get("duration_seconds"),
+    "harness": f"UpstageShareSpace/AutomationBench @ {harness_rev} (benchmark_version {meta.get('benchmark_version')})",
+    "protocol": ("public Zapier set, 6 domains x 100 tasks, simulated in-process tool world, OpenAI chat-completions "
+                 "API with function calling; sampling = model generation_config (temp 1.0 / top_p 0.95 / top_k 20); "
+                 "NOT comparable with the AutomationBench-AA private variant on the published chart"),
+    "export": export,
+}
+json.dump(summary, open(out, "w"), indent=1)
+print(f"[automationbench] {tag}: {passed}/{n} = {summary['acc_pct']}% (aborted {summary['aborted']}, "
+      f"errors {summary['tasks_with_errors']}, mean {summary['mean_tokens']} output tok/task, "
+      f"mean {summary['mean_steps']} steps)", flush=True)
+PY
+}
+
+if [[ "${SUMMARY_ONLY}" == 1 ]]; then write_summary; exit 0; fi
+
+[[ -n "${GPU}" && -n "${PORT}" ]] || die "--gpu and --port are required (unless --summary-only)"
+[[ "${GPU}" =~ ^[0-9]+$ && "${PORT}" =~ ^[0-9]+$ ]] || die "--gpu and --port must be integers"
+[[ -d "${MODEL}" ]] || die "model dir not found: ${MODEL}"
+[[ -x "${VLLM_SERVE}" && -x "${PY}" && -x "${UV}" ]] || die "missing ${VLLM_SERVE} / ${PY} / ${UV}"
+[[ -d "${AB_HARNESS}/.venv" ]] || die "${AB_HARNESS}/.venv missing -- run: cd ${AB_HARNESS} && uv sync"
+[[ -f "${HF_HOME}/hub/version.txt" || -d "${HF_HOME}/hub" ]] || die "HF_HOME=${HF_HOME} has no hub/ (export HF_HOME=/dev/shm/hf)"
+
+# ---- pre-flight: the GPU must be idle (orphan EngineCore processes keep memory) and the port free ----
+gpu_used_mib() { nvidia-smi --query-gpu=memory.used --format=csv,noheader,nounits -i "${GPU}" | tr -d ' '; }
+used="$(gpu_used_mib)"
+[[ "${used}" =~ ^[0-9]+$ ]] || die "could not read GPU ${GPU} memory via nvidia-smi"
+[[ "${used}" -lt 2048 ]] || die "GPU ${GPU} already has ${used} MiB in use (another job or an orphan EngineCore) -- refusing"
+"${PY}" -I -c 'import socket,sys; s=socket.socket(); s.bind(("127.0.0.1", int(sys.argv[1]))); s.close()' "${PORT}" 2>/dev/null \
+  || die "port ${PORT} is busy"
+
+# ---- server: same engine settings as bench/common.py build_engine(), one topology per server ----
+ple_host="$("${PY}" -I -c 'import json,sys; print("false" if json.load(open(sys.argv[1])).get("quantization_config") is not None else "true")' "${MODEL}/config.json")"
+SERVE_ENV=(CUDA_VISIBLE_DEVICES="${GPU}" HF_HOME="${HF_HOME}" HF_HUB_OFFLINE=1 VLLM_USE_BREAKABLE_CUDAGRAPH=0 VLLM_WORKER_MULTIPROC_METHOD=spawn)
+SERVE_ARGS=("${MODEL}" --served-model-name "${TAG}" --host 127.0.0.1 --port "${PORT}" --trust-remote-code --seed 0
+  --max-model-len 65536 --max-num-seqs 32 --gpu-memory-utilization 0.90 --disable-prefix-caching --disable-flashinfer-autotune
+  --compilation-config '{"mode":0,"cudagraph_mode":"FULL_DECODE_ONLY"}'
+  --additional-config '{"gdn_prefill_backend":"triton"}'
+  --attention-config '{"indexer_kv_dtype":"fp8"}'
+  --engram-config "{\"cpu_offload\":${ple_host},\"disk_offload\":${ple_host},\"dp_shared_memory\":false}"
+  --enable-auto-tool-choice --tool-call-parser qwen4 --reasoning-parser qwen4 --disable-log-requests)
+if [[ "${MODE}" != stock ]]; then
+  # the vendored plugin (entry point vllm.general_plugins -> vllm_looped_qwen38:register) registers the class
+  SERVE_ENV+=(VLLM_LOOPED_CKPT="${CKPT}" VLLM_LOOPED_NO_AUTO_DOWNLOAD=1 VLLM_LOOPED_CD_OMEGA=0.0)
+  if [[ "${MODE}" == control ]]; then
+    SERVE_ENV+=(VLLM_LOOPED_CONTROL_T1=1 VLLM_LOOPED_NUM_PASSES=1)
+  else
+    SERVE_ENV+=(VLLM_LOOPED_NUM_PASSES="${PASSES}")
+  fi
+  SERVE_ARGS+=(--hf-overrides '{"architectures":["LoopedQwen4MoeForCausalLM"]}')
+fi
+
+SERVER_PID=""
+proc_tree() { local p="$1"; echo "${p}"; local c; for c in $(pgrep -P "${p}" 2>/dev/null); do proc_tree "${c}"; done; }
+cleanup() {
+  local rc=$?
+  trap - EXIT INT TERM
+  if [[ -n "${SERVER_PID}" ]] && kill -0 "${SERVER_PID}" 2>/dev/null; then
+    local tree; tree="$(proc_tree "${SERVER_PID}" | tr '\n' ' ')"
+    log "stopping server pid ${SERVER_PID} (tree: ${tree})"
+    # shellcheck disable=SC2086
+    kill -TERM ${tree} 2>/dev/null || true
+    local i alive p
+    for i in $(seq 1 45); do
+      alive=0; for p in ${tree}; do kill -0 "${p}" 2>/dev/null && alive=1; done
+      [[ "${alive}" == 0 ]] && break
+      sleep 2
+    done
+    for p in ${tree}; do kill -KILL "${p}" 2>/dev/null || true; done
+  fi
+  local u="" j
+  for j in $(seq 1 30); do u="$(gpu_used_mib || echo 99999)"; [[ "${u}" -lt 2048 ]] && break; sleep 4; done
+  if [[ "${u}" -lt 2048 ]]; then log "GPU ${GPU} released (${u} MiB used)"; else log "WARNING: GPU ${GPU} still has ${u} MiB in use -- check for orphan EngineCore processes"; fi
+  exit "${rc}"
+}
+trap cleanup EXIT INT TERM
+
+log "arm ${TAG} (${MODE}, passes=${PASSES}, ckpt=${CKPT}) on GPU ${GPU}, port ${PORT}; serve log ${SERVE_LOG}"
+env "${SERVE_ENV[@]}" "${VLLM_SERVE}" "${SERVE_ARGS[@]}" > "${SERVE_LOG}" 2>&1 < /dev/null &
+SERVER_PID=$!
+
+deadline=$(( SECONDS + READY_TIMEOUT ))
+until curl -sf "http://127.0.0.1:${PORT}/v1/models" 2>/dev/null | grep -q "\"${TAG}\""; do
+  kill -0 "${SERVER_PID}" 2>/dev/null || { tail -n 40 "${SERVE_LOG}" >&2; die "server exited during startup (see ${SERVE_LOG})"; }
+  (( SECONDS < deadline )) || die "server not ready after ${READY_TIMEOUT}s (see ${SERVE_LOG})"
+  sleep 10
+done
+log "server ready ($(grep -c 'engine ready\|Application startup complete' "${SERVE_LOG}" || true) startup markers)"
+if [[ "${MODE}" != stock ]]; then
+  grep -q "LoopedQwen4MoeForCausalLM" "${SERVE_LOG}" || die "looped arm requested but the serve log never mentions LoopedQwen4MoeForCausalLM"
+fi
+
+# ---- smoke: one request with a tool definition must come back with parsed tool_calls and a reasoning field ----
+"${PY}" -I - "${PORT}" "${TAG}" "${EFFORT}" <<'PY'
+import json, sys, urllib.request
+port, tag, effort = sys.argv[1], sys.argv[2], sys.argv[3]
+url = f"http://127.0.0.1:{port}/v1/chat/completions"
+body = {
+    "model": tag,
+    "messages": [{"role": "user", "content": "What is the weather in Paris right now? Call the get_weather tool to find out."}],
+    "tools": [{"type": "function", "function": {"name": "get_weather", "description": "Get the current weather for a city",
+               "parameters": {"type": "object", "properties": {"city": {"type": "string"}}, "required": ["city"]}}}],
+    "reasoning_effort": effort,
+    "max_tokens": 4096,
+}
+ok_tool = ok_reason = False
+for attempt in range(3):
+    req = urllib.request.Request(url, data=json.dumps(body).encode(), headers={"Content-Type": "application/json"})
+    with urllib.request.urlopen(req, timeout=900) as r:
+        resp = json.load(r)
+    choice = resp["choices"][0]
+    msg = choice["message"]
+    calls = msg.get("tool_calls") or []
+    reasoning = msg.get("reasoning") if msg.get("reasoning") is not None else msg.get("reasoning_content")
+    ok_reason = ok_reason or bool(reasoning)
+    print(f"[smoke] attempt {attempt + 1}: finish={choice.get('finish_reason')} tool_calls={len(calls)} "
+          f"reasoning_chars={len(reasoning or '')} content_chars={len(msg.get('content') or '')} "
+          f"completion_tokens={resp.get('usage', {}).get('completion_tokens')}", flush=True)
+    if calls:
+        fn = calls[0]["function"]
+        args = json.loads(fn["arguments"])
+        if fn["name"] == "get_weather" and isinstance(args, dict) and "city" in args:
+            ok_tool = True
+            break
+if not ok_tool:
+    sys.exit("[smoke] FAILED: no parsed get_weather tool call in 3 attempts -- tool parser / template problem")
+if not ok_reason:
+    sys.exit("[smoke] FAILED: no `reasoning` field on any response -- reasoning parser / effort not applied")
+print("[smoke] OK: parsed tool call + reasoning field present", flush=True)
+PY
+
+# ---- benchmark ----
+AB_ARGS=(--model "${TAG}" --base-url "http://127.0.0.1:${PORT}/v1" --api chat_completions --toolset api
+  --reasoning-effort "${EFFORT}" --max-concurrent "${CONC}" --max-steps "${STEPS}" --export-json "${EXPORT}")
+if [[ "${LIMIT}" -gt 0 ]]; then AB_ARGS+=(--num-examples "${LIMIT}"); fi
+log "running auto-bench (${LIMIT:-0} = all tasks when 0) -> ${EXPORT}; log ${AB_LOG}"
+(
+  cd "${AB_HARNESS}"
+  OPENAI_API_KEY=dummy exec "${UV}" run --no-sync auto-bench "${AB_ARGS[@]}"
+) > "${AB_LOG}" 2>&1
+log "auto-bench finished (rc=0)"
+write_summary
