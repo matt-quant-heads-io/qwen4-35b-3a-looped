@@ -8,8 +8,12 @@
 # space, CPU time, file size, process count), which only activates under LOOPED_SANDBOX_LIMITS=1.
 #
 # The command keeps the caller's PATH / PYTHONPATH / CUDA_VISIBLE_DEVICES / HF_HOME and gets a
-# writable HOME and cache directory on /dev/shm. Nothing else from the caller's environment (in
+# writable HOME and cache directory under /tmp. Nothing else from the caller's environment (in
 # particular no HF_TOKEN) is passed through.
+#
+# The home must live on an exec-capable filesystem: Triton and torch.compile write JIT-compiled
+# shared objects under $HOME/.triton and $HOME/.cache/vllm, and /dev/shm is mounted noexec on
+# this instance (dlopen fails with "failed to map segment from shared object").
 #
 #   scripts/as_grader.sh /opt/vllm/bin/vllm-python some_script.py ...
 set -euo pipefail
@@ -18,8 +22,8 @@ ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 if ! id grader >/dev/null 2>&1; then
   useradd --system --no-create-home --shell /usr/sbin/nologin grader
 fi
-GRADER_HOME=/dev/shm/grader
-mkdir -p "${GRADER_HOME}/.cache"
+GRADER_HOME=/tmp/grader
+mkdir -p "${GRADER_HOME}/.cache" "${GRADER_HOME}/.triton"
 chown -R grader:grader "${GRADER_HOME}"
 
 SITE_PKGS="$(/opt/vllm/bin/python -c 'import site; print(site.getsitepackages()[0])')"
@@ -30,6 +34,7 @@ fi
 exec runuser -u grader -- env -i \
   HOME="${GRADER_HOME}" \
   XDG_CACHE_HOME="${GRADER_HOME}/.cache" \
+  TRITON_CACHE_DIR="${GRADER_HOME}/.triton" \
   TMPDIR="${TMPDIR:-/tmp}" \
   PATH="${PATH}" \
   PYTHONPATH="${PYTHONPATH:-}" \
