@@ -150,6 +150,13 @@ def main() -> None:
     ap.add_argument("--batch-size", type=int, default=128)
     ap.add_argument("--gpu-memory-utilization", type=float, default=0.88)
     ap.add_argument("--max-model-len", type=int, default=12288)
+    ap.add_argument(
+        "--max-num-seqs",
+        type=int,
+        default=512,
+        help="vLLM decode concurrency cap (each sequence pins one Mamba/GDN state block; the engine "
+        "refuses to start when the default 1024 exceeds the blocks that fit next to the weights)",
+    )
     ap.add_argument("--temperature", type=float, default=1.0)
     ap.add_argument("--top-p", type=float, default=0.95)
     ap.add_argument("--top-k", type=int, default=20)
@@ -204,6 +211,7 @@ def main() -> None:
         trust_remote_code=True,
         gpu_memory_utilization=args.gpu_memory_utilization,
         max_model_len=args.max_model_len,
+        max_num_seqs=args.max_num_seqs,
         enable_prefix_caching=True,
         compilation_config={"mode": 0, "cudagraph_mode": "FULL_DECODE_ONLY"},
     )

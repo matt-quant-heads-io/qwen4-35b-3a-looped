@@ -386,11 +386,59 @@ def _vllm_subproc_generate(
     tag: str,
     control_t1: bool = False,
 ) -> List[dict]:
+    # Optional data-parallel rollouts: LOOPED_ROLLOUT_GPUS="0,1,...,7" launches one vLLM worker per
+    # listed GPU on an interleaved slice of the request list (per-request seeds make the slices
+    # independent); results are re-assembled in the original request order.
+    gpu_list = [g.strip() for g in os.environ.get("LOOPED_ROLLOUT_GPUS", "").split(",") if g.strip()]
+    if len(gpu_list) > 1 and len(prompts) > 1:
+        n_sh = min(len(gpu_list), len(prompts))
+        procs: List[Tuple[int, "subprocess.Popen", Path]] = []
+        for si in range(n_sh):
+            idxs = list(range(si, len(prompts), n_sh))
+            sub_tag = f"{tag}_s{si}"
+            in_s = tmp_dir / f"vllm_in_{sub_tag}_T{T}.json"
+            out_s = tmp_dir / f"vllm_out_{sub_tag}_T{T}.json"
+            in_s.write_text(json.dumps({
+                "model": model_id,
+                "prompts": [prompts[i] for i in idxs],
+                "sp": [sampling_dicts[i] for i in idxs],
+            }))
+            env_s = _vllm_worker_env(ckpt, T, control_t1)
+            env_s["CUDA_VISIBLE_DEVICES"] = gpu_list[si]
+            env_s["LOOPED_ROLLOUT_GPUS"] = ""
+            cmd = [sys.executable, "-u", "-c", _VLLM_WORKER_CODE, str(in_s.resolve()), str(out_s.resolve()), str(T),
+                   "1" if (T > 1 or control_t1) else "0"]
+            log_f = open(tmp_dir / f"vllm_log_{sub_tag}_T{T}.log", "w")
+            procs.append((si, subprocess.Popen(cmd, env=env_s, cwd="/tmp", stdout=log_f, stderr=subprocess.STDOUT), out_s))
+        results: List[Optional[dict]] = [None] * len(prompts)
+        failed = []
+        for si, pr, out_s in procs:
+            rc = pr.wait()
+            if rc != 0:
+                failed.append((si, rc))
+                continue
+            for i, r in zip(range(si, len(prompts), n_sh), json.loads(out_s.read_text())):
+                results[i] = r
+        if failed:
+            raise RuntimeError(f"vLLM shard(s) {failed} failed for {tag} T={T} (see {tmp_dir}/vllm_log_{tag}_s*_T{T}.log)")
+        assert all(r is not None for r in results)
+        return results  # type: ignore[return-value]
+
     in_p = tmp_dir / f"vllm_in_{tag}_T{T}.json"
     out_p = tmp_dir / f"vllm_out_{tag}_T{T}.json"
     in_p.write_text(json.dumps({"model": model_id, "prompts": prompts, "sp": sampling_dicts}))
 
-    worker_code = """
+    worker_code = _VLLM_WORKER_CODE
+    env = _vllm_worker_env(ckpt, T, control_t1)
+    use_ov = "1" if (T > 1 or control_t1) else "0"
+    cmd = [sys.executable, "-u", "-c", worker_code, str(in_p.resolve()), str(out_p.resolve()), str(T), use_ov]
+    rc = subprocess.call(cmd, env=env, cwd="/tmp")
+    if rc != 0:
+        raise RuntimeError(f"vLLM subprocess {tag} T={T} failed with rc={rc}")
+    return json.loads(out_p.read_text())
+
+
+_VLLM_WORKER_CODE = """
 import json, os, sys, torch
 from vllm import LLM, ModelRegistry, SamplingParams
 from vllm.plugins import load_general_plugins
@@ -410,6 +458,7 @@ assert loop_arch in ModelRegistry.get_supported_archs()
 tok = load_tokenizer_safe(data["model"])
 vram_gb = torch.cuda.get_device_properties(0).total_memory / (1024 ** 3)
 max_num_seqs = 64 if vram_gb >= 110 else (32 if vram_gb >= 90 else 20)
+max_num_seqs = int(os.environ.get("LOOPED_ROLLOUT_MAX_NUM_SEQS", max_num_seqs))
 kw = dict(
     model=data["model"],
     trust_remote_code=True,
@@ -427,6 +476,10 @@ kw = dict(
 )
 if use_override:
     kw["hf_overrides"] = {"architectures": [loop_arch]}
+if is_q4 and os.environ.get("LOOPED_ENGRAM_DISK_OFFLOAD", "0") == "1":
+    # Read the PLE n-gram rows straight from the checkpoint files (shared page cache) instead of
+    # a private pinned-host copy per worker; required to co-locate 8 workers on one host.
+    kw["engram_config"] = {"cpu_offload": True, "disk_offload": True, "dp_shared_memory": False}
 if is_q4:
     try:
         llm = LLM(**kw, attention_config={"indexer_kv_dtype": "fp8"})
@@ -447,6 +500,9 @@ for o in outs:
     })
 open(out_path, "w").write(json.dumps(res))
 """
+
+
+def _vllm_worker_env(ckpt: str, T: int, control_t1: bool) -> Dict[str, str]:
     env = os.environ.copy()
     env["VLLM_LOOPED_NUM_PASSES"] = "1" if control_t1 else str(T)
     if control_t1:
@@ -466,15 +522,10 @@ open(out_path, "w").write(json.dumps(res))
     env["PYTHONPATH"] = py_path
 
     topo_key = f"T{1 if control_t1 else T}_ctrl{int(control_t1)}_ov{int(T > 1 or control_t1)}"
-    env["VLLM_CACHE_ROOT"] = f"/tmp/vllm_cache_{topo_key}"
-    env["VLLM_TORCH_COMPILE_CACHE_DIR"] = f"/tmp/vllm_compile_{topo_key}"
-
-    use_ov = "1" if (T > 1 or control_t1) else "0"
-    cmd = [sys.executable, "-u", "-c", worker_code, str(in_p.resolve()), str(out_p.resolve()), str(T), use_ov]
-    rc = subprocess.call(cmd, env=env, cwd="/tmp")
-    if rc != 0:
-        raise RuntimeError(f"vLLM subprocess {tag} T={T} failed with rc={rc}")
-    return json.loads(out_p.read_text())
+    cache_base = os.environ.get("LOOPED_VLLM_CACHE_BASE", "/tmp")
+    env["VLLM_CACHE_ROOT"] = f"{cache_base}/vllm_cache_{topo_key}"
+    env["VLLM_TORCH_COMPILE_CACHE_DIR"] = f"{cache_base}/vllm_compile_{topo_key}"
+    return env
 
 
 def run_rollout_phase(args: argparse.Namespace) -> Path:
@@ -703,7 +754,8 @@ def run_rollout_phase(args: argparse.Namespace) -> Path:
             elif ok and not ctrl_t1_pass.get(midx, False):
                 rew += 0.40  # Channel-contrastive bonus: Looped T=2/3 solved what 1-Pass Same-LoRA failed!
             elif ok and not t1_pass.get(midx, False):
-                rew += 0.20  # Depth-contrastive bonus over Stock T=1
+                # Depth-contrastive bonus over Stock T=1 (v3 recipe: +0.30; v4.1: +0.20)
+                rew += 0.30 if args.recipe == "v3" else 0.20
             if ok and o["finish"] == "stop":
                 rew += 0.08  # Clean-stop bonus
                 c_toks = ctrl_t1_toks.get(midx, 0)
@@ -762,7 +814,7 @@ def run_rollout_phase(args: argparse.Namespace) -> Path:
             pos_cands = [x for x in grp if len(x["prompt_ids"]) + len(x["gen_ids"]) <= args.seq_len]
             if pos_cands:
                 best_pos = min(pos_cands, key=lambda z: len(z["gen_ids"]))
-                selected_trajs.append(_pack_traj(m, best_pos, pt1, 1.20))
+                selected_trajs.append(_pack_traj(m, best_pos, pt1, 1.15 if args.recipe == "v3" else 1.20))
                 n_depth_wins += 1
         elif n_pass == len(grp) and pt1 and ctrl_t1_toks.get(midx, 0) > 256:
             # All G rollouts passed AND shortest looped trace compressed tokens >=28% vs d=1!
@@ -968,14 +1020,25 @@ def run_update_phase(args: argparse.Namespace, rollout_file: Path) -> None:
     eff_gate_lr = float(args.gate_lr) if args.gate_lr is not None else float(args.lr)
     gamma_lr = eff_gate_lr / math.sqrt(float(max(1, len(gate_gamma_keys))))
     slow_lr = eff_gate_lr * 0.25
-    opt_groups = [
-        ("gate_state_nowd", gate_state_keys, optim.AdamW(learning_rate=eff_gate_lr, weight_decay=0.0), eff_gate_lr),
-        ("gate_gamma_nowd", gate_gamma_keys, optim.AdamW(learning_rate=gamma_lr, weight_decay=0.0), gamma_lr),
-        ("gate_slow_nowd", gate_slow_keys, optim.AdamW(learning_rate=slow_lr, weight_decay=0.0), slow_lr),
-        ("gate_wd", gate_wd_keys, optim.AdamW(learning_rate=args.lr, weight_decay=0.01), args.lr),
-        ("lora_wd", lora_wd_keys, optim.AdamW(learning_rate=args.lora_lr, weight_decay=0.01), args.lora_lr),
-        ("lora_nowd", lora_nowd_keys, optim.AdamW(learning_rate=args.lora_lr, weight_decay=0.0), args.lora_lr),
-    ]
+    if args.recipe == "v3":
+        # v3 GSPO update (train_v3_rlvr.py at the v3 release): gate_nowd / gate_wd at --lr,
+        # lora_wd / lora_nowd at --lora-lr, no decoupled gate pacing.
+        gate_nowd_keys = [k for k in params if not _is_lora(k) and no_wd_fn(k)]
+        opt_groups = [
+            ("gate_nowd", gate_nowd_keys, optim.AdamW(learning_rate=args.lr, weight_decay=0.0), args.lr),
+            ("gate_wd", gate_wd_keys, optim.AdamW(learning_rate=args.lr, weight_decay=0.01), args.lr),
+            ("lora_wd", lora_wd_keys, optim.AdamW(learning_rate=args.lora_lr, weight_decay=0.01), args.lora_lr),
+            ("lora_nowd", lora_nowd_keys, optim.AdamW(learning_rate=args.lora_lr, weight_decay=0.0), args.lora_lr),
+        ]
+    else:
+        opt_groups = [
+            ("gate_state_nowd", gate_state_keys, optim.AdamW(learning_rate=eff_gate_lr, weight_decay=0.0), eff_gate_lr),
+            ("gate_gamma_nowd", gate_gamma_keys, optim.AdamW(learning_rate=gamma_lr, weight_decay=0.0), gamma_lr),
+            ("gate_slow_nowd", gate_slow_keys, optim.AdamW(learning_rate=slow_lr, weight_decay=0.0), slow_lr),
+            ("gate_wd", gate_wd_keys, optim.AdamW(learning_rate=args.lr, weight_decay=0.01), args.lr),
+            ("lora_wd", lora_wd_keys, optim.AdamW(learning_rate=args.lora_lr, weight_decay=0.01), args.lora_lr),
+            ("lora_nowd", lora_nowd_keys, optim.AdamW(learning_rate=args.lora_lr, weight_decay=0.0), args.lora_lr),
+        ]
     for _, keys, opt, _ in opt_groups:
         if keys:
             opt.init({k: params[k] for k in keys})
@@ -1144,13 +1207,18 @@ def run_update_phase(args: argparse.Namespace, rollout_file: Path) -> None:
             mx.eval(gnorm, *group_norms.values())
             gnorm_val = float(gnorm.item())
             clipped = {}
-            for gname, keys, _, _ in opt_groups:
-                if not keys:
-                    continue
-                g_clip = mx.minimum(1.0, 1.0 / (group_norms[gname] + 1e-6))
-                for k in keys:
-                    if k in accum_grads:
-                        clipped[k] = accum_grads[k] * g_clip
+            if args.recipe == "v3":
+                # v3 GSPO update: one global grad-norm clip at 1.0 over every trainable parameter
+                clip_scale = mx.minimum(1.0, 1.0 / (gnorm + 1e-6))
+                clipped = {k: g * clip_scale for k, g in accum_grads.items()}
+            else:
+                for gname, keys, _, _ in opt_groups:
+                    if not keys:
+                        continue
+                    g_clip = mx.minimum(1.0, 1.0 / (group_norms[gname] + 1e-6))
+                    for k in keys:
+                        if k in accum_grads:
+                            clipped[k] = accum_grads[k] * g_clip
 
             scale = lr_at(step, args.steps)
             cur_params = model.trainable_state()
@@ -1215,6 +1283,15 @@ def main() -> None:
     ap.add_argument("--kl-window", type=int, default=256)
     ap.add_argument("--lr", type=float, default=1.2e-5)
     ap.add_argument("--gate-lr", type=float, default=None)
+    ap.add_argument(
+        "--recipe",
+        default="v41",
+        choices=["v41", "v3"],
+        help="v3: the Looped-Qwen3.8-27B v3 Stage 2 GSPO constants and optimizer (+0.30 depth-contrastive "
+        "bonus over Stock T=1, 1.15 advantage on all-pass depth wins, gate/LoRA AdamW groups at --lr / "
+        "--lora-lr, global grad-norm clip). v41: the later open-channel defaults (+0.20, 1.20, decoupled "
+        "gate pacing, per-group clipping).",
+    )
     ap.add_argument("--lora-lr", type=float, default=4e-6)
     ap.add_argument("--contrast-control-t1", action="store_true", help="Contrastive RLVR baseline against 1-Pass Same-LoRA (VLLM_LOOPED_CONTROL_T1=1)")
     ap.add_argument("--contrast-t2", action="store_true", help="Progressive RLVR baseline contrasting T=3 rollouts against T=2 greedy")
@@ -1254,6 +1331,7 @@ def main() -> None:
             "--seq-len", str(args.seq_len),
             "--seed", str(args.seed),
             "--out", str(out_dir),
+            "--recipe", args.recipe,
         ]
         if args.overwrite_rollouts:
             cmd.append("--overwrite-rollouts")
