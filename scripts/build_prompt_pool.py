@@ -116,11 +116,22 @@ def fetch_evals(args: argparse.Namespace) -> None:
         _write_jsonl(a25, rows25)
     print(f"[fetch] aime 2025: {sum(1 for _ in a25.open())} rows", flush=True)
 
-    # Chart benchmarks added by this project, for dedup only (prompts; no answers).
+    # MBPP+ (EvalPlus): the full rows -- `prompt` for the dedup index, `test_list` / `test_imports` /
+    # `test` for the vendored `build_mbpp_prompt` / `grade_mbpp_plus` (bench/ref_suites.py).
     mbpp = pub / "mbpp_plus.jsonl"
     if not mbpp.exists():
         src = hf_hub_download("evalplus/mbppplus", _single_parquet("evalplus/mbppplus", "data/"), repo_type="dataset")
-        rows_m = [{"task_id": r["task_id"], "prompt": r["prompt"], "canonical_solution": r["code"]} for r in pq.read_table(src).to_pylist()]
+        rows_m = [
+            {
+                "task_id": r["task_id"],
+                "prompt": r["prompt"],
+                "canonical_solution": r["code"],
+                "test_imports": list(r.get("test_imports") or []),
+                "test_list": list(r.get("test_list") or []),
+                "test": r["test"],
+            }
+            for r in pq.read_table(src).to_pylist()
+        ]
         _write_jsonl(mbpp, rows_m)
     print(f"[fetch] mbpp+: {sum(1 for _ in mbpp.open())} rows", flush=True)
     gpqa = pub / "gpqa_diamond.jsonl"

@@ -85,7 +85,7 @@ def load_distilled(paths: List[Path]) -> List[dict]:
     rows: List[dict] = []
     seen: Set[str] = set()
     for p in paths:
-        for ln in p.read_text().splitlines():
+        for ln in p.read_text(encoding="utf-8").split("\n"):
             if not ln.strip():
                 continue
             r = json.loads(ln)
@@ -161,7 +161,7 @@ def main() -> None:
     hb = Path(args.bench_root) / "data" / "public_benchmarks" / "healthbench_professional_eval.jsonl"
     if hb.exists():
         n_hb = 0
-        for ln in hb.read_text(errors="ignore").splitlines():
+        for ln in hb.read_text(encoding="utf-8").split("\n"):
             if not ln.strip():
                 continue
             conv = json.loads(ln).get("conversation") or {}

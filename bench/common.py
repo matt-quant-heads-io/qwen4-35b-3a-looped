@@ -186,18 +186,27 @@ def generate(
     max_model_len: int,
     greedy: bool = False,
     seed_base: int = 42,
+    sampling: Optional[Dict[str, Any]] = None,
 ) -> List[dict]:
-    """Generate one completion per prompt; returns dicts with text (with <think> kept), tokens, finish."""
+    """Generate one completion per prompt; returns dicts with text (with <think> kept), tokens, finish.
+
+    `sampling` overrides the model-card defaults (e.g. a vendored suite's own temperature / top_p /
+    top_k); `top_k <= 0` disables top-k.  `greedy` forces temperature 0 (no seed).
+    """
     from vllm import SamplingParams
 
     from qwen4_chat_utils import decode_tokens_keep_think
 
-    base = SAMPLING_THINK if thinking else SAMPLING_DIRECT
+    base = dict(SAMPLING_THINK if thinking else SAMPLING_DIRECT)
+    if sampling:
+        base.update(sampling)
+        if base.get("top_k", 1) is not None and base.get("top_k", 1) <= 0:
+            base.pop("top_k")
     sps = []
     for i, plen in enumerate(prompt_lens):
         req_max = max(64, min(int(max_tokens), max_model_len - plen - 16))
         kw: Dict[str, Any] = {"max_tokens": req_max, "skip_special_tokens": False}
-        if greedy:
+        if greedy or float(base.get("temperature", 1.0)) <= 0.0:
             kw["temperature"] = 0.0
         else:
             kw.update(base)
@@ -236,4 +245,6 @@ def write_jsonl(path: Path, rows: Sequence[dict]) -> None:
 
 
 def read_jsonl(path: Path) -> List[dict]:
-    return [json.loads(l) for l in path.read_text().splitlines() if l.strip()]
+    # split on "\n" only: str.splitlines() also breaks on U+2028 / U+0085 etc., which occur inside
+    # the multilingual HealthBench strings
+    return [json.loads(l) for l in path.read_text(encoding="utf-8").split("\n") if l.strip()]
