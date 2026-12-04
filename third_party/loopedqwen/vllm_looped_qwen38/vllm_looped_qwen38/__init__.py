@@ -63,3 +63,49 @@ def register() -> None:
             "LoopedQwen4MoeForConditionalGeneration",
             "vllm_looped_qwen38.modeling_looped_qwen4_exp:LoopedQwen4MoeForConditionalGeneration",
         )
+    if has_qwen4_exp:
+        _alias_qwen4_engine_defaults(
+            (
+                "LoopedQwen4ExpForCausalLM",
+                "LoopedQwen4ExpForConditionalGeneration",
+                "LoopedQwen4MoeForCausalLM",
+                "LoopedQwen4MoeForConditionalGeneration",
+            )
+        )
+
+
+def _alias_qwen4_engine_defaults(arch_names) -> None:
+    """Give the looped Qwen4 architectures the engine contract of the stock ones.
+
+    vLLM keys several engine-level defaults on the *architecture name* rather than on the
+    model class, so a subclass registered under a new name silently loses them:
+
+    * `MODELS_CONFIG_MAP`: `Qwen4ExpForConditionalGenerationConfig.verify_and_update_config`
+      sets `cache_config.mamba_ssm_cache_dtype` from the checkpoint's `mamba_ssm_dtype`
+      (`float32` for Qwen4-35B-A3B). Without it the looped model ran its Gated-DeltaNet
+      recurrent state in bf16: prefill was bit-identical to stock, but every decode step
+      diverged (the state is re-read from the cache each step), so `T=1` was not the stock
+      model and the looped arms carried a precision handicap stock did not have.
+    * `_NGRAM_LAYER_FIELDS`: makes `EngramConfig` (PLE n-gram table placement) resolve and
+      validate for the looped names exactly as for the stock names.
+
+    Both tables are plain dicts; on vLLM builds without them this is a no-op.
+    """
+    try:
+        from vllm.model_executor.models import config as _models_config
+
+        base = _models_config.MODELS_CONFIG_MAP.get("Qwen4ExpForConditionalGeneration")
+        if base is not None:
+            for name in arch_names:
+                _models_config.MODELS_CONFIG_MAP.setdefault(name, base)
+    except Exception:  # pragma: no cover - older vLLM layouts
+        pass
+    try:
+        from vllm.config import engram as _engram
+
+        field = _engram._NGRAM_LAYER_FIELDS.get("Qwen4ExpForConditionalGeneration")
+        if field is not None:
+            for name in arch_names:
+                _engram._NGRAM_LAYER_FIELDS.setdefault(name, field)
+    except Exception:  # pragma: no cover
+        pass

@@ -113,7 +113,7 @@ for pkg_spec in "hf_transfer:hf_transfer" "hf_xet:hf_xet" "pyarrow:pyarrow" "tik
 done
 
 log "installing the vendored loop plugin (vllm_looped_qwen38) into ${VLLM_ENV}"
-uv pip install --python "${VLLM_ENV}/bin/python" --no-deps "${VENDOR}/vllm_looped_qwen38"
+uv pip install --python "${VLLM_ENV}/bin/python" --no-deps -e "${VENDOR}/vllm_looped_qwen38"  # editable: vendored patches are live
 
 log "GATE 2: vLLM qwen4_moe + LoopedQwen4MoeForCausalLM"
 "${VLLM_ENV}/bin/vllm-python" - <<'PY'
