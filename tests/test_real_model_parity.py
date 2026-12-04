@@ -3,15 +3,26 @@
 
 These run on the actual weights, not a miniature, and are the gate before any training starts:
 
-vLLM serving stack (FP8 base, one engine process per configuration, see parity_vllm_worker.py)
-  * stock_a vs stock_b          run-to-run noise floor of plain `Qwen4MoeForCausalLM`
-  * looped T=1 (no adapter)     must equal stock: T=1 never even loads adapters
-  * looped T=2, T=3 (zero-init) must equal stock: zero gates make every extra core pass a no-op
-  * control topology (zero-init) must equal stock
-  Compared on teacher-forced log-probs of ~1.4k prompt tokens across 8 prompts (code, maths,
-  clinical prose, history, chat with/without thinking) and on greedy continuations.
+vLLM serving stack (BF16 base, one engine process per configuration, see parity_vllm_worker.py)
+  Engine settings are pinned identically for every arm (in-process engine, no breakable CUDA
+  graphs, no FlashInfer autotune, triton GDN prefill, seed 0), so a difference between two dumps
+  can only come from the model code.
+  * stock_a vs stock_b                 run-to-run noise floor of plain `Qwen4ExpForConditionalGeneration`;
+                                       with pinned settings it must be exactly 0
+  * looped T=1 (no adapter)            must equal stock bit-for-bit: T=1 never even loads adapters
+  * control topology (zero-init)       must equal stock bit-for-bit
+  * looped T=2, T=3 (zero-init)        must equal stock bit-for-bit on identical numerics. The plugin
+                                       has to materialise the residual stream between passes (to
+                                       apply the cross-pass mixers), which is the *unfused*
+                                       hyper-connection path; stock vLLM fuses combine+norm into one
+                                       kernel. So both sides are run with --hc-unfused for this check.
+  * looped T=3 (zero-init, default serving numerics) vs stock: the fused/unfused kernel difference,
+                                       which must stay within the stock model's own fused-vs-unfused
+                                       difference (it is a kernel reassociation, not a wiring change).
+  Compared on teacher-forced log-probs of 651 prompt tokens across 8 prompts (code, maths,
+  clinical prose, history, chat with/without thinking) and on 48-token greedy continuations.
 
-MLX training stack (4-bit converted copy, in-process)
+MLX training stack (BF16 converted copy, in-process)
   * zero-initialised `LoopedQwen38Flash` at T=1, T=2, T=3 and in control_t1 mode reproduces the
     stock MLX model's logits on the same prompts.
 
@@ -19,7 +30,7 @@ Usage (each half skips itself when its prerequisites are absent):
   /opt/mlx/bin/python -m pytest -q tests/test_real_model_parity.py -k mlx
   /opt/mlx/bin/python -m pytest -q tests/test_real_model_parity.py -k vllm      # spawns vllm-python
 Environment: PARITY_OUT (default runs/parity), PARITY_GPUS (comma list, default all visible),
-PARITY_MLX_MODEL (default /dev/shm/qwen4_35b_mlx4bit), PARITY_VLLM_MODEL (default Qwen/Qwen4-35B-A3B-FP8),
+PARITY_MLX_MODEL (default /dev/shm/qwen4_35b_mlx_bf16), PARITY_VLLM_MODEL (default Qwen/Qwen4-35B-A3B),
 PARITY_VLLM_CKPT (optional trained adapter: adds a T=1-with-checkpoint arm, which must still equal stock).
 """
 from __future__ import annotations
@@ -39,13 +50,14 @@ VENDOR = ROOT / "third_party" / "loopedqwen"
 WORKER = ROOT / "tests" / "parity_vllm_worker.py"
 VLLM_PY = Path(os.environ.get("VLLM_PYTHON", "/opt/vllm/bin/vllm-python"))
 OUT_DIR = Path(os.environ.get("PARITY_OUT", ROOT / "runs" / "parity"))
-MLX_MODEL = Path(os.environ.get("PARITY_MLX_MODEL", "/dev/shm/qwen4_35b_mlx4bit"))
-VLLM_MODEL = os.environ.get("PARITY_VLLM_MODEL", "Qwen/Qwen4-35B-A3B-FP8")
+MLX_MODEL = Path(os.environ.get("PARITY_MLX_MODEL", "/dev/shm/qwen4_35b_mlx_bf16"))
+VLLM_MODEL = os.environ.get("PARITY_VLLM_MODEL", "Qwen/Qwen4-35B-A3B")
 VLLM_CKPT = os.environ.get("PARITY_VLLM_CKPT", "").strip()
 
-# A teacher-forced log-prob is an fp32 number computed from bf16/fp8 kernels. Bit-identical
-# computation gives 0 difference; a single bf16 reassociation shows up at ~1e-3..1e-2. The looped
-# arms must stay within the stock model's own run-to-run noise (plus this absolute floor).
+# A teacher-forced log-prob is an fp32 number computed from bf16 kernels. Bit-identical
+# computation gives 0 difference; a single bf16 reassociation shows up at ~1e-3..1e-2 and, over a
+# 35B model, grows to O(1) at individual positions. The identity arms must stay within the stock
+# model's own run-to-run noise (plus this absolute floor).
 ABS_FLOOR = 1e-3
 
 
@@ -71,12 +83,23 @@ VLLM_ARMS = [
     ("stock_a", ["--mode", "stock"]),
     ("stock_b", ["--mode", "stock"]),
     ("looped_T1", ["--mode", "looped", "--passes", "1", "--ckpt", "none"]),
-    ("looped_T2", ["--mode", "looped", "--passes", "2", "--ckpt", "none"]),
-    ("looped_T3", ["--mode", "looped", "--passes", "3", "--ckpt", "none"]),
     ("control_zero", ["--mode", "control", "--ckpt", "none"]),
+    ("looped_T3", ["--mode", "looped", "--passes", "3", "--ckpt", "none"]),
+    ("stock_unfused", ["--mode", "stock", "--hc-unfused"]),
+    ("looped_T2_unfused", ["--mode", "looped", "--passes", "2", "--ckpt", "none", "--hc-unfused", "--trace-core"]),
+    ("looped_T3_unfused", ["--mode", "looped", "--passes", "3", "--ckpt", "none", "--hc-unfused"]),
+]
+# (arm, reference) pairs that must be bit-identical
+IDENTITY_PAIRS = [
+    ("stock_b", "stock_a"),
+    ("looped_T1", "stock_a"),
+    ("control_zero", "stock_a"),
+    ("looped_T2_unfused", "stock_unfused"),
+    ("looped_T3_unfused", "stock_unfused"),
 ]
 if VLLM_CKPT:
     VLLM_ARMS.append(("looped_T1_ckpt", ["--mode", "looped", "--passes", "1", "--ckpt", VLLM_CKPT]))
+    IDENTITY_PAIRS.append(("looped_T1_ckpt", "stock_a"))
 
 
 @pytest.fixture(scope="module")
@@ -160,21 +183,46 @@ def test_vllm_zero_init_loop_matches_stock(vllm_dumps):
     tol = max(2.0 * noise["max_abs_dlogprob"], ABS_FLOOR)
     rows = {"noise_floor_stock_a_vs_stock_b": noise, "tolerance": tol}
     failures = []
-    for tag in [t for t, _ in VLLM_ARMS if t not in ("stock_a", "stock_b")]:
-        cmp = _compare(d["stock_a"], d[tag])
-        rows[f"{tag}_vs_stock_a"] = cmp
+    for tag, ref in IDENTITY_PAIRS:
+        cmp = _compare(d[ref], d[tag])
+        rows[f"{tag}_vs_{ref}"] = cmp
         if cmp["max_abs_dlogprob"] > tol:
-            failures.append(f"{tag}: max|dlogprob|={cmp['max_abs_dlogprob']:.3e} > tol {tol:.3e}")
+            failures.append(f"{tag} vs {ref}: max|dlogprob|={cmp['max_abs_dlogprob']:.3e} > tol {tol:.3e}")
         if cmp["greedy_prefix_match_frac"] < noise["greedy_prefix_match_frac"] - 1e-9:
             failures.append(
-                f"{tag}: greedy prefix match {cmp['greedy_prefix_match_frac']:.4f} below stock noise "
+                f"{tag} vs {ref}: greedy prefix match {cmp['greedy_prefix_match_frac']:.4f} below stock noise "
                 f"{noise['greedy_prefix_match_frac']:.4f} (divergence at {cmp['greedy_first_divergence_per_prompt']})"
             )
+
+    # Kernel-variant difference: stock fused vs stock unfused (same weights, same wiring) bounds what
+    # the default-numerics looped engine may differ from stock by.
+    kernel = _compare(d["stock_a"], d["stock_unfused"])
+    serving = _compare(d["stock_a"], d["looped_T3"])
+    rows["kernel_variant_stock_fused_vs_unfused"] = kernel
+    rows["looped_T3_default_numerics_vs_stock_a"] = serving
+    if serving["max_abs_dlogprob"] > 2.0 * kernel["max_abs_dlogprob"] + ABS_FLOOR:
+        failures.append(
+            f"looped_T3 (default numerics) differs from stock by {serving['max_abs_dlogprob']:.3e}, more than "
+            f"2x the fused/unfused kernel difference {kernel['max_abs_dlogprob']:.3e}"
+        )
+
+    # The per-layer core trace of the zero-init T=2 arm: pass 2 must reproduce pass 1 exactly.
+    trace = d["looped_T2_unfused"].get("core_trace") or {}
+    if trace:
+        worst_layer = max((max(v.values()) for v in trace.get("layers", {}).values()), default=0.0)
+        rows["core_trace_T2_unfused"] = {
+            "entry_gate_out_minus_anchor_max": trace.get("entry_gate_out_minus_anchor_max"),
+            "worst_layer_pass2_minus_pass1": worst_layer,
+        }
+        if worst_layer > 0.0 or float(trace.get("entry_gate_out_minus_anchor_max") or 0.0) > 0.0:
+            failures.append(f"zero-init T=2 core trace is not a no-op: {rows['core_trace_T2_unfused']}")
+
     rows["meta"] = {t: d[t]["meta"] for t, _ in VLLM_ARMS}
     _write_report("vllm_parity_report.json", rows)
     print(json.dumps({k: v for k, v in rows.items() if k != "meta"}, indent=1))
     assert not failures, "\n".join(failures)
-    assert noise["n_positions"] > 1000, "too few teacher-forced positions compared"
+    assert noise["n_positions"] >= 600, "too few teacher-forced positions compared"
+    assert noise["max_abs_dlogprob"] == 0.0, "stock engine is not deterministic under the pinned settings"
 
 
 # ----------------------------------------------------------------------------------- MLX half

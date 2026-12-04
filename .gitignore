@@ -227,3 +227,10 @@ __marimo__/
 /data/
 *.safetensors
 /third_party/loopedqwen/.git/
+
+# vendored data/run dirs populated locally (symlinks into /dev/shm/data; see scripts/build_prompt_pool.py)
+/third_party/loopedqwen/data/public_benchmarks
+/third_party/loopedqwen/data/v3_bugopt
+/third_party/loopedqwen/data/qwen4_35b_traces
+/third_party/loopedqwen/data/*.parquet
+/third_party/loopedqwen/runs/qwen4_35b_v41/
