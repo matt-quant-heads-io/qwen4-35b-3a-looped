@@ -156,6 +156,10 @@ def _convert_experts_and_norms(
 
     for dest, parts in stacked.items():
         w3d = mx.stack([parts[i] for i in range(len(parts))]).astype(mx.bfloat16)
+        if bits >= 16:  # unquantized BF16 SwitchGLU experts
+            mx.eval(w3d)
+            out[dest] = w3d
+            continue
         qw, qs, qb = mx.quantize(w3d, group_size=group_size, bits=bits)
         mx.eval(qw, qs, qb)
         base_dest = dest[: -len(".weight")]
@@ -166,6 +170,8 @@ def _convert_experts_and_norms(
 
     # Also quantize any pre-stacked gate_up_proj / down_proj switch_mlp weights
     for sk in list(out.keys()):
+        if bits >= 16:
+            break
         if ".mlp.switch_mlp." in sk and sk.endswith(".weight") and out[sk].dtype != mx.uint32:
             w3d = out.pop(sk).astype(mx.bfloat16)
             qw, qs, qb = mx.quantize(w3d, group_size=group_size, bits=bits)
@@ -184,10 +190,11 @@ def main() -> None:
     ap = argparse.ArgumentParser(description=__doc__)
     ap.add_argument("--src", default="Qwen/Qwen4-35B-A3B-FP8", help="HF repo ID or local snapshot path")
     ap.add_argument("--dst", required=True, help="Destination MLX 4-bit + sidecar directory")
-    ap.add_argument("--bits", type=int, default=4)
+    ap.add_argument("--bits", type=int, default=4, help="routed-expert bits; 16 keeps them unquantized BF16")
     ap.add_argument("--group-size", type=int, default=64)
-    ap.add_argument("--ngram-bits", type=int, default=8)
+    ap.add_argument("--ngram-bits", type=int, default=8, help="n-gram sidecar bits; 16 keeps raw BF16 rows")
     args = ap.parse_args()
+    bf16_ngram = args.ngram_bits >= 16
 
     dst = Path(args.dst)
     if (dst / "config.json").is_file() and (dst / "ngram-table.safetensors").is_file() and (dst / "model.safetensors.index.json").is_file():
@@ -228,6 +235,11 @@ def main() -> None:
         deq = dequantize_fp8_weights(sub)
         arr = deq[nk].astype(mx.bfloat16)
         total_rows += int(arr.shape[0])
+        if bf16_ngram:
+            mx.eval(arr)
+            qw_parts.append(arr)
+            del sub, deq
+            continue
         qw, qs, qb = mx.quantize(arr, group_size=args.group_size, bits=args.ngram_bits)
         mx.eval(qw, qs, qb)
         qw_parts.append(qw)
@@ -244,22 +256,36 @@ def main() -> None:
     want_rows = math.ceil(want_unpadded / div) * div
     if total_rows < want_rows:
         pad = mx.zeros((want_rows - total_rows, head_dim_ple), dtype=mx.bfloat16)
-        qw, qs, qb = mx.quantize(pad, group_size=args.group_size, bits=args.ngram_bits)
-        mx.eval(qw, qs, qb)
-        qw_parts.append(qw)
-        qs_parts.append(qs)
-        qb_parts.append(qb)
+        if bf16_ngram:
+            qw_parts.append(pad)
+        else:
+            qw, qs, qb = mx.quantize(pad, group_size=args.group_size, bits=args.ngram_bits)
+            mx.eval(qw, qs, qb)
+            qw_parts.append(qw)
+            qs_parts.append(qs)
+            qb_parts.append(qb)
 
-    ng_w = mx.concatenate(qw_parts, axis=0)
-    ng_s = mx.concatenate(qs_parts, axis=0)
-    ng_b = mx.concatenate(qb_parts, axis=0)
-    mx.eval(ng_w, ng_s, ng_b)
-    mx.save_safetensors(
-        str(dst / "ngram-table.safetensors"),
-        {"ngram.0.weight": ng_w, "ngram.0.scales": ng_s, "ngram.0.biases": ng_b},
-        metadata={"bits": str(args.ngram_bits), "group_size": str(args.group_size)},
-    )
-    del qw_parts, qs_parts, qb_parts, ng_w, ng_s, ng_b
+    if bf16_ngram:
+        # Raw BF16 rows; `_MmapSidecarTable` takes the unquantized path when no scales are present.
+        ng_w = mx.concatenate(qw_parts, axis=0)
+        mx.eval(ng_w)
+        mx.save_safetensors(
+            str(dst / "ngram-table.safetensors"),
+            {"ngram.0.weight": ng_w},
+            metadata={"bits": "0"},
+        )
+        del qw_parts, ng_w
+    else:
+        ng_w = mx.concatenate(qw_parts, axis=0)
+        ng_s = mx.concatenate(qs_parts, axis=0)
+        ng_b = mx.concatenate(qb_parts, axis=0)
+        mx.eval(ng_w, ng_s, ng_b)
+        mx.save_safetensors(
+            str(dst / "ngram-table.safetensors"),
+            {"ngram.0.weight": ng_w, "ngram.0.scales": ng_s, "ngram.0.biases": ng_b},
+            metadata={"bits": str(args.ngram_bits), "group_size": str(args.group_size)},
+        )
+        del qw_parts, qs_parts, qb_parts, ng_w, ng_s, ng_b
     lru.clear()
     print(f"[prepare_qwen4] Wrote ngram-table.safetensors ({time.time() - t0:.1f}s)", flush=True)
 
@@ -334,7 +360,10 @@ def main() -> None:
         out_cfg["text_config"].pop("quantization_config", None)
         out_cfg["text_config"]["qwen4_norm_convention"] = "folded"
         out_cfg["text_config"]["ngram_sidecar"] = True
-    out_cfg["quantization"] = {"bits": args.bits, "group_size": args.group_size}
+    if args.bits < 16:
+        out_cfg["quantization"] = {"bits": args.bits, "group_size": args.group_size}
+    else:
+        out_cfg.pop("quantization", None)  # BF16 experts: loader must not call nn.quantize
     (dst / "config.json").write_text(json.dumps(out_cfg, indent=2))
 
     for item in src_path.iterdir():
