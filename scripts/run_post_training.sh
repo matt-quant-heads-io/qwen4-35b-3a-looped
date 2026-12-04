@@ -113,7 +113,10 @@ gpus_idle() {  # gpus_idle "0,1" <timeout_s>
 }
 
 secure() {  # secure <stage> <ckpt basename> -> results/adapters/<stage>_<basename>.{safetensors,json}
-  local stage="$1" base="$2" src="${RUNS}/${stage}/${base}" dst="${ADAPTERS}/${stage}_${base}" ext
+  # two statements: bash expands every right-hand side of one `local` before any of its assignments lands,
+  # so ${stage}/${base} would be read before they are set (set -u: "stage: unbound variable")
+  local stage="$1" base="$2" ext
+  local src="${RUNS}/${stage}/${base}" dst="${ADAPTERS}/${stage}_${base}"
   for ext in safetensors json; do
     [[ -f "${src}.${ext}" ]] || die "cannot secure ${src}.${ext}: missing"
     if [[ ! -f "${dst}.${ext}" ]] || [[ "$(stat -c %s "${src}.${ext}")" != "$(stat -c %s "${dst}.${ext}")" ]]; then
