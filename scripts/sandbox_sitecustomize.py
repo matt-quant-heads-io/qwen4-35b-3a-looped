@@ -58,4 +58,10 @@ if os.environ.get("LOOPED_SANDBOX_LIMITS") == "1":
         # scripts/as_grader.sh, which remains the fork-bomb cap.
         _cap("RLIMIT_NPROC", 4096)
         _cap("RLIMIT_CORE", 0)
+        # One BLAS/OpenMP thread for generated code. On this 256-core host a bare `import numpy` otherwise
+        # starts ~256 OpenBLAS threads per test process; they count against the uid-wide task budget above
+        # (this is what made every HumanEval+/MBPP+ test, whose EvalPlus harness imports numpy, fail under
+        # the old 1024 cap while a second grader job was alive) and they are useless for unit tests.
+        for _v in ("OPENBLAS_NUM_THREADS", "OMP_NUM_THREADS", "MKL_NUM_THREADS", "NUMEXPR_NUM_THREADS"):
+            os.environ.setdefault(_v, "1")
         os.environ["LOOPED_SANDBOX_APPLIED"] = "1"
