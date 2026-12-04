@@ -156,6 +156,14 @@ def main() -> None:
     ap.add_argument("--min-think-chars", type=int, default=400, help="Drop degenerate ultra-short <think> traces")
     ap.add_argument("--seed", type=int, default=42)
     ap.add_argument("--dry-run-pool", action="store_true", help="Assemble & zero-contamination-audit prompt pool without GPU")
+    ap.add_argument("--num-shards", type=int, default=1, help="Split the (deterministic) clean pool across this many workers")
+    ap.add_argument("--shard-index", type=int, default=0, help="Which pool slice this worker generates (0-based)")
+    ap.add_argument(
+        "--engram-disk-offload",
+        action="store_true",
+        help="Read PLE n-gram rows from the checkpoint files instead of a private pinned-host copy "
+        "(shares the page cache between co-located workers; for BF16 checkpoints on a RAM-backed path)",
+    )
     args = ap.parse_args()
 
     out_path = Path(args.out)
@@ -171,6 +179,11 @@ def main() -> None:
         seed=args.seed,
     )
     print(f"[distill_qwen4_35b] Clean prompt pool ready: {json.dumps(pool_stats)}", flush=True)
+    if args.num_shards > 1:
+        if not (0 <= args.shard_index < args.num_shards):
+            raise SystemExit(f"--shard-index {args.shard_index} outside [0, {args.num_shards})")
+        pool = pool[args.shard_index :: args.num_shards]
+        print(f"[distill_qwen4_35b] Shard {args.shard_index}/{args.num_shards}: {len(pool)} prompts", flush=True)
     if args.dry_run_pool:
         return
 
@@ -194,6 +207,8 @@ def main() -> None:
         enable_prefix_caching=True,
         compilation_config={"mode": 0, "cudagraph_mode": "FULL_DECODE_ONLY"},
     )
+    if args.engram_disk_offload:
+        llm_kw["engram_config"] = {"cpu_offload": True, "disk_offload": True, "dp_shared_memory": False}
     try:
         llm = LLM(**llm_kw, attention_config={"indexer_kv_dtype": "fp8"})
     except TypeError:
