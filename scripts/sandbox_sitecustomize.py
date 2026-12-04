@@ -9,7 +9,7 @@ this module then caps every *generated-code* child interpreter:
   * address space  4 GiB      (RLIMIT_AS)
   * CPU time       30 s       (RLIMIT_CPU; the graders' wall-clock timeouts are 3.5-12 s)
   * file size      64 MiB     (RLIMIT_FSIZE)
-  * processes      1024 tasks (RLIMIT_NPROC, per uid; fork-bomb cap)
+  * processes      4096 tasks (RLIMIT_NPROC; see below)
   * core dumps     0
 
 A child is "generated code" when its ``argv[0]`` is ``-c`` (inline source) or a script outside
@@ -51,6 +51,11 @@ if os.environ.get("LOOPED_SANDBOX_LIMITS") == "1":
         _cap("RLIMIT_AS", 4 * 1024**3)
         _cap("RLIMIT_CPU", 30)
         _cap("RLIMIT_FSIZE", 64 * 1024**2)
-        _cap("RLIMIT_NPROC", 1024)
+        # RLIMIT_NPROC is checked at clone() against the number of tasks (threads included) of the REAL
+        # UID, not of this process: every vLLM engine the grader user runs holds ~630 threads, so a 1024
+        # cap made a generated program's own thread/fork fail with EAGAIN whenever two grader jobs were
+        # alive (and the grading then scored it wrong). 4096 equals the uid-wide `ulimit -u` set by
+        # scripts/as_grader.sh, which remains the fork-bomb cap.
+        _cap("RLIMIT_NPROC", 4096)
         _cap("RLIMIT_CORE", 0)
         os.environ["LOOPED_SANDBOX_APPLIED"] = "1"
