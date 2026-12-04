@@ -65,12 +65,43 @@ def main() -> None:
     ap.add_argument("--py", default="3.14", help="CPython minor version used inside the image")
     ap.add_argument("--tag", default="qwen4")
     ap.add_argument("--tmp-dir", default="/dev/shm", help="Where the per-layer tarball is staged")
+    ap.add_argument(
+        "--start-layer",
+        type=int,
+        default=1,
+        help="1-based layer to resume from (earlier layers are assumed fully applied already)",
+    )
+    ap.add_argument(
+        "--relocate",
+        action="append",
+        default=[],
+        metavar="REL_DIR=ABS_DIR",
+        help=(
+            "Store a non-executable data directory of site-packages (e.g. "
+            "flashinfer_cubin/cubins) under ABS_DIR and leave a symlink in place, so large data "
+            "files do not consume the small root disk. The tarball is written through the symlink."
+        ),
+    )
     args = ap.parse_args()
 
     dst_sp = Path(args.dst_site_packages)
     dst_cuda = Path(args.dst_cuda_lib64)
     dst_sp.mkdir(parents=True, exist_ok=True)
     dst_cuda.mkdir(parents=True, exist_ok=True)
+    for spec in args.relocate:
+        rel, _, abs_dir = spec.partition("=")
+        link = dst_sp / rel
+        target = Path(abs_dir)
+        target.mkdir(parents=True, exist_ok=True)
+        if link.is_symlink():
+            continue
+        if link.exists():
+            for child in link.iterdir():
+                shutil.move(str(child), str(target / child.name))
+            link.rmdir()
+        link.parent.mkdir(parents=True, exist_ok=True)
+        link.symlink_to(target)
+        print(f"[oci-qwen4] relocated {link} -> {target}", flush=True)
 
     py_re = re.escape(args.py)
     sp_pat = re.compile(rf"^usr/local/lib/python{py_re}/(?:dist|site)-packages/(.+)$")
@@ -98,7 +129,7 @@ def main() -> None:
     grand_total = 0
     for idx, lyr in enumerate(layers):
         sz_mb = lyr.get("size", 0) / (1024**2)
-        if sz_mb < 0.05:
+        if sz_mb < 0.05 or idx + 1 < args.start_layer:
             continue
         url = f"https://registry-1.docker.io/v2/{REPO}/blobs/{lyr['digest']}"
         b_req = urllib.request.Request(url, headers={"Authorization": f"Bearer {_token()}"})
@@ -160,9 +191,10 @@ def main() -> None:
             flush=True,
         )
 
-    if grand_total == 0:
+    if grand_total == 0 and args.start_layer <= 1:
         print(f"[oci-qwen4] FAILED: no files matched python{args.py} site-packages in {REPO}:{args.tag}")
         sys.exit(1)
+    (dst_sp.parent.parent.parent / ".overlay_complete").write_text(f"{REPO}:{args.tag}\n")
     print(f"[oci-qwen4] done: {grand_total} files extracted", flush=True)
 
 

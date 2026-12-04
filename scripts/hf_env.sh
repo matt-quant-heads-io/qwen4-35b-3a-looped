@@ -15,6 +15,7 @@ if [ -r "${_hf_env_file}" ]; then
 fi
 unset _hf_env_root _hf_env_file
 
-export HF_HOME="${HF_HOME:-/dev/shm/hf}"
+# Forced, not defaulted: the instance pre-sets HF_HOME=/workspace/.hf_home, which is the 32 GB root disk.
+export HF_HOME=/dev/shm/hf
 export HF_XET_HIGH_PERFORMANCE=1
 export HF_HUB_DISABLE_TELEMETRY=1

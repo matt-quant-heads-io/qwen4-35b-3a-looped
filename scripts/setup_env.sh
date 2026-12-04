@@ -22,7 +22,7 @@ MLX_ENV="${MLX_ENV:-/opt/mlx}"
 VLLM_ENV="${VLLM_ENV:-/opt/vllm}"
 VLLM_PY="${VLLM_PY:-3.14}"          # CPython version inside vllm/vllm-openai:qwen4
 MLX_PY="${MLX_PY:-3.12}"
-MIN_FREE_GB="${MIN_FREE_GB:-24}"
+MIN_FREE_GB="${MIN_FREE_GB:-6}"
 
 export UV_LINK_MODE=copy
 export UV_CACHE_DIR="${UV_CACHE_DIR:-/dev/shm/uv_cache}"   # keep the download cache off the root disk
@@ -33,7 +33,7 @@ log() { echo "$(date '+%F %T') [setup_env] $*"; }
 free_gb() { df -BG --output=avail / | tail -1 | tr -dc '0-9'; }
 
 log "root disk free: $(free_gb) GB (need >= ${MIN_FREE_GB} GB before building envs)"
-if [ "$(free_gb)" -lt "${MIN_FREE_GB}" ] && [ ! -x "${VLLM_ENV}/bin/vllm-python" ]; then
+if [ "$(free_gb)" -lt "${MIN_FREE_GB}" ] && [ ! -f "${VLLM_ENV}/.overlay_complete" ]; then
   log "FATAL: not enough root-disk space for the environments"; exit 2
 fi
 
@@ -74,10 +74,13 @@ if [ ! -x "${VLLM_ENV}/bin/python" ]; then
   log "creating ${VLLM_ENV} (python ${VLLM_PY})"
   uv venv "${VLLM_ENV}" --python "${VLLM_PY}" --clear
 fi
-if ! "${VLLM_ENV}/bin/python" -c "import vllm" >/dev/null 2>&1; then
-  log "overlaying vllm/vllm-openai:qwen4 site-packages into ${VLLM_ENV}"
+if [ ! -f "${VLLM_ENV}/.overlay_complete" ]; then
+  log "overlaying vllm/vllm-openai:qwen4 site-packages into ${VLLM_ENV} (resume from layer ${OVERLAY_START_LAYER:-1})"
+  # flashinfer's 7 GB of cubins are plain data read by cuModuleLoadData; they live on tmpfs.
   python3 -u "${ROOT}/scripts/oci_overlay_vllm_qwen4.py" \
-    "${VLLM_ENV}/lib/python${VLLM_PY}/site-packages" "${VLLM_ENV}/cuda_lib64" --py "${VLLM_PY}" --tag qwen4
+    "${VLLM_ENV}/lib/python${VLLM_PY}/site-packages" "${VLLM_ENV}/cuda_lib64" --py "${VLLM_PY}" --tag qwen4 \
+    --start-layer "${OVERLAY_START_LAYER:-1}" \
+    --relocate "flashinfer_cubin/cubins=/dev/shm/vllm_data/flashinfer_cubin_cubins"
 fi
 mkdir -p "${VLLM_ENV}/cuda_lib64"
 for cand in /usr/local/nvidia/lib64/libcuda.so.1 /usr/lib/x86_64-linux-gnu/libcuda.so.1; do
@@ -119,13 +122,16 @@ assert torch.cuda.is_available(), "torch.cuda not available in the vLLM env"
 x = torch.randn(64, 64, device="cuda", dtype=torch.bfloat16) @ torch.randn(64, 64, device="cuda", dtype=torch.bfloat16)
 torch.cuda.synchronize()
 import vllm
-import vllm.model_executor.models.qwen4_moe  # noqa: F401  (compiled cp314 ABI check)
+# the qwen4 image ships Qwen4 under vllm.models.qwen4_exp (nvidia/amd backends), not model_executor
+import vllm.models.qwen4_exp.nvidia.model as vq4_nv  # noqa: F401  (compiled cp314 ABI check)
 from vllm.plugins import load_general_plugins
 from vllm import ModelRegistry
 load_general_plugins()
 archs = ModelRegistry.get_supported_archs()
 assert "LoopedQwen4MoeForCausalLM" in archs, f"LoopedQwen4MoeForCausalLM missing from {sorted(archs)[:10]}..."
-print(f"[QWEN4-VLLM-PLUGIN-GATE PASS] vllm={vllm.__version__} torch={torch.__version__} cc={torch.cuda.get_device_capability(0)}")
+from vllm_looped_qwen38.modeling_looped_qwen4_exp import LoopedQwen4MoeForCausalLM  # binds onto vq4_nv
+print(f"[QWEN4-VLLM-PLUGIN-GATE PASS] vllm={vllm.__version__} torch={torch.__version__} "
+      f"cc={torch.cuda.get_device_capability(0)} {LoopedQwen4MoeForCausalLM.__name__} bound onto {vq4_nv.__name__}")
 PY
 
 log "root disk free after setup: $(free_gb) GB"
