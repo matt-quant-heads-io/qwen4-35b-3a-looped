@@ -74,9 +74,12 @@ def build_flash_step_loss(
     lam_prog: float = 0.0,
     prog_margin: float = 0.012,
     train_control_t1: bool = False,
+    dflash_loss_form: str = "mse",
 ):
     use_mtp = model.mtp is not None and lam_mtp > 0.0
     use_dflash = len(dflash_taps) > 0 and lam_dflash > 0.0
+    if dflash_loss_form not in ("mse", "cos"):
+        raise ValueError(f"dflash_loss_form must be 'mse' or 'cos', got {dflash_loss_form!r}")
 
     def loss_fn(
         ids: mx.array,
@@ -223,10 +226,18 @@ def build_flash_step_loss(
             terms = []
             for lid in dflash_taps:
                 if lid >= model.cfg.core_start and lid in cur_taps and lid in ref_taps:
-                    diff = cur_taps[lid].astype(mx.float32) - mx.stop_gradient(
-                        ref_taps[lid].astype(mx.float32)
-                    )
-                    terms.append(mx.mean(diff * diff))
+                    gh = cur_taps[lid].astype(mx.float32)
+                    rh = mx.stop_gradient(ref_taps[lid].astype(mx.float32))
+                    if dflash_loss_form == "cos":
+                        # v3 train_loop.py tap loss: cosine distance + 0.25 x relative norm gap
+                        gn = mx.linalg.norm(gh, axis=-1) + 1e-6
+                        rn = mx.linalg.norm(rh, axis=-1) + 1e-6
+                        cos_dist = 1.0 - mx.sum(gh * rh, axis=-1) / (gn * rn)
+                        rel_norm = mx.abs(gn - rn) / rn
+                        terms.append(mx.mean(cos_dist + 0.25 * rel_norm))
+                    else:
+                        diff = gh - rh
+                        terms.append(mx.mean(diff * diff))
             if terms:
                 dflash_loss = sum(terms) / float(len(terms))
                 total = total + lam_dflash * dflash_loss
@@ -320,6 +331,22 @@ def main():
     ap.add_argument("--out", default="runs/qwen4_35b_v41")
     ap.add_argument("--seed", type=int, default=0)
     ap.add_argument("--dry-run", action="store_true")
+    ap.add_argument(
+        "--optim-recipe",
+        default="v41",
+        choices=["v41", "v3"],
+        help="v41: decoupled gate pacing (gate-lr / gamma 1/sqrt(N) / 0.4x slow group) with separate "
+        "gate-vs-LoRA norm clipping. v3: the Looped-Qwen3.8-27B v3 train_loop.py optimizer -- every "
+        "non-LoRA adapter parameter at --lr, LoRAs at --lora-lr, AdamW weight decay 0.01 on the "
+        "non-no-decay keys, and a single global grad-norm clip at 1.0.",
+    )
+    ap.add_argument(
+        "--dflash-loss",
+        default="mse",
+        choices=["mse", "cos"],
+        help="DFlash tap loss form on retention steps: mse (v4.1) or the v3 train_loop.py form "
+        "mean(1 - cos(tap, ref) + 0.25 * |norm(tap) - norm(ref)| / norm(ref)).",
+    )
     ap.add_argument(
         "--distributed",
         action="store_true",
@@ -454,15 +481,27 @@ def main():
 
     gamma_lr = args.lr / math.sqrt(float(max(1, len(gate_gamma_keys))))
     slow_lr = args.lr * 0.40
-    opt_groups = [
-        ("gate_state", gate_state_keys, optim.AdamW(learning_rate=args.gate_lr, weight_decay=0.0), args.gate_lr),
-        ("gate_gamma", gate_gamma_keys, optim.AdamW(learning_rate=gamma_lr, weight_decay=0.0), gamma_lr),
-        ("gate_slow", gate_slow_keys, optim.AdamW(learning_rate=slow_lr, weight_decay=0.0), slow_lr),
-        ("proj_nowd", proj_nowd_keys, optim.AdamW(learning_rate=args.lr, weight_decay=0.0), args.lr),
-        ("proj_wd", proj_wd_keys, optim.AdamW(learning_rate=args.lr, weight_decay=0.01), args.lr),
-        ("lora_wd", lora_wd_keys, optim.AdamW(learning_rate=args.lora_lr, weight_decay=0.01), args.lora_lr),
-        ("lora_nowd", lora_nowd_keys, optim.AdamW(learning_rate=args.lora_lr, weight_decay=0.0), args.lora_lr),
-    ]
+    if args.optim_recipe == "v3":
+        # Looped-Qwen3.8-27B v3 train_loop.py groups: gate_nowd / gate_wd at --lr, lora_wd / lora_nowd
+        # at --lora-lr (weight decay 0.01 on the decayed keys), no decoupled gate pacing.
+        gate_nowd_keys = [k for k in params if not _is_lora_group(k) and LoopedQwen38Flash.is_no_weight_decay_key(k)]
+        gate_wd_keys = [k for k in params if not _is_lora_group(k) and not LoopedQwen38Flash.is_no_weight_decay_key(k)]
+        opt_groups = [
+            ("gate_nowd", gate_nowd_keys, optim.AdamW(learning_rate=args.lr, weight_decay=0.0), args.lr),
+            ("gate_wd", gate_wd_keys, optim.AdamW(learning_rate=args.lr, weight_decay=0.01), args.lr),
+            ("lora_wd", lora_wd_keys, optim.AdamW(learning_rate=args.lora_lr, weight_decay=0.01), args.lora_lr),
+            ("lora_nowd", lora_nowd_keys, optim.AdamW(learning_rate=args.lora_lr, weight_decay=0.0), args.lora_lr),
+        ]
+    else:
+        opt_groups = [
+            ("gate_state", gate_state_keys, optim.AdamW(learning_rate=args.gate_lr, weight_decay=0.0), args.gate_lr),
+            ("gate_gamma", gate_gamma_keys, optim.AdamW(learning_rate=gamma_lr, weight_decay=0.0), gamma_lr),
+            ("gate_slow", gate_slow_keys, optim.AdamW(learning_rate=slow_lr, weight_decay=0.0), slow_lr),
+            ("proj_nowd", proj_nowd_keys, optim.AdamW(learning_rate=args.lr, weight_decay=0.0), args.lr),
+            ("proj_wd", proj_wd_keys, optim.AdamW(learning_rate=args.lr, weight_decay=0.01), args.lr),
+            ("lora_wd", lora_wd_keys, optim.AdamW(learning_rate=args.lora_lr, weight_decay=0.01), args.lora_lr),
+            ("lora_nowd", lora_nowd_keys, optim.AdamW(learning_rate=args.lora_lr, weight_decay=0.0), args.lora_lr),
+        ]
     for _, keys, opt, _ in opt_groups:
         if keys:
             opt.init({k: params[k] for k in keys})
@@ -485,6 +524,7 @@ def main():
         lam_prog=args.lam_prog,
         prog_margin=args.prog_margin,
         train_control_t1=args.train_control_t1,
+        dflash_loss_form=args.dflash_loss,
     )
     loss_and_grad = nn.value_and_grad(model, loss_fn)
 
@@ -883,12 +923,17 @@ def main():
             loss_mean = sum(step_losses) / len(step_losses)
             if not math.isfinite(gnorm_val) or not math.isfinite(loss_mean):
                 raise RuntimeError(f"Non-finite Qwen4 training state at step {step}: loss={loss_mean}, gnorm={gnorm_val}")
-            clip_gate = mx.minimum(1.0, 1.0 / (gnorm_gate + 1e-6))
-            clip_lora = mx.minimum(1.0, 1.0 / (gnorm_lora + 1e-6))
-            clipped = {
-                k: accum_grads[k] * (clip_lora if _is_lora_group(k) else clip_gate)
-                for k in accum_grads
-            }
+            if args.optim_recipe == "v3":
+                # v3 train_loop.py: one global grad-norm clip at 1.0 over every trainable parameter
+                clip_all = mx.minimum(1.0, 1.0 / (gnorm_tot + 1e-6))
+                clipped = {k: accum_grads[k] * clip_all for k in accum_grads}
+            else:
+                clip_gate = mx.minimum(1.0, 1.0 / (gnorm_gate + 1e-6))
+                clip_lora = mx.minimum(1.0, 1.0 / (gnorm_lora + 1e-6))
+                clipped = {
+                    k: accum_grads[k] * (clip_lora if _is_lora_group(k) else clip_gate)
+                    for k in accum_grads
+                }
 
             scale = lr_at(step, args.steps)
             cur_params = model.trainable_state()
