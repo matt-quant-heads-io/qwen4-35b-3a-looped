@@ -1,0 +1,29 @@
+{
+  "winner": "ckpt_200",
+  "checkpoints": {
+    "ckpt_200": {
+      "composite_64k": 0.8224,
+      "gpqa_reg18_recovered": 10,
+      "gpqa_anc32_kept": 30,
+      "gpqa_gate50_64k": 0.8,
+      "lcb_sub40_64k": 0.85,
+      "aime25_64k": 0.8333,
+      "he_direct": 0.8049,
+      "gpqa_mean_tokens": 5427.0
+    },
+    "ckpt_300": {
+      "composite_64k": 0.8204,
+      "gpqa_reg18_recovered": 8,
+      "gpqa_anc32_kept": 31,
+      "gpqa_gate50_64k": 0.78,
+      "lcb_sub40_64k": 0.8,
+      "aime25_64k": 0.9333,
+      "he_direct": 0.8049,
+      "gpqa_mean_tokens": 6565.0
+    },
+    "ckpt_400_local_ref": {
+      "gpqa_reg18_recovered": 9,
+      "note": "Evaluated locally on M1 Ultra (eval_ckpt_400_T2.jsonl: 9/18 regressed, 6/6 anchors)"
+    }
+  }
+}
