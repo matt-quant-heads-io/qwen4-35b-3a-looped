@@ -1,9 +1,18 @@
 # Vendored: jasontitus/loopedqwen
 
 - Upstream: https://github.com/jasontitus/loopedqwen
-- Commit: `c0cb48ba5644ea788e21624ed5881b135b52bcb3`
-  ("Use Python 3.14 + CUDA 13.2 lib path for vllm:qwen4 OCI overlay & detect compat Qwen4Tokenizer",
-  2026-12-04 04:23:05 -0800)
+- Commit: `c9a1f1c5fc6b196d554186c6d0b84cdfd6157d56`
+  ("Check vllm.models.qwen4_exp in plugin register()", 2026-12-04 05:00:44 -0800)
+- History of the pin: first vendored at `c0cb48b` (04:23 -0800, the commit named in the plan).
+  That revision binds the vLLM plugin onto `vllm.model_executor.models.qwen4_moe` /
+  `qwen4_exp`, but the `vllm/vllm-openai:qwen4` image (digest `sha256:63a160da…`, pushed
+  2026-12-04T02:03Z) ships Qwen4 under the new package `vllm.models.qwen4_exp`, so
+  `LoopedQwen4MoeForCausalLM` never registered. Upstream fixed exactly this in `3928699` and
+  `c9a1f1c` (40 minutes after the pin); the vendored tree was moved to `c9a1f1c` rather than
+  carrying a local re-implementation of the same fix. Files changed by the move:
+  `scripts/runpod_qwen4_35b_smart.py`, `tests/test_qwen4_35b_loop.py`,
+  `vllm_looped_qwen38/vllm_looped_qwen38/__init__.py`,
+  `vllm_looped_qwen38/vllm_looped_qwen38/modeling_looped_qwen4_exp.py`.
 - License: MIT (see `LICENSE` in this directory, copied unchanged from upstream)
 - Model card / weights for the Qwen3.8-27B reference adapter this code produced:
   https://huggingface.co/sliderforthewin/Looped-Qwen3.8-27B

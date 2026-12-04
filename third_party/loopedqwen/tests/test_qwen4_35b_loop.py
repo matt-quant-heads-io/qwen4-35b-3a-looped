@@ -399,5 +399,90 @@ class TestQwen435BMLXParity(unittest.TestCase):
         self.assertLess(max_diff, 2e-3, f"MLX vs PyTorch HCWorkspaceEntry diff={max_diff}")
 
 
+class TestDeferredHCVllmShareAndOrder(unittest.TestCase):
+    def test_moe_runner_routed_experts_share_and_gate_isolation(self):
+        """Verify MoERunner routed_experts weight sharing preserves distinct per-pass
+        MoERunner shells and binds SlicedLoRALinear router LoRAs onto MoERunner.gate.
+        """
+        try:
+            import vllm  # noqa: F401
+        except ImportError:
+            self.skipTest("vllm not installed in local test env")
+
+        from types import SimpleNamespace
+        from vllm_looped_qwen38.modeling_looped_qwen4_exp import (
+            _attach_qwen4_layer_loras,
+            _share_qwen4_layer_base_modules,
+        )
+
+        class _DummyRunner(torch.nn.Module):
+            def __init__(self, prefix: str, gate: torch.nn.Module):
+                super().__init__()
+                self.layer_name = prefix
+                self.gate = gate
+                self.routed_experts = torch.nn.Linear(16, 16, bias=False)
+
+        class _DummyLayer(torch.nn.Module):
+            def __init__(self, prefix: str):
+                super().__init__()
+                self.layer_type = "linear_attention"
+                self.attn_hyper_connection = torch.nn.Linear(64, 64, bias=False)
+                self.mlp_hyper_connection = torch.nn.Linear(64, 64, bias=False)
+                self.linear_attn = SimpleNamespace(
+                    in_proj_qkvz=torch.nn.Linear(16, 48, bias=False),
+                    in_proj_ba=torch.nn.Linear(16, 4, bias=False),
+                    out_proj=torch.nn.Linear(16, 16, bias=False),
+                )
+                gate = torch.nn.Linear(16, 8, bias=False)
+                self.mlp = SimpleNamespace(
+                    gate=gate,
+                    experts=_DummyRunner(f"{prefix}.mlp.experts", gate),
+                    shared_expert_gate=torch.nn.Linear(16, 1, bias=False),
+                    shared_expert=SimpleNamespace(
+                        gate_up_proj=torch.nn.Linear(16, 16, bias=False),
+                        down_proj=torch.nn.Linear(8, 16, bias=False),
+                        expert_gate=torch.nn.Linear(16, 1, bias=False),
+                    ),
+                )
+
+        src = _DummyLayer("model.layers.12")
+        dst = _DummyLayer("model.loop_pass_b.layers.12")
+        _share_qwen4_layer_base_modules(dst, src)
+
+        self.assertIsNot(dst.mlp.experts, src.mlp.experts)
+        self.assertIs(dst.mlp.experts.routed_experts, src.mlp.experts.routed_experts)
+        self.assertIs(dst.mlp.shared_expert.expert_gate, src.mlp.shared_expert.expert_gate)
+
+        cfg = SimpleNamespace(
+            hidden_size=16,
+            linear_num_key_heads=1,
+            linear_key_head_dim=8,
+            linear_num_value_heads=2,
+            linear_value_head_dim=8,
+            num_experts=8,
+            shared_expert_intermediate_size=8,
+        )
+        tensors = {
+            "core_steps.0.layer.mlp.gate.lora_a": torch.randn(4, 16),
+            "core_steps.0.layer.mlp.gate.lora_b": torch.randn(8, 4),
+        }
+        n_att = _attach_qwen4_layer_loras(
+            dst,
+            tensors,
+            key_prefix="core_steps.0.layer",
+            lora_alpha=8.0,
+            p_idx=0,
+            rem_idx=1,
+            per_pass=False,
+            fp32_eval=False,
+            dtype=torch.float32,
+            device=torch.device("cpu"),
+            config=cfg,
+        )
+        self.assertEqual(n_att, 1)
+        self.assertIs(dst.mlp.experts.gate, dst.mlp.gate)
+        self.assertIsNot(src.mlp.experts.gate, dst.mlp.gate)
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -33,11 +33,14 @@ def register() -> None:
     )
 
     def _has_vllm_model_mod(mod_name: str) -> bool:
-        full = f"vllm.model_executor.models.{mod_name}"
-        try:
-            return full in sys.modules or importlib.util.find_spec(full) is not None
-        except (ModuleNotFoundError, ValueError):
-            return full in sys.modules
+        for full in (f"vllm.models.{mod_name}", f"vllm.model_executor.models.{mod_name}"):
+            try:
+                if full in sys.modules or importlib.util.find_spec(full) is not None:
+                    return True
+            except (ModuleNotFoundError, ValueError):
+                if full in sys.modules:
+                    return True
+        return False
 
     has_qwen4_exp = _has_vllm_model_mod("qwen4_exp")
     has_qwen4_moe = _has_vllm_model_mod("qwen4_moe")

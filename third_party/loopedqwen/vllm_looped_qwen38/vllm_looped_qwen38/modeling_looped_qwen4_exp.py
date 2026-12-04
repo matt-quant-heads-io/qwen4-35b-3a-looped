@@ -99,24 +99,37 @@ def _resolve_flash_loop_config(vllm_config: VllmConfig) -> LoopedRuntimeConfig:
 
 def _share_qwen4_layer_base_modules(dst_layer: nn.Module, src_layer: nn.Module) -> None:
     """Share all frozen weight-bearing submodules from `src_layer` into `dst_layer`
-    while preserving distinct stateful cache owners (`linear_attn`, `self_attn.attn`,
-    and `self_attn.indexer`) and distinct `mlp` / `shared_expert` shells for LoRA.
+    while preserving distinct stateful cache/runner owners (`linear_attn`, `self_attn`,
+    `self_attn.indexer`, and `mlp.experts` `MoERunner`) and distinct `mlp` /
+    `shared_expert` shells for pass-specific LoRA.
     """
     dst_layer.attn_hyper_connection = src_layer.attn_hyper_connection
     dst_layer.mlp_hyper_connection = src_layer.mlp_hyper_connection
 
-    # MoE: share 512 routed experts + shared_expert_gate; keep `mlp` and `shared_expert`
-    # shells distinct so pass-specific `mlp.gate` and `shared_expert.*` LoRAs don't alias.
-    if hasattr(src_layer.mlp, "experts"):
-        dst_layer.mlp.experts = src_layer.mlp.experts
+    # MoE: share 256/512 routed_experts weights without sharing the MoERunner shell
+    # (so each pass keeps its own static_forward_context entry and pass-specific `gate`).
     if hasattr(src_layer.mlp, "gate"):
         dst_layer.mlp.gate = src_layer.mlp.gate
+    if hasattr(src_layer.mlp, "experts"):
+        src_exp = src_layer.mlp.experts
+        dst_exp = getattr(dst_layer.mlp, "experts", None)
+        if dst_exp is not None and hasattr(src_exp, "routed_experts") and hasattr(dst_exp, "routed_experts"):
+            dst_exp.routed_experts = src_exp.routed_experts
+            if hasattr(dst_exp, "gate") and hasattr(dst_layer.mlp, "gate"):
+                dst_exp.gate = dst_layer.mlp.gate
+        else:
+            dst_layer.mlp.experts = src_exp
     if hasattr(src_layer.mlp, "shared_expert_gate"):
         dst_layer.mlp.shared_expert_gate = src_layer.mlp.shared_expert_gate
-    if hasattr(src_layer.mlp, "shared_expert") and hasattr(dst_layer.mlp, "shared_expert"):
+    if (
+        hasattr(src_layer.mlp, "shared_expert")
+        and src_layer.mlp.shared_expert is not None
+        and hasattr(dst_layer.mlp, "shared_expert")
+        and dst_layer.mlp.shared_expert is not None
+    ):
         dst_se = dst_layer.mlp.shared_expert
         src_se = src_layer.mlp.shared_expert
-        for attr in ("gate_up_proj", "gate_proj", "up_proj", "down_proj"):
+        for attr in ("gate_up_proj", "gate_proj", "up_proj", "down_proj", "expert_gate", "act_fn"):
             if hasattr(src_se, attr):
                 setattr(dst_se, attr, getattr(src_se, attr))
 
@@ -144,8 +157,9 @@ def _share_qwen4_layer_base_modules(dst_layer: nn.Module, src_layer: nn.Module) 
         for attr in ("qkv_proj", "q_proj", "k_proj", "v_proj", "o_proj", "q_norm", "k_norm", "rotary_emb"):
             if hasattr(src_sa, attr):
                 setattr(dst_sa, attr, getattr(src_sa, attr))
-        # CRITICAL: Keep `dst_sa.indexer` as its own distinct QSAIndexer instance
-        # (owning its own `prefix` in vLLM's forward_context) and share ONLY its weights!
+        # CRITICAL: Keep `dst_sa` and `dst_sa.indexer` as distinct instances
+        # (owning their own KV / raw_key / compressed_key cache prefixes in vLLM's
+        # forward_context) and share ONLY weight-bearing children!
         if hasattr(src_sa, "indexer") and src_sa.indexer is not None and hasattr(dst_sa, "indexer") and dst_sa.indexer is not None:
             for i_attr in ("index_qk_proj", "q_layernorm", "k_layernorm", "rotary_emb"):
                 if hasattr(src_sa.indexer, i_attr):
@@ -312,9 +326,15 @@ def _plan_qwen4_layer_loras(
     if pr is not None and hasattr(mlp, "gate"):
         n_exp = int(config.num_experts)
         _stage(mlp, "gate", [(0, n_exp, pr[0], pr[1])])
+        # Keep MoERunner.gate pointing at the SlicedLoRALinear-wrapped `mlp.gate`!
+        commits.append(
+            lambda m_blk=mlp: setattr(m_blk.experts, "gate", m_blk.gate)
+            if (hasattr(m_blk, "experts") and hasattr(m_blk.experts, "gate"))
+            else None
+        )
         n_attached += 1
 
-    if hasattr(mlp, "shared_expert"):
+    if hasattr(mlp, "shared_expert") and mlp.shared_expert is not None:
         se = mlp.shared_expert
         se_inter = int(config.shared_expert_intermediate_size)
         pg = _to_dev(fold_lora_pair(
@@ -477,6 +497,8 @@ def _build_qwen4_loop_classes(
                             kwargs["layer_idx"] = lid
                         if "layer_type" in layer_sig.parameters:
                             kwargs["layer_type"] = self.config.layer_types[lid]
+                        if "topk_indices_buffer" in layer_sig.parameters:
+                            kwargs["topk_indices_buffer"] = getattr(self, "topk_indices_buffer", None)
                         extra_layer = DecoderLayerCls(**kwargs)
                         _share_qwen4_layer_base_modules(extra_layer, self.layers[lid])
                         pass_layers.append(extra_layer)
@@ -494,12 +516,38 @@ def _build_qwen4_loop_classes(
                         gate_mod.register_buffer("gate", torch.zeros(hc_hidden, dtype=torch.float32))
                         self.residual_gates.append(gate_mod)
                     self.cross_pass_mixers.append(pass_mixers)
+                # Keep static_all_moe_layers in exact forward execution order when present
+                comp_cfg = getattr(vllm_config, "compilation_config", None)
+                moe_list = getattr(comp_cfg, "static_all_moe_layers", None)
+                if isinstance(moe_list, list) and moe_list:
+                    ordered_moe: list[str] = []
+                    seen_moe: set[str] = set()
+
+                    def _collect_moe(lyr: nn.Module) -> None:
+                        exp = getattr(getattr(lyr, "mlp", None), "experts", None)
+                        ln = getattr(exp, "layer_name", None)
+                        if isinstance(ln, str) and ln in moe_list and ln not in seen_moe:
+                            ordered_moe.append(ln)
+                            seen_moe.add(ln)
+
+                    for lid in range(0, ce):
+                        _collect_moe(self.layers[lid])
+                    for p_lyrs in self.loop_pass_layers:
+                        for lyr in p_lyrs:
+                            _collect_moe(lyr)
+                    for lid in range(ce, len(self.layers)):
+                        _collect_moe(self.layers[lid])
+                    for ln in moe_list:
+                        if ln not in seen_moe:
+                            ordered_moe.append(ln)
+                    moe_list[:] = ordered_moe
                 if torch.cuda.is_available():
                     torch.cuda.empty_cache()
 
             self._loop_adapters_loaded = False
             self._loras_topology_frozen = False
             self._layer_fwd_params = set(inspect.signature(self.layers[0].forward).parameters)
+            self._uses_deferred_hc = "prev_block_output" in self._layer_fwd_params
 
         def _call_layer(
             self,
@@ -790,13 +838,22 @@ def _build_qwen4_loop_classes(
             thinking_mask: Optional[torch.Tensor] = None,
             cu_seqlens: Optional[torch.Tensor] = None,
             query_start_loc: Optional[torch.Tensor] = None,
+            ngram_context: Optional[torch.Tensor] = None,
+            deepstack_input_embeds: IntermediateTensors | None = None,
             **kwargs: Any,
         ) -> torch.Tensor | IntermediateTensors:
             T = self.loop_cfg.num_passes
             if T <= 1:
+                sup_params = inspect.signature(super().forward).parameters
                 fwd_kw: dict[str, Any] = {}
-                if ple_input_ids is not None and "ple_input_ids" in inspect.signature(super().forward).parameters:
+                if ple_input_ids is not None and "ple_input_ids" in sup_params:
                     fwd_kw["ple_input_ids"] = ple_input_ids
+                if query_start_loc is not None and "query_start_loc" in sup_params:
+                    fwd_kw["query_start_loc"] = query_start_loc
+                if ngram_context is not None and "ngram_context" in sup_params:
+                    fwd_kw["ngram_context"] = ngram_context
+                if deepstack_input_embeds is not None and "deepstack_input_embeds" in sup_params:
+                    fwd_kw["deepstack_input_embeds"] = deepstack_input_embeds
                 return super().forward(input_ids, positions, intermediate_tensors, inputs_embeds, **fwd_kw)
 
             ple_toks = ple_input_ids if ple_input_ids is not None else input_ids
@@ -806,23 +863,91 @@ def _build_qwen4_loop_classes(
             if inputs_embeds is not None:
                 hidden_states = inputs_embeds
             else:
+                if input_ids is None:
+                    raise ValueError("input_ids or inputs_embeds is required")
                 hidden_states = self.embed_input_ids(input_ids)
 
             # Tile 4x AFTER embed / multimodal feature splice into 4 Hyper-Connection streams
             hc_count = int(getattr(self.config, "hc_count", 4))
             if hidden_states.shape[-1] == int(self.config.hidden_size):
-                hidden_states = hidden_states.repeat(*([1] * (hidden_states.ndim - 1)), hc_count)
+                if hidden_states.ndim == 2:
+                    hidden_states = torch.cat([hidden_states] * hc_count, dim=-1)
+                else:
+                    hidden_states = hidden_states.repeat(*([1] * (hidden_states.ndim - 1)), hc_count)
 
             cs, ce = self.loop_cfg.core_start, self.loop_cfg.core_end
 
-            for lid in range(0, cs):
-                hidden_states = self._call_layer(self.layers[lid], hidden_states, positions, ple_toks)
-            anchor = hidden_states
+            if self._uses_deferred_hc:
+                # vllm >= 0.34.x (`vllm.models.qwen4_exp.nvidia.model`) delayed-HC path
+                block_output = None
+                injection = None
+                if cs > 0 and hasattr(self, "_start_layer_ple_prefetch"):
+                    self._start_layer_ple_prefetch(
+                        self.layers[0], ple_toks, query_start_loc, ngram_context
+                    )
+                for lid in range(0, cs):
+                    if lid + 1 < cs and hasattr(self, "_start_layer_ple_prefetch"):
+                        self._start_layer_ple_prefetch(
+                            self.layers[lid + 1], ple_toks, query_start_loc, ngram_context
+                        )
+                    hidden_states, block_output, injection = self.layers[lid](
+                        hidden_states=hidden_states,
+                        prev_block_output=block_output,
+                        prev_injection=injection,
+                        positions=positions,
+                        input_ids=ple_toks,
+                        query_start_loc=query_start_loc,
+                        ngram_context=ngram_context,
+                    )
+                    if deepstack_input_embeds is not None and lid < len(deepstack_input_embeds):
+                        ds_emb = deepstack_input_embeds[f"deepstack_input_embeds_{lid}"]
+                        ds_emb = (
+                            ds_emb.unsqueeze(-2)
+                            .expand(*ds_emb.shape[:-1], hc_count, int(self.config.hidden_size))
+                            .flatten(-2)
+                        )
+                        hidden_states = self.layers[lid].mlp_hyper_connection.combine(
+                            hidden_states, block_output, injection
+                        )
+                        block_output = None
+                        injection = None
+                        hidden_states = hidden_states + ds_emb
+                if block_output is not None and cs > 0:
+                    hidden_states = self.layers[cs - 1].mlp_hyper_connection.combine(
+                        hidden_states, block_output, injection
+                    )
+                    block_output = None
+                    injection = None
+                anchor = hidden_states
 
-            hidden_states = anchor
-            for lid in range(cs, ce):
-                hidden_states = self._call_layer(self.layers[lid], hidden_states, positions, None)
-            m0 = hidden_states
+                hidden_states = anchor
+                for lid in range(cs, ce):
+                    hidden_states, block_output, injection = self.layers[lid](
+                        hidden_states=hidden_states,
+                        prev_block_output=block_output,
+                        prev_injection=injection,
+                        positions=positions,
+                        input_ids=None,
+                        query_start_loc=None,
+                        ngram_context=None,
+                    )
+                if block_output is not None and ce > cs:
+                    hidden_states = self.layers[ce - 1].mlp_hyper_connection.combine(
+                        hidden_states, block_output, injection
+                    )
+                    block_output = None
+                    injection = None
+                m0 = hidden_states
+            else:
+                for lid in range(0, cs):
+                    hidden_states = self._call_layer(self.layers[lid], hidden_states, positions, ple_toks)
+                anchor = hidden_states
+
+                hidden_states = anchor
+                for lid in range(cs, ce):
+                    hidden_states = self._call_layer(self.layers[lid], hidden_states, positions, None)
+                m0 = hidden_states
+
             m_prev = m0
             m_penult = m0
             prev_m_before = m0
@@ -841,9 +966,23 @@ def _build_qwen4_loop_classes(
                     x = m_prev
                 pass_layers = self.loop_pass_layers[p - 1]
                 pass_mixers = self.cross_pass_mixers[p - 1]
-                for i in range(ce - cs):
-                    x = pass_mixers[i](x, m_prev)
-                    x = self._call_layer(pass_layers[i], x, positions, None)
+                if self._uses_deferred_hc:
+                    for i in range(ce - cs):
+                        x = pass_mixers[i](x, m_prev)
+                        x, bo, inj = pass_layers[i](
+                            hidden_states=x,
+                            prev_block_output=None,
+                            prev_injection=None,
+                            positions=positions,
+                            input_ids=None,
+                            query_start_loc=None,
+                            ngram_context=None,
+                        )
+                        x = pass_layers[i].mlp_hyper_connection.combine(x, bo, inj)
+                else:
+                    for i in range(ce - cs):
+                        x = pass_mixers[i](x, m_prev)
+                        x = self._call_layer(pass_layers[i], x, positions, None)
                 if mode == "residual_refine":
                     rg_idx = _clamp_slot(p - 1, len(self.residual_gates), max_slot)
                     g = self.residual_gates[rg_idx].gate
@@ -903,6 +1042,29 @@ def _build_qwen4_loop_classes(
             )
 
             hidden_states = m_prev
+            if self._uses_deferred_hc:
+                block_output = None
+                injection = None
+                for lid in range(ce, len(self.layers)):
+                    hidden_states, block_output, injection = self.layers[lid](
+                        hidden_states=hidden_states,
+                        prev_block_output=block_output,
+                        prev_injection=injection,
+                        positions=positions,
+                        input_ids=None,
+                        query_start_loc=None,
+                        ngram_context=None,
+                    )
+                final_mixer = self.hyper_connection_mixer
+                assert final_mixer is not None
+                multi_hidden, sample_hidden_states, _ = final_mixer.combine_and_mix(
+                    hidden_states, block_output, injection
+                )
+                mtp_buf = getattr(self, "_mtp_hidden_buffer", None)
+                if mtp_buf is not None:
+                    mtp_buf[: multi_hidden.shape[0]].copy_(multi_hidden)
+                return sample_hidden_states
+
             for lid in range(ce, len(self.layers)):
                 hidden_states = self._call_layer(self.layers[lid], hidden_states, positions, None)
 
@@ -952,12 +1114,33 @@ def _build_qwen4_loop_classes(
             self.make_empty_intermediate_tensors = getattr(
                 self.model, "make_empty_intermediate_tensors", lambda *a, **kw: {}
             )
+            if hasattr(self, "set_moe_parameters"):
+                self.set_moe_parameters(self.model.layers)
+            enable_ll_gemm = getattr(vq4_module, "enable_qwen4_exp_low_latency_gemm", None)
+            if callable(enable_ll_gemm):
+                enable_ll_gemm(self, self.model_config.dtype)
+            warmup_hc = getattr(vq4_module, "request_hc_down_silu_warmup", None)
+            if callable(warmup_hc) and self.model_config.dtype == torch.bfloat16:
+                comp_cfg = getattr(vllm_config, "compilation_config", None)
+                warmup_hc(
+                    getattr(comp_cfg, "cudagraph_capture_sizes", None) or (),
+                    self.config.hc_lowrank,
+                    self.config.hc_count,
+                    self.config.hidden_size * self.config.hc_count,
+                )
 
         def load_weights(self, weights: Iterable[tuple[str, torch.Tensor]]) -> set[str]:
             import re
 
-            loader = AutoWeightsLoader(self)
-            loaded = loader.load_weights(weights, mapper=self.hf_to_vllm_mapper)
+            ignored_sfx = list(getattr(vq4_module, "_QWEN4_EXP_IGNORED_MISSING_SUFFIXES", ()))
+            mapper = self.hf_to_vllm_mapper | WeightsMapper(
+                orig_to_new_substr={"mtp.": None}
+            )
+            loader = AutoWeightsLoader(
+                self,
+                ignore_unexpected_suffixes=ignored_sfx if ignored_sfx else None,
+            )
+            loaded = loader.load_weights(weights, mapper=mapper)
             propagate_loop_pass_kv_scales(
                 self.model.layers,
                 self.model.loop_pass_layers,
@@ -1065,32 +1248,61 @@ def _build_qwen4_loop_classes(
     )
 
 
-def build_qwen4_exp_classes():
-    """Dynamically bind onto ``vllm.model_executor.models.qwen4_exp`` when present."""
-    from vllm.model_executor.models import qwen4_exp as vq4
+def _resolve_vq4_module(*, prefer_moe: bool = False) -> Tuple[Any, str]:
+    """Locate the active vLLM Qwen4 implementation across vLLM releases:
+    - ``vllm >= 0.34.x`` (`vllm/vllm-openai:qwen4`): ``vllm.models.qwen4_exp.{nvidia,amd}.model``
+    - standalone ``qwen4_moe`` module if present
+    - ``vllm 0.34.0``: ``vllm.model_executor.models.qwen4_exp``
+    """
+    import importlib
 
+    candidates: list[str] = []
+    if prefer_moe:
+        candidates.extend([
+            "vllm.models.qwen4_moe.nvidia.model",
+            "vllm.model_executor.models.qwen4_moe",
+        ])
+    try:
+        from vllm.platforms import current_platform
+
+        is_rocm = bool(current_platform.is_rocm())
+    except Exception:
+        is_rocm = False
+    if is_rocm:
+        candidates.append("vllm.models.qwen4_exp.amd.model")
+    candidates.extend([
+        "vllm.models.qwen4_exp.nvidia.model",
+        "vllm.model_executor.models.qwen4_exp",
+    ])
+    last_err: Optional[Exception] = None
+    for mod_name in candidates:
+        try:
+            mod = importlib.import_module(mod_name)
+            base_pfx = "Qwen4Moe" if hasattr(mod, "Qwen4MoeModel") else "Qwen4Exp"
+            return mod, base_pfx
+        except ModuleNotFoundError as exc:
+            last_err = exc
+            continue
+    raise ModuleNotFoundError(
+        f"Could not find vLLM Qwen4 module in any of {candidates}"
+    ) from last_err
+
+
+def build_qwen4_exp_classes():
+    """Dynamically bind onto vLLM's ``qwen4_exp`` implementation."""
+    vq4, base_pfx = _resolve_vq4_module(prefer_moe=False)
     return _build_qwen4_loop_classes(
         vq4_module=vq4,
-        base_prefix="Qwen4Exp",
+        base_prefix=base_pfx,
         looped_prefix="LoopedQwen4Exp",
     )
 
 
 def build_qwen4_moe_classes():
-    """Dynamically bind onto ``vllm.model_executor.models.qwen4_moe`` (`Qwen4-35B-A3B`),
-    falling back seamlessly onto ``qwen4_exp`` when running on earlier vLLM wheels that
-    use ``qwen4_exp`` for the identical 4-stream HC + 3:1 GDN/QSA + MoE + PLE trunk.
+    """Dynamically bind onto vLLM's ``qwen4_moe`` / ``qwen4_exp`` implementation
+    for ``Qwen/Qwen4-35B-A3B*`` (`40` layers, `hc_count=4`, `3:1` GDN/QSA, MoE + PLE).
     """
-    import importlib
-
-    try:
-        vq4 = importlib.import_module("vllm.model_executor.models.qwen4_moe")
-        base_pfx = "Qwen4Moe" if hasattr(vq4, "Qwen4MoeModel") else "Qwen4Exp"
-    except ModuleNotFoundError:
-        from vllm.model_executor.models import qwen4_exp as vq4
-
-        base_pfx = "Qwen4Exp"
-
+    vq4, base_pfx = _resolve_vq4_module(prefer_moe=True)
     return _build_qwen4_loop_classes(
         vq4_module=vq4,
         base_prefix=base_pfx,

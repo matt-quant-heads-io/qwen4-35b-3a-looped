@@ -627,13 +627,18 @@ import torch
 assert torch.cuda.is_available(), 'torch.cuda not available in /opt/vllm'
 _x = torch.randn(64, 64, device='cuda', dtype=torch.bfloat16) @ torch.randn(64, 64, device='cuda', dtype=torch.bfloat16)
 torch.cuda.synchronize()
-import vllm.model_executor.models.qwen4_moe  # verify compiled torch+vllm Qwen4 cp314 ABI
+import vllm.models.qwen4_exp.nvidia.model as vq4_nv
 from vllm.plugins import load_general_plugins
 from vllm import ModelRegistry
 load_general_plugins()
 archs = ModelRegistry.get_supported_archs()
 assert 'LoopedQwen4MoeForCausalLM' in archs, f'Missing LoopedQwen4MoeForCausalLM in {{archs}}'
-print(f'[QWEN4-VLLM-PLUGIN-GATE PASS] Python 3.14 + torch={{torch.__version__}} + LoopedQwen4MoeForCausalLM + qwen4_moe verified!')
+from vllm_looped_qwen38.modeling_looped_qwen4_exp import (
+    LoopedQwen4MoeModel,
+    LoopedQwen4MoeForCausalLM,
+    LoopedQwen4MoeForConditionalGeneration,
+)
+print(f'[QWEN4-VLLM-PLUGIN-GATE PASS] Python 3.14 + torch={{torch.__version__}} + {{LoopedQwen4MoeForCausalLM.__name__}} bound onto {{vq4_nv.__name__}}!')
 "
 
 echo "=== Pre-fetching Qwen4-35B-A3B-FP8 + scrubbed prompt pools ==="
