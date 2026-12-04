@@ -242,14 +242,17 @@ until curl -sf "http://127.0.0.1:${PORT}/v1/models" 2>/dev/null | grep -q "\"${T
 done
 log "server ready ($(grep -c 'engine ready\|Application startup complete' "${SERVE_LOG}" || true) startup markers)"
 # The engine-config line of the serve log must show the native renderer. Adapter arms must have resolved
-# to the plugin's class; the plugin loads VLLM_LOOPED_CKPT inside load_weights() and raises on a missing or
-# unreadable checkpoint (the server would have exited), and the only no-adapter path logs a WARNING
-# ("adapters remain zero-initialized") that reaches stderr. Its INFO "Loaded ... adapters" line does not
-# appear in vLLM logs (plugin logger outside the vllm namespace), so it is deliberately not required.
+# to the plugin's class and the plugin must have logged the adapter load for this arm's checkpoint and
+# topology -- "Loaded <cls> adapters from <ckpt> (T=<passes>, control_t1=<bool>, ..." (logged through the
+# vllm logger namespace during load_weights, so it precedes readiness); the only no-adapter path logs
+# "adapters remain zero-initialized" instead.
 grep -q "tokenizer_mode=qwen4" "${SERVE_LOG}" || die "server is not using the native Qwen4 chat renderer (no tokenizer_mode=qwen4 in ${SERVE_LOG})"
 if [[ "${MODE}" != stock ]]; then
+  ct=False; [[ "${MODE}" == control ]] && ct=True
   grep -q "Resolved architecture: LoopedQwen4MoeForCausalLM" "${SERVE_LOG}" || die "adapter arm but the architecture did not resolve to LoopedQwen4MoeForCausalLM (see ${SERVE_LOG})"
   grep -q "adapters remain zero-initialized" "${SERVE_LOG}" && die "the plugin served zero-initialised adapters (see ${SERVE_LOG})"
+  grep -q "Loaded [A-Za-z0-9_]* adapters from [^ ]*${CKPT##*/} (T=${PASSES}, control_t1=${ct}," "${SERVE_LOG}" \
+    || die "the plugin did not report loading ${CKPT##*/} with T=${PASSES}, control_t1=${ct} (see ${SERVE_LOG})"
 else
   grep -q "Resolved architecture: Qwen4MoeForConditionalGeneration" "${SERVE_LOG}" || die "stock arm did not resolve to Qwen4MoeForConditionalGeneration (see ${SERVE_LOG})"
   grep -q "Loaded Looped" "${SERVE_LOG}" && die "stock arm but the serve log reports loaded loop adapters (see ${SERVE_LOG})"
