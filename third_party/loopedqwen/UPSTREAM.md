@@ -67,3 +67,13 @@ Any change to a vendored file is made in its own commit whose message starts wit
 `vllm_looped_qwen38/vllm_looped_qwen38/{modeling_looped_qwen3_5.py, modeling_looped_qwen4_exp.py}` (child
 logger `vllm.<module>`, so the adapter-load line reaches the engine logs the benchmark drivers check; the former
 `__init__.py` patch was retired at the second pin move, see above).
+
+Third local patch set (2026-12-05, the adapter study's Rapid-MLX ablation): a new module
+`vllm_looped_qwen38/vllm_looped_qwen38/qwen4_ablation.py` and a four-line call to its `install_from_env()` at the end of
+`register()` in `__init__.py`. The module is a set of inference-time ablation switches for vLLM's *stock* Qwen4
+implementation, guarded by environment variables (`VLLM_QWEN4_ABLATE_PLE=1` wraps `Qwen4ExpPLELayer.forward` so the
+layer runs in full but returns its input stream; `VLLM_QWEN4_QSA_BUDGET=<N>` makes `QSAIndexer.__init__` verify and log
+the indexer budget the harness set through `hf_overrides`). The general plugin is the one place whose code runs in
+every vLLM process, including the workers of a stock engine, which is why the switches live here rather than in the
+benchmark harness; with no variable set the call returns before importing anything from vLLM's model code, so the
+plugin's behaviour for every existing use is unchanged. Not upstream material (it has nothing to do with looping).

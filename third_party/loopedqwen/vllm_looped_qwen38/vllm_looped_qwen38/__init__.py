@@ -65,6 +65,12 @@ def register() -> None:
         )
         _register_qwen4_vllm_config_maps()
 
+    # Adapter-study ablation switches for the stock Qwen4 implementation (env-guarded; with no VLLM_QWEN4_* variable
+    # set this imports nothing and changes nothing): see qwen4_ablation.py.
+    from .qwen4_ablation import install_from_env
+
+    install_from_env()
+
 
 def _register_qwen4_vllm_config_maps() -> None:
     """Register LoopedQwen4Exp / LoopedQwen4Moe in vLLM V1's hybrid-cache
