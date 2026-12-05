@@ -408,6 +408,19 @@ tokens to the right) act per token. Files: `/dev/shm/bench/parity/*.json`; the d
   parity probe and the sweeps are recorded below as they complete. The arm's AutomationBench is queued on GPU 6 behind
   the T=3 reference-suite sweep and starts only after the trained checkpoint is secured (a `GLM_T2_READY` marker written
   after training); the T=3 LoopCD arm's AutomationBench is queued on GPU 0 behind the stock run.
+  **Smoke outcome and training launch (GPU 7).** The two-step trainer smoke ran 14:43:07–14:50:08 UTC. At step 0 the
+  evaluation gave `nll_base_t1 = nll_t2 = nll_t3 = 0.16613` and `loop_gain_t2 = loop_gain_t3 = 0`: the zero-initialised
+  damp gates and the zero LoRA B matrices reproduce the stock model exactly at every depth, as the design requires (no
+  `nll_anchor_only_t2` / `state_gain_t2` rows, since the mode has no entry mechanism). The exported sidecar carried
+  `mode = residual_refine`, no mixer layers, `T_max = 2`, `loop_cd_omega = 0`; the export held 691 tensors: seven
+  `residual_gates.<slot>` vectors (fp32, shape 8192; |g₀| mean 1.6 × 10⁻⁴ after the two steps), 202 `lora_b` tensors
+  (mean rms 10⁻⁶ at step 2) and no `workspace_entry.*` or `.mixer.` keys. The serving plugin loaded the smoke checkpoint
+  with `mode=residual_refine` in its load line and answered 2/2 GPQA items (mean 876 tokens, none truncated):
+  `SMOKE PASSED` at 14:51:03 UTC (`/dev/shm/logs/adapter_study/trainer_smoke_glm_t2.log`, `serve_smoke_glm_t2.log`). The
+  full training (240 steps; the command, main HEAD f724978, trainer blob dab7074 and model blob 86950f7 are recorded in
+  `/dev/shm/runs/adapter_study/glm_t2/launch_command.txt`) started on GPU 7 at 14:51:05 UTC at ≈ 940 training tokens/s;
+  the budget guard (`loop_gain_t2 ≥ 0.001` at step 60) and the evaluation rows every 40 steps are reported with the
+  arm's results.
 * The T=2 arm's reference-suites step was started twice; only the second start generated anything. The first (09:15 UTC)
   died while vLLM's engine core initialised, with `FileNotFoundError` on the adapter checkpoint: the trainer writes its
   checkpoints with mode 0600 and the suites run as the unprivileged grader account, so no completion was produced and no
