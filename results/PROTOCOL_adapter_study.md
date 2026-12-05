@@ -401,8 +401,13 @@ tokens to the right) act per token. Files: `/dev/shm/bench/parity/*.json`; the d
   in the load line), its training, parity probe and sweeps are chained behind the first GPU to free up; their times and
   outcomes are appended here as they happen. The author confirmed the design as implemented and ordered the training at
   ≈ 14:30 UTC ("Stand as implemented start the training"); at that time every GPU was occupied by a running benchmark
-  job (none is stopped for it), so the chain starts on the first of GPU 0 (the stock AutomationBench run) or GPU 6 (the
-  T=3 reference-suite sweep) to finish.
+  job, so the chain was queued behind the first of GPU 0 (the stock AutomationBench run) or GPU 6 (the T=3
+  reference-suite sweep) to finish. At ≈ 14:40 UTC the author ordered GPU 7 freed for it instead ("Gpu7 now"): the
+  superseded placeholder-key T=3 AutomationBench run there was stopped (see the AutomationBench bullet) and the chain
+  started on GPU 7 at 14:43:05 UTC, smoke trainer launched 14:43:07 UTC; the smoke's checks, the training launch, the
+  parity probe and the sweeps are recorded below as they complete. The arm's AutomationBench is queued on GPU 6 behind
+  the T=3 reference-suite sweep and starts only after the trained checkpoint is secured (a `GLM_T2_READY` marker written
+  after training); the T=3 LoopCD arm's AutomationBench is queued on GPU 0 behind the stock run.
 * The T=2 arm's reference-suites step was started twice; only the second start generated anything. The first (09:15 UTC)
   died while vLLM's engine core initialised, with `FileNotFoundError` on the adapter checkpoint: the trainer writes its
   checkpoints with mode 0600 and the suites run as the unprivileged grader account, so no completion was produced and no
@@ -423,7 +428,12 @@ tokens to the right) act per token. Files: `/dev/shm/bench/parity/*.json`; the d
   `OPENAI_API_KEY` to the in-world tools, as the upstream README assumes; every summary records `in_world_openai_calls`
   and `in_world_openai_key_errors`, and a real-key run with key errors is refused. The first runs are kept under
   `<arm>/_superseded_dummykey_401/automationbench/` with their summaries rebuilt to show the error counts; the first
-  loop-arm runs were left to finish (nothing running was stopped) and are superseded whatever their outcome.
+  loop-arm runs were left to finish (nothing running was stopped) and are superseded whatever their outcome. Exception,
+  on the author's order of ≈ 14:40 UTC ("Gpu7 now"): the superseded placeholder-key T=3 run on GPU 7 was stopped at
+  14:41 UTC (199 of 570 task groups done; its processes killed by exact pid) to free the GPU for the GLM-style arm; its
+  partial output (harness and server logs, no export, no summary) is kept under
+  `loop_t3/_superseded_dummykey_401/automationbench/` with a `STOPPED_README.txt`. The T=2 placeholder-key run on GPU 5
+  runs on. Nothing else running was stopped.
 * Keys: `OPENROUTER_API_KEY` is read only by `scripts/openrouter_env.sh` and handed to processes on stdin; `HF_TOKEN`
   only by `scripts/hf_env.sh`; `OPENAI_API_KEY` only by `scripts/openai_env.sh`, into the AutomationBench harness process
   for its in-world tools (the model under test receives a placeholder; no grader uses it). None enters the grader sandbox
