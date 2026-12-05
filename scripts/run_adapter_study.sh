@@ -21,6 +21,7 @@
 #   publish  scripts/study/publish_hf.sh: adapters + results + model card to the Hugging Face repo (NOT part of all;
 #            DRY_RUN=1 stages and lists without uploading).
 #   all      distill data smoke train parity bench results          status   print what exists
+#   gate <T> the train stage's gate for one arm (used with scripts/study/bench_one_arm.sh when one arm finishes first)
 # GPU plan (8 GPUs): distill 0-6 | data 6 | smoke 5 | train T=2 on 0, T=3 on 1 | parity 2 | stock sweeps 6,7 (may run while
 # the arms train) | loop sweeps T=2 on 0,2 and T=3 on 1,3. Override with DATA_GPU SMOKE_GPU GPU_T2 GPU_T3 PARITY_GPU
 # STOCK_GPUS LOOP_GPUS_T2 LOOP_GPUS_T3.
@@ -231,10 +232,14 @@ case "${1:-}" in
   bench) phase_bench ;;
   results) phase_results ;;
   publish) phase_publish ;;
+  gate)    # gate <2|3>: the train stage's per-arm gate on its own, for an arm that finished before the other
+    [[ "${2:-}" == 2 || "${2:-}" == 3 ]] || die "usage: $0 gate <2|3>"
+    arm_complete "$2" || die "loop_t$2 is not complete (ckpt_final / ckpt_best missing)"
+    arm_gate "$2" || die "loop_t$2: gate failed" ;;
   all)
     exec 9>"$R/.study.lock"; flock -n 9 || die "another run_adapter_study.sh holds $R/.study.lock"
     log "root $ROOT (HEAD $(git -C "$ROOT" rev-parse --short HEAD)); data $D; anchors $A; runs $R; bench $BENCH; parity $P"
     phase_distill; phase_data; phase_smoke; phase_train; phase_parity; phase_bench; phase_results ;;
   status) phase_status ;;
-  *) echo "usage: $0 <distill|data|smoke|train|parity|bench|results|publish|all|status>  (publish uploads to the Hub and is not part of all)"; exit 2 ;;
+  *) echo "usage: $0 <distill|data|smoke|train|parity|bench|results|publish|all|status|gate <2|3>>  (publish uploads to the Hub and is not part of all)"; exit 2 ;;
 esac
