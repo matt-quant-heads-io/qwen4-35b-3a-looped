@@ -726,7 +726,7 @@ def render_chart(rows: List[Tuple[str, str, str]], summaries: Dict[Tuple[str, st
         kicker="LOOPING RETROFIT ON FROZEN QWEN4-35B-A3B  ·  KIMI K3.1 PRO TEACHER + GRADER" + ("  ·  DEMO LAYOUT, SYNTHETIC NUMBERS" if demo else ""),
         title="55M-param loop adapter: stock vs 2 and 3 passes" + (" (DEMO)" if demo else ""),
         subtitle="Three matched adapters (control d=1, T=2, T=3): same SFT, RL and stop-guard; same BF16 base, sampling and caps; one engine per topology.",
-        footer_left="† HealthBench: non-official grader (Kimi K3.1 Pro, rubric template verbatim)  ·  ‡ AutomationBench: public Zapier set, not AutomationBench-AA",
+        footer_left="† HealthBench: non-official grader (Kimi K3.1 Pro)  ·  ‡ AutomationBench: public Zapier set, not AutomationBench-AA",
         footer_right=f"results/RESULTS.md  ·  commit {git_rev()}",
         note="Tokens = mean new tokens per item (stock → best looped arm); GPQA/MMLU-Pro/AIME answers read by Kimi; code by execution; LoopCD off (omega 0.0).",
     )
