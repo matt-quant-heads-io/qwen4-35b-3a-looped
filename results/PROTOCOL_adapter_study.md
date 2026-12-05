@@ -781,6 +781,15 @@ tokens to the right) act per token. Files: `/dev/shm/bench/parity/*.json`; the d
   the second grader; the difference is not attributable from inside this study. The loop arms' extraction grading
   (≈ $0.40 pinned, ≈ $3 second grader) is the only further spend.
 
+* **Code pushed in full (author's instruction of 2026-12-05 ≈ 21:15 UTC, "Push the code for everything").** Every
+  tracked file was already on `origin/main` (6b607ea). The session's scratchpad helper scripts — GPU chains, waiters,
+  smokes and grader/server probes, until then described here as scratchpad-only — were committed verbatim under
+  `scripts/study/session_helpers/` with a README (commit 14b9cbc; 41 scripts; keys never appear in them, every grader
+  probe reads its key from stdin). Scratchpad scripts that only edited documents or code were not committed (their
+  effect is the committed diff), nor were copies identical to tracked launchers or earlier drafts of tracked files. A
+  file-mode drift in the main checkout (`scripts/make_results.py` installed as 755 against the index's 644) was
+  corrected before the push.
+
 ## 8. Limitations to state with the results
 
 One training run per adapter (no seed replication); the 48-row validation set makes `ckpt_best` a noisy choice among
