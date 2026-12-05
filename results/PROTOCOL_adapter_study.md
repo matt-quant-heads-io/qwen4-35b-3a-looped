@@ -94,6 +94,49 @@ to every token, prefill and final answer included, because no think-token mask i
 The adapters were trained without LoopCD; the arms measure its inference-time effect on adapters trained for plain
 refinement, which is also how the reference reports it.
 
+**GLM-5.4-style arm (author's instruction of 2026-12-05 12:56 UTC: "I also want to implement glm 5.4's looping
+mechanism").** A third trained adapter (the sixth arm), of a different recurrence. Z.ai has published no technical report
+for GLM-5.4; the public descriptions of its "Loop Transformer" (release notes and press coverage) agree on three points:
+the middle block of the network (28 of 78 layers) is run twice with shared weights, each recurrent pass's residual update
+is scaled by a learned "damp gate" (reportedly admitting less of the first pass and more of the second), and the shared
+block was trained further from the pretrained base for the recurrence. Adaptive loop counts were not shipped, and the
+inference-side KV-cache split and sparse-attention index reuse are serving optimisations. The arm reproduces the
+mechanism on this base at the study's depth T=2 with the parts this stack provides:
+
+| arm | what is served | passes over L12..27 | mechanism |
+|---|---|---|---|
+| **GLM-style T=2** (`glm_t2`) | base model + the `glm_t2` adapter | 2 | plain recurrence + damp gate + LoRA (plugin mode `residual_refine`) |
+
+* **Plain recurrence**: pass 2 of the core starts from pass 1's output; there is no workspace entry and there are no
+  cross-pass mixers.
+* **Damp gate**: one zero-initialised fp32 gate vector per extra pass over the 4 × 2048 Hyper-Connection stream,
+  s₂ = s₁ + g ⊙ (F(s₁) − s₁) (tensor `residual_gates.0`), which is exactly the write-back the serving plugin's existing
+  `residual_refine` mode computes (`x = m_prev + g · (x − m_prev)` in fp32, then cast back). At g = 0 the second pass is a
+  no-op, so the step-0 adapter is the stock model, as for the main arms; the gate learns how much of the second pass's
+  update to admit. The gates sit in the trainer's state-gate learning-rate group (lr × `--gate-lr-mult`), the group the
+  main arms' pass gates use.
+* **Continued training of the shared block → LoRA**: the recipe's LoRA set (core extra-pass LoRA rank 16 including the
+  MoE router, coda LoRA rank 16 on the first 8 coda layers, `lora_b` zero-initialised) is trained from step 1
+  (`--freeze-lora-steps 0`) as the frozen-base surrogate of GLM's continued training. Pass 1 remains the frozen stock
+  block (trainer and plugin apply the core LoRA on the extra passes only), so the prelude → pass 1 path is untouched.
+* **Everything else is the study recipe**: the same anchors, 240 steps × 4 × 8,192 tokens, lr 1e-4 / lora-lr 2.5e-5 /
+  gate group ×12, warm-up 15, cosine, λ_kl 0.18, λ_stop 0.04, ret_frac 0.22, seed 42, eval every 40, the step-60 budget
+  guard on `loop_gain_t2`, `ckpt_best` on `nll_t2`; the same prompts, seeds, caps, sampling and graders at evaluation.
+  Flags forced by the mechanism: `--loop-mode residual_refine`, `--mixer-layers ''`, `--anchor-dropout 0` (anchor dropout
+  trains the workspace entry, which does not exist here), `--freeze-lora-steps 0`. `--delta-rms-match` stays on the
+  command for uniformity and is inert in this mode (it scales entry and mixer deltas, of which there are none; the plugin
+  reads the sidecar flag only when staging entries and mixers).
+
+What the arm tests: the same depth as the 2x open-channel arm with a different recurrence. Two things differ between
+`glm_t2` and `loop_t2` and cannot be separated here — the recurrence mechanism, and that the LoRA tensors are trained
+(the open-channel arms keep them at zero) — because a shared block run twice without any weight adaptation has only the
+8,192 gate entries to learn with, which is not GLM's mechanism either. Stated simplifications of the reconstruction: one
+gate per pass over the stream rather than GLM's (reportedly) per-layer damping; a frozen pass 1 and LoRA instead of
+training the shared weights; no KV-cache / sparse-index reuse (the plugin recomputes pass 2's attention state). The arm's
+numbers measure this reconstruction on this base, not GLM-5.4's mechanism as shipped. The trainer mode (`--loop-mode
+residual_refine`, a local patch to the vendored trainer, §7) and the launcher `scripts/study/train_glm_arm.sh` are the
+only new code; the serving path is the plugin's unchanged `residual_refine` mode.
+
 ## 2. Data: self-distillation (the article's recipe)
 
 `third_party/loopedqwen/scripts/distill_qwen4_35b_traces.py` (upstream, locally patched for `--num-shards` and
@@ -157,6 +200,17 @@ train_fp8_sft.py --model-path <BF16 snapshot> --anchor-store /dev/shm/data/ancho
 
 with `T = 2` for the T=2 arm and `T = 3` for the T=3 arm; the recorded upstream command differs only in
 `--freeze-lora-steps 60`, `--train-passes 2,3` and the absence of `--select-depth`.
+
+**GLM-style arm** (`scripts/study/train_glm_arm.sh`; same trainer, interpreter, anchor store and GPU class): the same
+command with `--loop-mode residual_refine --mixer-layers '' --anchor-dropout 0 --freeze-lora-steps 0 --train-passes 2
+--select-depth 2` and `--out-dir /dev/shm/runs/adapter_study/glm_t2`; every other flag is identical, and the launcher
+writes the command, the main-checkout commit and the trainer's and model file's blob hashes to `launch_command.txt` as
+`train_arm.sh` does. Trained parameters: the damp gates (`residual_gates.*`, 8,192 fp32 entries per extra-pass slot,
+state-gate learning-rate group) and the LoRA set (core extra-pass LoRA rank 16 including the router, coda LoRA rank 16 on 8
+layers; `lora_b` zero-initialised, so the step-0 model is the stock model); no entry, no mixers.
+`evaluate_validation_ablations` reports `nll_base_t1`, `nll_t2` and `nll_t3` (there is no `nll_anchor_only_t2`: the mode
+has no cross-pass channel to shut; `nll_t3` re-applies the trained gate and LoRA for an untrained third pass); selection
+and the budget guard read `nll_t2` / `loop_gain_t2` as for the T=2 arm. Smoke, launch and run record in §7.
 
 * **Trained parameters**: the workspace entry (rank 128), the four cross-pass mixers (rank 128), their per-pass gates
   and norms. All LoRA parameters exist but stay frozen at zero (`set_lora_trainable_(False)`, LoRA LR multiplier 0).
@@ -328,6 +382,24 @@ tokens to the right) act per token. Files: `/dev/shm/bench/parity/*.json`; the d
   finish` (pinned grader under the shared lock, then the second grader); their AutomationBench runs were queued at 13:32:50
   UTC behind the jobs occupying GPU 0 (the stock real-key run) and GPU 5 (the superseded placeholder-key T=2 run). The
   arm tags are `loopcd_t<T>` because the study's finishers identify the plain arms by `--arm loop_t<T>` in the process list.
+* **GLM-5.4-style arm added (author's instruction of 2026-12-05 12:56 UTC: "I also want to implement glm 5.4's looping
+  mechanism").** Design in §1, command in §3. Implementation: `--loop-mode residual_refine` in the vendored PyTorch trainer
+  (commit 3778ba7, recorded in `third_party/loopedqwen_next/UPSTREAM.md`): `LoopNextConfig.mode`, one zero-initialised
+  fp32 `residual_gates.<slot>` vector per extra-pass slot, the write-back s_p = s_{p−1} + g_p ⊙ (F(s_{p−1}) − s_{p−1}) in
+  fp32 after the core layers of every extra pass (slot clamped exactly as the plugin clamps it), the gates in the
+  state-gate parameter group and in the `alesha_v3` export, `mode` in the sidecar, config inference from a checkpoint's
+  keys, residual-mode gate diagnostics (`mean_abs_rgate`, `max_abs_rgate`, `mean_rgate`), and refusal of `--anchor-dropout
+  > 0`, `--control-t1` and mixer layers in that mode; the launcher `scripts/study/train_glm_arm.sh` and the parity case
+  `ADAPTER=glm_t2` of `scripts/study/parity.sh` (commit 1542cc9); `scripts/make_results.py` reports the arm in a section of
+  its own beside stock and the 2x arm, with the sidecar's mode, the plugin's `mode=residual_refine` load lines, the gate
+  magnitudes per evaluated step and the arm's parity probe. Checks before any GPU time (`tests/test_residual_refine_cpu.py`,
+  passed 2026-12-05 13:50 UTC under both interpreters): config validation and round trip through the sidecar,
+  `residual_gates.*` passing through the v3 key layout verbatim, config inference from the keys, the plugin's slot clamping
+  equal to the trainer's pass index (`_clamp_slot(1, 2, 0) = 0`), and the trainer's write-back equal to the plugin's
+  formula on random tensors. The arm's GPU smoke (two steps, eval every step: the step-0 identity `nll_t2 = nll_t3 =
+  nll_base_t1`, the sidecar, the `residual_gates.*` tensors and a two-item GPQA serving check with `mode=residual_refine`
+  in the load line), its training, parity probe and sweeps are chained behind the first GPU to free up; their times and
+  outcomes are appended here as they happen.
 * The T=2 arm's reference-suites step was started twice; only the second start generated anything. The first (09:15 UTC)
   died while vLLM's engine core initialised, with `FileNotFoundError` on the adapter checkpoint: the trainer writes its
   checkpoints with mode 0600 and the suites run as the unprivileged grader account, so no completion was produced and no
@@ -383,7 +455,11 @@ reproducible in distribution, not bit for bit. The distillation prompt pool does
 (89 contaminated prompts were scrubbed by the pool assembler) and no benchmark text is used in training. The LoopCD arms
 apply the reference write-up's ω (0.20 / 0.15) and reference pass without any tuning on this instance's adapters, at
 inference time on adapters trained without LoopCD; a tuned ω could move the result in either direction, and like every
-other arm each LoopCD arm is one generation run per benchmark (no seed replication).
+other arm each LoopCD arm is one generation run per benchmark (no seed replication). The GLM-style arm is a
+reconstruction from public descriptions (no technical report), with a pass-level gate, a frozen first pass and LoRA in
+place of continued training of the shared weights; it differs from the 2x open-channel arm in both the recurrence
+mechanism and the trained parameter set (LoRA trained vs frozen), so its difference to that arm is not attributable to
+the mechanism alone, and it too is one training run and one generation run per benchmark.
 
 ## 9. Results
 

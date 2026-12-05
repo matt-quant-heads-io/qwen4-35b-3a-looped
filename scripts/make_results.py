@@ -13,6 +13,9 @@ two readers are shown beside it, and a suite whose LLM grade is missing is flagg
 reported.  Arms or suites without a summary render as "—"; a summary whose item count differs from the full suite is
 flagged (⚠) under "Completeness".  Raw summaries and training logs are copied under results/raw/.  Directories named
 smoke* / run1_* / _* under the bench root are never read.  results/NOTES.md, when present, is appended verbatim.
+The LoopCD arms (the trained adapters with inference-time LoopCD-Hidden on) and the GLM-5.4-style arm (a separately trained
+adapter of a different recurrence) are reported in sections of their own; the chart and the headline table carry the three
+main arms.
 
 Chart: a scorecard in the style of the reference repo's assets/charts/01_hero_benchmark_comparison.png (one row per
 benchmark: stock / 2-pass / 3-pass bars, average tokens and a gain pill), built
@@ -40,7 +43,8 @@ ARMS: List[Tuple[str, str]] = [
     ("loop_t2", "2x"),
     ("loop_t3", "3x"),
 ]
-ARM_SPEC = {"stock": ("stock", 1), "loop_t2": ("looped", 2), "loop_t3": ("looped", 3), "loopcd_t2": ("looped", 2), "loopcd_t3": ("looped", 3)}
+ARM_SPEC = {"stock": ("stock", 1), "loop_t2": ("looped", 2), "loop_t3": ("looped", 3), "loopcd_t2": ("looped", 2), "loopcd_t3": ("looped", 3),
+            "glm_t2": ("looped", 2)}
 # LoopCD arms (author's instruction 2026-12-05 12:56 UTC): the trained adapters served at their own depth with the serving plugin's
 # inference-time LoopCD-Hidden at the reference write-up's per-depth setting (docs/SCORECARD_QWEN4_35B.md §2: T=2 omega 0.20,
 # T=3 omega 0.15, reference pass "first"; thinking-mode generation only, the direct-answer suites run with omega 0).  Reported in
@@ -51,6 +55,17 @@ LOOPCD_ARMS: List[Tuple[str, str, str, float]] = [
     ("loopcd_t3", "3x + LoopCD", "loop_t3", 0.15),
 ]
 LOOPCD_REF = "first"
+# GLM-5.4-style arm (author's instruction 2026-12-05 12:56 UTC: "implement glm 5.4's looping mechanism"): a separately trained adapter
+# of a different recurrence, served by the plugin's `residual_refine` mode -- the core block run T=2 times as plain recurrence (pass 2
+# starts from pass 1's output; no workspace entry, no cross-pass mixers), GLM's "damp gate" as one zero-initialised gate vector per
+# extra pass over the 4 x 2048 residual stream (s_2 = s_1 + g * (F(s_1) - s_1), tensor `residual_gates.0`), and the recipe's LoRA set
+# trained from step 1 as the frozen-base surrogate of GLM's continued training of the shared block.  Same data, steps, schedule and
+# seed as the main arms (`scripts/study/train_glm_arm.sh`, trainer flag `--loop-mode residual_refine`).  Reported in a section of its
+# own beside stock and the 2x arm of the same depth; the chart and the headline table carry the three main arms.
+# (tag, label, depth, the main arm of the same depth)
+GLM_ARMS: List[Tuple[str, str, int, str]] = [("glm_t2", "2x GLM-style", 2, "loop_t2")]
+GLM_MODE = "residual_refine"
+GLM_ADAPTER = {"glm_t2": "glm_t2"}   # benchmark arm tag -> training directory name under --runs
 # benchmark arm tag -> training directory name under --runs
 ARM_ADAPTER = {"loop_t2": "loop_t2", "loop_t3": "loop_t3"}
 ADAPTERS: List[Tuple[str, str]] = [("loop_t2", "looped T=2"), ("loop_t3", "looped T=3")]
@@ -758,6 +773,216 @@ def loopcd_section(summaries: Dict[Tuple[str, str], dict], lc: Dict[Tuple[str, s
     return "\n".join(lines)
 
 
+# ----------------------------------------------------------------------------- GLM-5.4-style arm
+def engine_modes(logs: Path, tag: str) -> Dict[str, List[str]]:
+    """step -> the distinct `mode=` values in the serving plugin's adapter-load lines of that arm's step logs (`bench_<step>_<tag>*.log`):
+    the plugin switches to the checkpoint's mode (`gated_workspace` / `residual_refine`) from the sidecar and reports it there."""
+    out: Dict[str, List[str]] = {}
+    for p in sorted(logs.glob("bench_*.log")):
+        if f"_{tag}" not in p.name:
+            continue
+        step = p.name[len("bench_"):].split(f"_{tag}", 1)[0]
+        vals = sorted(set(re.findall(r"Loaded \S+ adapters from \S+ \(T=\d+, control_t1=\w+, mode=(\w+)", p.read_text(errors="replace"))))
+        if vals:
+            out[step] = vals
+    return out
+
+
+def glm_sidecar(runs: Path, tag: str) -> Optional[dict]:
+    p = runs / GLM_ADAPTER[tag] / "ckpt_best_alesha_v3.json"
+    return read_json(p) if p.is_file() else None
+
+
+def check_glm_summaries(glm: Dict[Tuple[str, str], dict], runs: Path) -> List[str]:
+    """Protocol checks of the GLM-style arm: the served file is the arm's own `ckpt_best`, whose sidecar records mode `residual_refine`,
+    no mixer layers and the arm's depth; every summary records that file, the arm's depth and LoopCD off."""
+    problems: List[str] = []
+    for tag, _lab, depth, _pair in GLM_ARMS:
+        expected = str(runs / GLM_ADAPTER[tag] / SERVED_CKPT)
+        side = glm_sidecar(runs, tag)
+        if side is not None:
+            cfg = side.get("loop_config") or {}
+            if cfg.get("mode") != GLM_MODE:
+                problems.append(f"`{tag}`: the served checkpoint's sidecar records mode {cfg.get('mode')!r}; the arm is {GLM_MODE!r}")
+            if cfg.get("mixer_layers"):
+                problems.append(f"`{tag}`: the served checkpoint's sidecar records mixer layers {cfg.get('mixer_layers')} (the GLM-style arm has none)")
+            if int(side.get("T_max") or 0) != depth:
+                problems.append(f"`{tag}`: the served checkpoint's sidecar records T_max {side.get('T_max')}; the arm's depth is {depth}")
+        for (suite, arm), s in sorted(glm.items()):
+            if arm != tag:
+                continue
+            if float(s.get("cd_omega") or 0.0) != 0.0:
+                problems.append(f"`{suite}` / `{arm}`: summary records cd_omega={s.get('cd_omega')} (the GLM-style arm runs with LoopCD off)")
+            if str(s.get("ckpt")) != expected:
+                problems.append(f"`{suite}` / `{arm}`: adapter `{s.get('ckpt')}` is not the arm's `{expected}`")
+            if str(s.get("passes")) != str(depth):
+                problems.append(f"`{suite}` / `{arm}`: passes={s.get('passes')}; the arm's depth is {depth}")
+    return problems
+
+
+def glm_training_lines(runs: Path) -> List[str]:
+    """The GLM-style adapter's training run in the terms of the main arms' training table (no anchor-only / state-gain columns: the mode
+    has no cross-pass channel to shut), plus the damp-gate and LoRA magnitudes the trainer logs at every evaluated step."""
+    lines: List[str] = []
+    rows = []
+    for tag, lab, depth, _pair in GLM_ARMS:
+        a = arm_summary(runs / GLM_ADAPTER[tag])
+        own = f"nll_t{depth}"
+        if not a["exists"]:
+            rows.append([lab, "not run"] + ["—"] * 9)
+            continue
+        b = a.get("best") or {}
+        v = b.get("val") or {}
+        best_row = next((r for r in a.get("evals") or [] if int(r.get("step", -1)) == b.get("step")), {})
+        dur = f"{int(a['seconds'] // 3600)} h {int(a['seconds'] % 3600 // 60)} min" if a.get("seconds") else "—"
+        rows.append([lab, str(a["steps"]), dur, fmt(a.get("loss_last20"), 4), str(b.get("step", "—")), fmt(v.get("nll_base_t1"), 5), fmt(v.get(own), 5),
+                     fmt(v.get(own.replace("nll", "loop_gain")), 5), fmt(best_row.get("mean_abs_rgate"), 4) + " / " + fmt(best_row.get("max_abs_rgate"), 4),
+                     fmt(best_row.get("mean_lora_b_rms"), 5), f"{b.get('num_tensors', '—')} / {b.get('num_parameters', 0):,}" if b else "—"])
+    lines.append(md_table(["adapter", "steps done", "wall time", "train loss (last 20)", "selected step", "val nll T=1 (stock)", "val nll at own depth",
+                           "loop gain at own depth", "damp gate mean |g| / max |g| (selected step)", "LoRA B rms (selected step)", "tensors / params in the served file"],
+                          rows, ["---", "---:", "---:", "---:", "---:", "---:", "---:", "---:", "---:", "---:", "---:"]))
+    for tag, lab, depth, _pair in GLM_ARMS:
+        a = arm_summary(runs / GLM_ADAPTER[tag])
+        if not a["exists"] or not a.get("evals"):
+            continue
+        best_step = (a.get("best") or {}).get("step")
+        erows = []
+        for r in a["evals"]:
+            st = int(r["step"])
+            mark = "**" if st == best_step else ""
+            erows.append([f"{mark}{st}{mark}", fmt(r.get("nll_base_t1"), 5), fmt(r.get(f"nll_t{depth}"), 5), fmt(r.get(f"loop_gain_t{depth}"), 5),
+                          fmt(r.get(f"nll_t{depth + 1}"), 5), fmt(r.get("mean_abs_rgate"), 4), fmt(r.get("max_abs_rgate"), 4), fmt(r.get("mean_rgate"), 4),
+                          fmt(r.get("mean_lora_b_rms"), 5), fmt(r.get("gnorm_lora"), 4)])
+        lines.append("")
+        lines.append(f"{lab} — evaluated steps (bold = selected `ckpt_best`; `g` is the damp-gate vector of the extra pass, 8,192 entries, zero at step 0; "
+                     f"the T={depth + 1} column re-applies the same gate and LoRA for an untrained third pass):")
+        lines.append("")
+        lines.append(md_table(["step", "nll T=1 (stock)", f"nll T={depth}", f"loop gain T={depth}", f"nll T={depth + 1} (untrained depth)", "mean |g|", "max |g|", "mean g",
+                               "LoRA B rms", "grad norm (LoRA)"], erows, ["---:"] * 10))
+        bits = [f"checkpoints: {', '.join(a.get('ckpts') or []) or 'none yet'}"]
+        if a.get("nonfinite_steps"):
+            bits.append(f"NON-FINITE losses at steps {a['nonfinite_steps'][:5]}")
+        if a.get("launch"):
+            bits.append(f"launch record: {a['launch'].splitlines()[0].lstrip('# ')}")
+        lines.append("")
+        lines.append(f"* **{lab}** — " + "; ".join(bits))
+    return lines
+
+
+def glm_section(summaries: Dict[Tuple[str, str], dict], glm: Dict[Tuple[str, str], dict], second: Dict[Tuple[str, str], dict],
+                glm_second: Dict[Tuple[str, str], dict], all_rows: Sequence[Tuple[str, str, str]], logs: Path, runs: Path, parity: Path,
+                glm_problems: List[str]) -> str:
+    """RESULTS.md section: the GLM-5.4-style arm beside stock and the 2x open-channel arm of the same depth, with its training run and parity probe."""
+    lines: List[str] = []
+    lines.append("A **separately trained adapter of a different recurrence**, modelled on GLM-5.4's \"Loop Transformer\" as publicly described (Z.ai has published "
+                 "no technical report; the public descriptions agree that the middle block of the network is run twice with shared weights, that each recurrent "
+                 "pass's residual update is scaled by a learned \"damp gate\", and that the shared block was trained further for the recurrence). Here the core "
+                 "L12..27 runs T=2 times as plain recurrence (pass 2 starts from pass 1's output; no workspace entry, no cross-pass mixers); the damp gate is one "
+                 "zero-initialised gate vector per extra pass over the 4 × 2048 residual stream, s₂ = s₁ + g ⊙ (F(s₁) − s₁) (tensor `residual_gates.0`), so the "
+                 "step-0 adapter is the stock model exactly as for the main arms; and the recipe's LoRA set (core extra-pass LoRA rank 16 including the MoE router, "
+                 "coda LoRA rank 16 on 8 layers) is trained from step 1 as the frozen-base surrogate of GLM's continued training of the shared block. Trainer mode "
+                 "`--loop-mode residual_refine` (vendored trainer, local patch), served by the plugin's `residual_refine` mode; the same data, 240 steps × 4 × 8,192 "
+                 "tokens, learning rates, schedule, seed and budget guard as the main arms, and the same prompts, seeds, caps, sampling and graders at evaluation. "
+                 "Two things differ from the 2x open-channel arm and cannot be separated here: the recurrence mechanism, and that the LoRA tensors are trained (the "
+                 "open-channel arms keep them at zero), because a shared block run twice without any weight adaptation has only the 8,192 gate entries to learn with. "
+                 "Simplifications of the reconstruction: one gate per pass instead of GLM's (reportedly) per-layer damping; pass 1 is the frozen stock block (GLM trains "
+                 "the shared weights themselves); LoRA stands in for continued training; GLM's inference-side KV-cache / sparse-attention index reuse is not reproduced. "
+                 "Protocol §1, §3, §7.\n")
+    rows = []
+    for tag, lab, depth, pair in GLM_ARMS:
+        specs = sorted({(str(s.get("mode")), str(s.get("passes")), str(s.get("ckpt"))) for (su, a), s in glm.items() if a == tag})
+        n_sum = sum(1 for (su, a) in glm if a == tag)
+        if len(specs) > 1:
+            glm_problems.append(f"arm `{tag}` mixes several adapters / topologies across its summaries: " + "; ".join("/".join(sp) for sp in specs))
+        ck = "—" if not specs else ("**MIXED**" if len(specs) > 1 else f"`{specs[0][2]}`")
+        side = glm_sidecar(runs, tag)
+        cfg = (side or {}).get("loop_config") or {}
+        side_txt = "—" if side is None else (f"mode `{cfg.get('mode')}`, mixer layers {cfg.get('mixer_layers')}, T_max {side.get('T_max')}, LoRA rank {cfg.get('lora_rank')} "
+                                             f"(router {cfg.get('router_lora_rank')}), coda LoRA rank {cfg.get('coda_lora_rank')} on {cfg.get('coda_lora_layers')} layers, "
+                                             f"step {side.get('step')}, SHA-256 `{str(side.get('sha256', ''))[:16]}…`")
+        modes = engine_modes(logs, tag)
+        omegas = engine_cd_omegas(logs, tag)
+        rows.append([f"`{tag}`", lab, str(depth), f"`{pair}`", ck, side_txt, "; ".join(f"{k}: {','.join(v)}" for k, v in modes.items()) or "—",
+                     "; ".join(f"{k}: {','.join(v)}" for k, v in omegas.items()) or "—", str(n_sum)])
+    lines.append(md_table(["arm", "label", "passes", "main arm of the same depth", "adapter checkpoint", "served checkpoint's sidecar",
+                           "mode in the plugin's load lines (step log)", "cd_omega in the load lines", "summaries found"],
+                          rows, ["---", "---", "---:", "---", "---", "---", "---", "---", "---:"]))
+
+    def cell(s: Optional[dict], suite: str) -> str:
+        v = score_of(s)
+        if v is None:
+            return "—"
+        flag = ("" if s.get("_complete", True) else " ⚠") + (" (regex)" if (suite in LLM_READ_SUITES and s.get("_llm") is None) else "")
+        return f"{v:.1f}{flag}"
+
+    def delta(a: Optional[dict], b: Optional[dict]) -> str:
+        va, vb = score_of(a), score_of(b)
+        return "—" if va is None or vb is None else f"{vb - va:+.1f}"
+
+    stock_lab = dict(ARMS)["stock"]
+    head = ["benchmark", stock_lab]
+    for tag, lab, _depth, pair in GLM_ARMS:
+        head += [dict(ARMS)[pair], lab, f"Δ {lab} − stock", f"Δ {lab} − {dict(ARMS)[pair]}"]
+    rows = []
+    for suite, label, _note in all_rows:
+        st = summaries.get((suite, "stock"))
+        cells = [label, cell(st, suite)]
+        for tag, _lab, _depth, pair in GLM_ARMS:
+            a, b = summaries.get((suite, pair)), glm.get((suite, tag))
+            cells += [cell(a, suite), cell(b, suite), delta(st, b), delta(a, b)]
+        rows.append(cells)
+    lines.append("\nAccuracy / score (%), pinned grader where one is involved; flags as in the headline table:\n")
+    lines.append(md_table(head, rows, ["---"] + ["---:"] * (len(head) - 1)))
+    rows = []
+    for suite, label, _note in all_rows:
+        cells = [label]
+        for s in [summaries.get((suite, "stock"))] + [x for tag, _lab, _depth, pair in GLM_ARMS for x in (summaries.get((suite, pair)), glm.get((suite, tag)))]:
+            mt = None if s is None else s.get("mean_tokens")
+            cells.append("—" if mt is None else f"{mt:,.0f}")
+        rows.append(cells)
+    head2 = ["benchmark", stock_lab] + [x for _tag, lab, _depth, pair in GLM_ARMS for x in (dict(ARMS)[pair], lab)]
+    lines.append("\nMean new tokens per item:\n")
+    lines.append(md_table(head2, rows, ["---"] + ["---:"] * (len(head2) - 1)))
+    rows = []
+    hb_arms = [("stock", stock_lab)] + [(pair, dict(ARMS)[pair]) for _t, _l, _d, pair in GLM_ARMS] + [(tag, lab) for tag, lab, _d, _p in GLM_ARMS]
+    for arm, lab in hb_arms:
+        src1 = glm if arm in GLM_ADAPTER else summaries
+        src2 = glm_second if arm in GLM_ADAPTER else second
+        a, b = src1.get(("healthbench_professional", arm)), src2.get(("healthbench_professional", arm))
+        rows.append([lab, fmt(score_of(a)), fmt(score_of(b)), delta(a, b)])
+    lines.append("\nHealthBench Professional (%) under both graders:\n")
+    lines.append(md_table(["arm", f"{JUDGE_SHORT} (primary)", SG["short"], "Δ second − primary"], rows, ["---"] + ["---:"] * 3))
+    rows = []
+    for suite in LLM_READ_SUITES:
+        for tag, lab, _depth, _pair in GLM_ARMS:
+            s = glm.get((suite, tag))
+            if not s:
+                continue
+            k1 = s.get("_llm")
+            k2 = glm_second.get((suite, tag))
+            rows.append([suite, lab, fmt((k1 or {}).get("llm_acc_pct")), fmt((k2 or {}).get("llm_acc_pct")), fmt(s.get("acc_pct_regex")),
+                         "—" if not k1 else f"{k1.get('agreement')}/{k1.get('n')}"])
+    if rows:
+        lines.append("\nFinal-answer extraction for the GLM-style arm (accuracy %, both readers and the regex scorer):\n")
+        lines.append(md_table(["suite", "arm", f"{JUDGE_SHORT} acc", f"{SG['short']} acc", "regex acc", "primary vs regex"], rows, ["---", "---"] + ["---:"] * 4))
+    lines.append("\n### GLM-style adapter: training\n")
+    lines.extend(glm_training_lines(runs))
+    for tag, _lab, _depth, _pair in GLM_ARMS:
+        pp = parity / f"summary_{tag}.json"
+        x = read_json(pp) if pp.is_file() else None
+        if x:
+            ck = Path(str(x.get("ckpt", "")))
+            lines.append(f"\nTrainer / serving parity for `{ck.parent.name}/{ck.name}` (SHA-256 `{str(x.get('ckpt_sha256', ''))[:16]}…`, "
+                         f"{(x.get('trainer_summary') or {}).get('tokens', 0):,} supervised tokens; the probe of the like-for-like section):\n")
+            lines.append(x["markdown"])
+        else:
+            lines.append(f"\n(Parity probe summary for `{tag}` not available at render time.)")
+    if glm_problems:
+        lines.append("\n### GLM-style arm completeness and protocol checks\n")
+        lines.extend(f"* {p}" for p in glm_problems)
+    return "\n".join(lines)
+
+
 # ----------------------------------------------------------------------------- chart
 SVG_W = 1060
 BG_PANEL, BG_PANEL_ALT, BORDER, GRIDC = "#111A2E", "#16223B", "#28395E", "#1E2D4D"
@@ -961,16 +1186,21 @@ def main() -> None:
     out.mkdir(parents=True, exist_ok=True)
     arms = [a for a, _ in ARMS]
     loopcd_arms = [t for t, *_ in LOOPCD_ARMS]
-    summaries, problems = load_summaries(bench, arms, quiet_skip=loopcd_arms)
+    glm_arms = [t for t, *_ in GLM_ARMS]
+    summaries, problems = load_summaries(bench, arms, quiet_skip=loopcd_arms + glm_arms)
     second, second_problems = load_second_grader(bench, arms)
     problems.extend(second_problems)
     for (suite, arm), s in sorted(summaries.items()):   # the three main arms always run with LoopCD off
         if float(s.get("cd_omega") or 0.0) != 0.0:
             problems.append(f"`{suite}` / `{arm}`: summary records cd_omega={s.get('cd_omega')} (the main arms run with LoopCD off)")
-    lc, lc_problems = load_summaries(bench, loopcd_arms, quiet_skip=arms)
+    lc, lc_problems = load_summaries(bench, loopcd_arms, quiet_skip=arms + glm_arms)
     lc_second, lc_second_problems = load_second_grader(bench, loopcd_arms)
     lc_problems.extend(lc_second_problems)
     lc_problems.extend(check_loopcd_summaries(summaries, lc))
+    glm, glm_problems = load_summaries(bench, glm_arms, quiet_skip=arms + loopcd_arms)
+    glm_second, glm_second_problems = load_second_grader(bench, glm_arms)
+    glm_problems.extend(glm_second_problems)
+    glm_problems.extend(check_glm_summaries(glm, runs))
     chart_rows, ref_rows = benchmark_rows(summaries)
     all_rows = chart_rows + ref_rows
 
@@ -1010,7 +1240,17 @@ def main() -> None:
         dst = raw / arm / f"second_grader_{SECOND_GRADER}" / Path(s["_path"]).name
         dst.parent.mkdir(parents=True, exist_ok=True)
         shutil.copy2(s["_path"], dst)
-    for adapter, _lab in ADAPTERS:
+    for (suite, arm), s in sorted(glm.items()):
+        dst = raw / arm / Path(s["_path"]).name
+        dst.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copy2(s["_path"], dst)
+        if s.get("_llm_path"):
+            shutil.copy2(s["_llm_path"], dst.parent / Path(s["_llm_path"]).name)
+    for (suite, arm), s in sorted(glm_second.items()):
+        dst = raw / arm / f"second_grader_{SECOND_GRADER}" / Path(s["_path"]).name
+        dst.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copy2(s["_path"], dst)
+    for adapter, _lab in ADAPTERS + [(GLM_ADAPTER[t], lab) for t, lab, *_ in GLM_ARMS]:
         sd = runs / adapter
         if not sd.is_dir():
             continue
@@ -1064,7 +1304,9 @@ def main() -> None:
               "T=2, respectively T=3) with the released adapter's recipe on the same self-distilled data and served at that depth. The base weights are "
               "untouched and no LoRA is trained, so every arm-vs-stock difference is the effect of the trained recurrence (workspace entry + four "
               "cross-pass mixers at L15/19/23/27) at that depth. One vLLM engine per topology; LoopCD omega 0.0 for these three arms (plain T-pass "
-              "refinement, what was trained); the LoopCD arms, the same adapters with inference-time LoopCD-Hidden on, have a section of their own below.\n")
+              "refinement, what was trained); the LoopCD arms, the same adapters with inference-time LoopCD-Hidden on, have a section of their own below, "
+              "and so does the GLM-5.4-style arm, a separately trained adapter of a different recurrence (plain recurrence with damp gates and trained LoRA, "
+              "the plugin's `residual_refine` mode).\n")
 
     md.append("## Headline table (accuracy / score, %)\n")
     head = ["benchmark", "protocol"] + [lab for _a, lab in ARMS] + ["Δ 2x−stock", "Δ 3x−stock", "Δ 3x−2x"]
@@ -1166,6 +1408,9 @@ def main() -> None:
     md.append("## LoopCD arms (inference-time LoopCD-Hidden on the trained adapters)\n")
     md.append(loopcd_section(summaries, lc, second, lc_second, all_rows, logs, lc_problems))
     md.append("")
+    md.append("## GLM-5.4-style arm (plain recurrence with damp gates and LoRA, trained separately)\n")
+    md.append(glm_section(summaries, glm, second, glm_second, all_rows, logs, runs, parity, glm_problems))
+    md.append("")
     md.append("## Protocol\n")
     md.append("* Sampling follows the Qwen4-35B-A3B model card: thinking mode temperature 1.0 / top_p 0.95 / top_k 20; direct (non-thinking) mode "
               "temperature 0.7 / top_p 0.80 / top_k 20 / presence 1.5; reference suites use the vendored suite's own temperature (greedy for direct suites). "
@@ -1175,7 +1420,8 @@ def main() -> None:
               "`gdn_prefill_backend=triton`, FP8 indexer KV, PLE n-gram table on host/disk, no prefix caching, seed 0; the OpenAI server runs with "
               "`--tokenizer-mode qwen4` for every arm. The loop arms load the vendored `LoopedQwen4MoeForCausalLM` plugin (upstream 33bc0da) "
               "(`VLLM_LOOPED_CKPT`, `VLLM_LOOPED_NUM_PASSES`, `VLLM_LOOPED_CD_OMEGA=0.0`; the LoopCD arms start with the arm's omega and "
-              "`VLLM_LOOPED_CD_REF=first` and set omega per batch, thinking-mode generation only); the stock arm runs vLLM's own Qwen4 classes.")
+              "`VLLM_LOOPED_CD_REF=first` and set omega per batch, thinking-mode generation only; the GLM-style arm's checkpoint switches the plugin to its "
+              "`residual_refine` mode through the sidecar, omega 0.0); the stock arm runs vLLM's own Qwen4 classes.")
     md.append(f"* LLM grading: `{JUDGE_MODEL}` via OpenRouter, provider pinned to {JUDGE_PROVIDER}, `reasoning_effort={JUDGE_EFFORT}` (the highest level), "
               "endpoint-default sampling, a deterministic seed per call, every call logged with response id, usage and cost; the key is handed to processes on "
               "stdin and never enters the grader sandbox. No verdict anywhere in this study comes from Qwen4, and no model other than the stock Qwen4-35B-A3B "
@@ -1194,7 +1440,7 @@ def main() -> None:
     (out / "RESULTS.md").write_text("\n".join(md) + "\n", encoding="utf-8")
     print(f"[results] wrote {out / 'RESULTS.md'}, {out / 'chart.png'}, {len(list(raw.rglob('*')))} raw files; {len(summaries)} (suite, arm) summaries "
           f"over {len(all_rows)} benchmarks x {len(ARMS)} arms; {len(problems)} completeness / protocol problem(s); LoopCD arms: {len(lc)} summaries, "
-          f"{len(lc_problems)} problem(s)")
+          f"{len(lc_problems)} problem(s); GLM-style arm: {len(glm)} summaries, {len(glm_problems)} problem(s)")
 
 
 if __name__ == "__main__":
