@@ -42,6 +42,12 @@ for k in $(compgen -e); do
   esac
 done
 
+# RLIMIT_NPROC (`ulimit -u`) is checked at clone() against ALL tasks (threads included) of the grader
+# uid. A vLLM engine holds ~630 threads, so the former 4096 cap failed ("libgomp: Thread creation
+# failed: Resource temporarily unavailable") once six rollout shards, two benchmark engines and the
+# teacher were alive at once; 16384 keeps a fork-bomb cap (the container allows 62,720 pids) with
+# room for the study's concurrent engines. scripts/sandbox_sitecustomize.py caps generated code at
+# the same number.
 exec runuser -u grader -- env -i \
   "${PASSTHRU[@]}" \
   HOME="${GRADER_HOME}" \
@@ -57,4 +63,4 @@ exec runuser -u grader -- env -i \
   VLLM_LOGGING_LEVEL="${VLLM_LOGGING_LEVEL:-INFO}" \
   LOOPED_SANDBOX_LIMITS=1 \
   LOOPED_SANDBOX_TRUSTED="${ROOT}" \
-  bash -c 'ulimit -u 4096 -c 0; exec "$@"' -- "$@"
+  bash -c 'ulimit -u 16384 -c 0; exec "$@"' -- "$@"

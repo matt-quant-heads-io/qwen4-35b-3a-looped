@@ -54,9 +54,10 @@ if os.environ.get("LOOPED_SANDBOX_LIMITS") == "1":
         # RLIMIT_NPROC is checked at clone() against the number of tasks (threads included) of the REAL
         # UID, not of this process: every vLLM engine the grader user runs holds ~630 threads, so a 1024
         # cap made a generated program's own thread/fork fail with EAGAIN whenever two grader jobs were
-        # alive (and the grading then scored it wrong). 4096 equals the uid-wide `ulimit -u` set by
-        # scripts/as_grader.sh, which remains the fork-bomb cap.
-        _cap("RLIMIT_NPROC", 4096)
+        # alive (and the grading then scored it wrong). 16384 equals the uid-wide `ulimit -u` set by
+        # scripts/as_grader.sh, which remains the fork-bomb cap (4096 was exceeded by six rollout
+        # shards plus two benchmark engines plus the teacher, each engine ~630 threads).
+        _cap("RLIMIT_NPROC", 16384)
         _cap("RLIMIT_CORE", 0)
         # One BLAS/OpenMP thread for generated code. On this 256-core host a bare `import numpy` otherwise
         # starts ~256 OpenBLAS threads per test process; they count against the uid-wide task budget above
