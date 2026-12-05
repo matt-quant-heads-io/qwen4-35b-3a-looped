@@ -28,7 +28,7 @@ ppid=$!
 echo "[$(ts)] parity for loop_t$T launched on GPU $PGPU (pid $ppid; log $LOGS/parity_loop_t$T.log)"
 GPUS=$GPUS PORT=$PORT scripts/study/bench_one_arm.sh "$T" || { echo "[$(ts)] bench_one_arm.sh $T failed"; wait "$ppid"; exit 1; }
 sleep 120
-while pgrep -f 'finish_one_arm.sh [23]' >/dev/null; do sleep 60; done
+while pgrep -f '^[^ ]*bash [^ ]*finish_one_arm\.sh [23]$' >/dev/null; do sleep 60; done
 echo "[$(ts)] starting finish_one_arm.sh $T (log $LOGS/finish_loop_t$T.log)"
 scripts/study/finish_one_arm.sh "$T" > "$LOGS/finish_loop_t$T.log" 2>&1; rc=$?
 tail -n 4 "$LOGS/finish_loop_t$T.log" | cut -c1-200

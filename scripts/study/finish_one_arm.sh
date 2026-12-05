@@ -14,7 +14,7 @@ R=/dev/shm/runs/adapter_study
 T=${1:?usage: $0 <2|3>}
 [[ "$T" == 2 || "$T" == 3 ]] || { echo "T must be 2 or 3"; exit 2; }
 ts() { date -u +%FT%TZ; }
-others=$(pgrep -f 'finish_one_arm.sh [23]' | grep -vx "$$" | grep -vx "$PPID" || true)
+others=$(pgrep -f '^[^ ]*bash [^ ]*finish_one_arm\.sh [23]$' | grep -vx "$$" || true)   # real script processes only, not a wrapper shell quoting the name
 [[ -z "$others" ]] || { echo "another finish_one_arm.sh is running (pid $others); one at a time"; exit 3; }
 CK=$R/loop_t$T/ckpt_best_alesha_v3.safetensors
 for part in gpqa_ref hb_ab; do
