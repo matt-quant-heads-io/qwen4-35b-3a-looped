@@ -1539,6 +1539,14 @@ def main() -> None:
         if src.is_file():
             (raw / "decode_profile").mkdir(parents=True, exist_ok=True)
             shutil.copy2(src, raw / "decode_profile" / src.name)
+    # Superseded measurements travel with the raw artefacts for the audit trail but are never read for the tables: the
+    # first decode-profile pass (before the profiler's untimed warm-up) and the failed first ablation smoke.
+    for src in sorted((bench / "decode_profile" / "_superseded").glob("*.json")):
+        (raw / "decode_profile" / "_superseded").mkdir(parents=True, exist_ok=True)
+        shutil.copy2(src, raw / "decode_profile" / "_superseded" / src.name)
+    for src in sorted((bench / "_smoke_ablation").glob("ablation_smoke.failed_*.json")):
+        (raw / "decode_profile").mkdir(parents=True, exist_ok=True)
+        shutil.copy2(src, raw / "decode_profile" / src.name)
     for adapter, _lab in ADAPTERS + [(GLM_ADAPTER[t], lab) for t, lab, *_ in GLM_ARMS]:
         sd = runs / adapter
         if not sd.is_dir():
