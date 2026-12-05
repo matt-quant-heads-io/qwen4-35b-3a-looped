@@ -1,13 +1,13 @@
 #!/usr/bin/env python3
-"""Build results/RESULTS.md, results/chart.png and results/raw/ for the LLM-graded three-adapter study.
+"""Build results/RESULTS.md, results/chart.png and results/raw/ for the open-channel loop-depth study (stock vs T=2 vs T=3).
 
     /opt/vllm/bin/python scripts/make_results.py [--bench /dev/shm/bench/adapter_study] [--runs /dev/shm/runs/adapter_study]
         [--data /dev/shm/data/v3_teacher] [--logs /dev/shm/logs/adapter_study] [--parity /dev/shm/bench/parity] [--out results]
 
 Reads only files the harnesses wrote -- the `*.summary.json` of bench/gpqa_diamond.py, bench/healthbench_pro.py,
 bench/ref_suites.py and bench/automationbench.sh, the `*.llm_summary.json` of bench/llm_answer_grade.py (LLM-read
-final answers for GPQA / MMLU-Pro / AIME), each adapter's trainer logs (`train.jsonl`, `val.jsonl`, `rlvr_train.jsonl`,
-`judge_summary.json`), the data manifests and the parity probe summary -- and never recomputes a score.  For the
+final answers for GPQA / MMLU-Pro / AIME), each arm's trainer outputs (`metrics.jsonl`, `ckpt_*.json`), the data
+manifests and the parity probe summaries -- and never recomputes a score.  For the
 answer-matched suites the reported score is the LLM-read accuracy; the regex accuracy and the agreement between the
 two readers are shown beside it, and a suite whose LLM grade is missing is flagged (regex only) rather than silently
 reported.  Arms or suites without a summary render as "—"; a summary whose item count differs from the full suite is
@@ -15,7 +15,7 @@ flagged (⚠) under "Completeness".  Raw summaries and training logs are copied 
 smoke* / run1_* / _* under the bench root are never read.  results/NOTES.md, when present, is appended verbatim.
 
 Chart: a scorecard in the style of the reference repo's assets/charts/01_hero_benchmark_comparison.png (one row per
-benchmark: stock / 2-pass / 3-pass bars, the control arm in the baseline column, average tokens and a gain pill), built
+benchmark: stock / 2-pass / 3-pass bars, average tokens and a gain pill), built
 as SVG and rasterised with rsvg-convert (apt-get install -y librsvg2-bin).  `--demo-layout` renders chart_demo.{svg,png}
 from synthetic numbers (never chart.png, never RESULTS.md).
 """
@@ -39,17 +39,17 @@ ARMS: List[Tuple[str, str]] = [
     ("stock", "stock (1x)"),
     ("loop_t2", "2x"),
     ("loop_t3", "3x"),
-    ("control_t1", "control (1x LoRA)"),
 ]
-ARM_SPEC = {"stock": ("stock", 1), "loop_t2": ("looped", 2), "loop_t3": ("looped", 3), "control_t1": ("control", 1)}
+ARM_SPEC = {"stock": ("stock", 1), "loop_t2": ("looped", 2), "loop_t3": ("looped", 3)}
 # benchmark arm tag -> training directory name under --runs
-ARM_ADAPTER = {"control_t1": "control", "loop_t2": "loop_t2", "loop_t3": "loop_t3"}
-ADAPTERS: List[Tuple[str, str]] = [("control", "control (d=1 LoRA)"), ("loop_t2", "looped T=2"), ("loop_t3", "looped T=3")]
-OWN_DEPTH = {"control": "nll_d1", "loop_t2": "nll_t2", "loop_t3": "nll_t3"}
-OWN_DEPTH_LABEL = {"control": "d=1", "loop_t2": "T=2", "loop_t3": "T=3"}
+ARM_ADAPTER = {"loop_t2": "loop_t2", "loop_t3": "loop_t3"}
+ADAPTERS: List[Tuple[str, str]] = [("loop_t2", "looped T=2"), ("loop_t3", "looped T=3")]
+OWN_DEPTH = {"loop_t2": "nll_t2", "loop_t3": "nll_t3"}
+OWN_DEPTH_LABEL = {"loop_t2": "T=2", "loop_t3": "T=3"}
+SERVED_CKPT = "ckpt_best_alesha_v3.safetensors"
 LLM_READ_SUITES = ("gpqa_diamond", "mmlu_pro_500", "aime_2024_official", "aime_2025_official")
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from openrouter_client import JUDGE_EFFORT, JUDGE_LABEL, JUDGE_MODEL, JUDGE_PROVIDER, JUDGE_SHORT  # noqa: E402  (the pinned teacher / judge / grader)
+from openrouter_client import JUDGE_EFFORT, JUDGE_LABEL, JUDGE_MODEL, JUDGE_PROVIDER, JUDGE_SHORT  # noqa: E402  (the pinned LLM grader)
 
 # (suite key, short label, protocol note).  Keys are the `suite` strings the harnesses write.
 CHART_BENCHMARKS: List[Tuple[str, str, str]] = [
@@ -77,26 +77,12 @@ EXPECTED_N: Dict[str, int] = {
 }
 SKIP_DIR_PREFIXES = ("smoke", "run1_", "_")   # smoke tests, superseded runs kept for the record, caches
 
-# Recipe stages per adapter (settings copied from scripts/run_v3_recipe.sh; the per-adapter flag is the only difference).
-# kind: looped | control | rlvr;  start: first (zero-initialised adapter, step-0 row = stock) | warm (previous adapter).
-S1A = "seq 2048, 600 steps, LR 3e-5 gates / 1e-5 LoRA, lam_kl 0.15 (direct), lam_mtp 0.15, lam_dflash 0.02"
-S1B = "seq 4096, 600 steps, LR 2e-5 / 7e-6, lam_kl 0.20 (all), effort buckets; resumes the 2k ckpt_600"
-S2 = "480 prompts x G=6 rollouts, LLM judge = reward, 250 GSPO steps, LR 1.2e-5 / 4e-6, eps_clip 0.20, beta_ref 0.04, lam_kl 0.20, lam_mtp 0.12; resumes the 4k ckpt_600"
-SG = "seq 4096, 200 steps, LR 2e-5 / 7e-6, lam_stop 0.50; resumes Stage 2 ckpt_final -> FINAL adapter"
-STAGES: Dict[str, List[Tuple[str, str, str, str, str]]] = {
-    "control": [("control_t1_2k", "Control 1A", S1A + "; --train-control-t1", "control", "first"),
-                ("control_t1_4k", "Control 1B", S1B + "; --train-control-t1", "control", "warm"),
-                ("stage2_rlvr", "Control Stage 2", S2 + "; --policy-control-t1 (T=1 policy)", "rlvr", "warm"),
-                ("v31_stopguard", "Control stop-guard", SG + "; --train-control-t1", "control", "warm")],
-    "loop_t2": [("stage1a_2k", "T=2 Stage 1A", S1A + "; --force-passes 2", "looped", "first"),
-                ("stage1b_4k", "T=2 Stage 1B", S1B + "; --force-passes 2", "looped", "warm"),
-                ("stage2_rlvr", "T=2 Stage 2", S2 + "; --t2-prob 1.0 (all groups T=2)", "rlvr", "warm"),
-                ("v31_stopguard", "T=2 stop-guard", SG + "; --force-passes 2", "looped", "warm")],
-    "loop_t3": [("stage1a_2k", "T=3 Stage 1A", S1A + "; --force-passes 3", "looped", "first"),
-                ("stage1b_4k", "T=3 Stage 1B", S1B + "; --force-passes 3", "looped", "warm"),
-                ("stage2_rlvr", "T=3 Stage 2", S2 + "; --t2-prob 0.0 (all groups T=3)", "rlvr", "warm"),
-                ("v31_stopguard", "T=3 stop-guard", SG + "; --force-passes 3", "looped", "warm")],
-}
+# The released adapter's recorded recipe (third_party/loopedqwen/scripts/runpod_qwen4_35b_smart.py @ 33bc0da), run by
+# scripts/study/train_arm.sh with one trained depth per arm; the flags below are identical for both arms.
+TRAIN_FLAGS = ("core L12..27, mixers L15/19/23/27 (`--mixer-source core_exit`), entry and mixer rank 128, coda LoRA layers 8 / router LoRA rank 16 "
+               "(frozen at zero: `--freeze-lora-steps 240`), `--delta-rms-match`, 240 steps x 4 micro-batches x 8,192-token packs, LR 1e-4 "
+               "(gates x12), warm-up 15, cosine, weight decay 0.01, lam_kl 0.18, lam_stop 0.04, ret_frac 0.22, anchor dropout 0.20 (inert while LoRA is "
+               "frozen), `--pin-layers all`, seed 42, eval every 40 steps and at step 60, budget guard loop_gain >= 0.001 at step 60 on the arm's own depth")
 
 NOT_RUN_FALLBACK = """\
 * VideoIndex v1.1 — removed from scope by the user (data deleted).
@@ -250,175 +236,111 @@ def benchmark_rows(summaries: Dict[Tuple[str, str], dict]) -> Tuple[List[Tuple[s
 
 
 # ----------------------------------------------------------------------------- training
-def stage_summary(d: Path, kind: str) -> dict:
+def arm_summary(d: Path) -> dict:
+    """One arm's train_fp8_sft.py run: metrics.jsonl rows, the evaluated steps, the selected checkpoint and the launch record."""
     info: dict = {"exists": d.is_dir()}
     if not d.is_dir():
         return info
-    ckpts = sorted(p.name for p in d.glob("ckpt_*.safetensors"))
-    if d.name == "stage2_rlvr":
-        ckpts = [c for c in ckpts if not c.startswith("ckpt_600")]   # the SFT input copied into the Stage 2 directory
-    info["ckpts"] = ckpts
-    train = d / ("rlvr_train.jsonl" if kind == "rlvr" else "train.jsonl")
-    if train.is_file():
-        rows = read_jsonl(train)
-        if rows:
-            info["train_log"] = train.name
-            info["steps"] = int(rows[-1].get("step", len(rows) - 1)) + 1
-            losses = [float(r["loss"]) for r in rows[-20:] if r.get("loss") is not None]
-            info["loss_last20"] = statistics.fmean(losses) if losses else None
-            gn = [float(r["grad_norm"]) for r in rows if r.get("grad_norm") is not None]
-            info["grad_norm_max"] = max(gn) if gn else None
-            pk = [float(r.get("peak_gb") or 0.0) for r in rows]
-            info["peak_gb"] = max(pk) if pk else None
-            if kind == "rlvr":
-                kl = [float(r["kl"]) for r in rows[-20:] if r.get("kl") is not None]
-                info["kl_last20"] = statistics.fmean(kl) if kl else None
-                info["nonfinite_steps"] = [r.get("step") for r in rows if r.get("loss") is not None and not abs(float(r["loss"])) < float("inf")]
-    val = d / "val.jsonl"
-    if val.is_file() and kind in ("looped", "control"):
-        vrows = read_jsonl(val)
-        if vrows:
-            info["val_first"], info["val_last"], info["val_tokens"] = vrows[0], vrows[-1], vrows[-1].get("tokens")
-    roll = d / "rollouts_verified.jsonl"
-    if roll.is_file():
-        rows = read_jsonl(roll)
-        advs = [float(r["adv"]) for r in rows if r.get("adv") is not None]
-        ts = sorted({int(r.get("T", 0)) for r in rows})
-        info["rollouts"] = (len(rows), sum(1 for a in advs if a > 0), sum(1 for a in advs if a < 0), ts)
-    js = d / "judge_summary.json"
-    if js.is_file():
-        info["judge"] = read_json(js)
+    info["ckpts"] = sorted(p.name for p in d.glob("ckpt_*.safetensors") if not p.name.endswith("_alesha_v3.safetensors"))
+    rows = read_jsonl(d / "metrics.jsonl") if (d / "metrics.jsonl").is_file() else []
+    info["rows"] = rows
+    info["steps"] = max((int(r.get("step", 0)) for r in rows), default=0)
+    losses = [float(r["loss"]) for r in rows[-20:] if r.get("loss") is not None]
+    info["loss_last20"] = statistics.fmean(losses) if losses else None
+    info["evals"] = [r for r in rows if r.get("nll_base_t1") is not None]
+    info["nonfinite_steps"] = [r.get("step") for r in rows if r.get("loss") is not None and not abs(float(r["loss"])) < float("inf")]
+    info["best"] = read_json(d / "ckpt_best_alesha_v3.json")
+    info["final"] = read_json(d / "ckpt_final_alesha_v3.json")
+    lc = d / "launch_command.txt"
+    info["launch"] = lc.read_text(errors="replace").strip() if lc.is_file() else ""
+    fin = d / "ckpt_final_alesha_v3.safetensors"
+    if lc.is_file() and fin.is_file():
+        info["seconds"] = fin.stat().st_mtime - lc.stat().st_mtime
     return info
 
 
 def ordering_lines(runs: Path) -> List[str]:
-    """Held-out NLL ordering (plan: 3x < 2x < control < stock) at matched budgets.  The 2k held-out set is shared
-    by the first stages (their step-0 row is the stock model); the 4k set is shared by the 4k stages and the
-    stop-guard.  Each adapter is read at its own depth."""
-    def last(adapter: str, stage: str) -> Optional[dict]:
-        p = runs / adapter / stage / "val.jsonl"
-        if not p.is_file():
-            return None
-        r = read_jsonl(p)
-        return r[-1] if r else None
-
-    def first(adapter: str, stage: str) -> Optional[dict]:
-        p = runs / adapter / stage / "val.jsonl"
-        if not p.is_file():
-            return None
-        r = read_jsonl(p)
-        return r[0] if r else None
-
-    out = []
-    sets = [("2k held-out set after Stage 1A (600 steps)", {"control": "control_t1_2k", "loop_t2": "stage1a_2k", "loop_t3": "stage1a_2k"}, True),
-            ("4k held-out set after Stage 1B (1,200 SFT steps)", {"control": "control_t1_4k", "loop_t2": "stage1b_4k", "loop_t3": "stage1b_4k"}, False),
-            ("4k held-out set after the stop-guard (FINAL adapters, 1,650 steps)", {"control": "v31_stopguard", "loop_t2": "v31_stopguard", "loop_t3": "v31_stopguard"}, False)]
-    for label, stages, with_stock in sets:
-        vals = {}
-        for a, st in stages.items():
-            r = last(a, st)
-            if r is not None:
-                vals[a] = (float(r[OWN_DEPTH[a]]), int(r["step"]))
-        if len(vals) < 3:
-            continue
-        t3, t2, ctrl = vals["loop_t3"][0], vals["loop_t2"][0], vals["control"][0]
-        txt = f"T=3 {t3:.5f} < T=2 {t2:.5f} < control {ctrl:.5f}"
-        if with_stock:
-            f0 = first("loop_t2", "stage1a_2k") or first("control", "control_t1_2k")
-            if f0 is not None:
-                stock = float(f0["nll_d1"])
-                ok = t3 < t2 < ctrl < stock
-                txt += f" < stock {stock:.5f}"
-            else:
-                ok = t3 < t2 < ctrl
-        else:
-            ok = t3 < t2 < ctrl
-        out.append(f"* {label} (steps {', '.join(f'{a} {v[1]}' for a, v in vals.items())}): {txt} — **{'satisfied' if ok else 'NOT satisfied'}**")
-    return out
+    """Held-out NLL ordering at the selected checkpoints, each arm at its own depth: T=3 < T=2 < stock (`nll_base_t1`,
+    the frozen base model's NLL on the same 48 val rows, reported by both runs)."""
+    vals = {}
+    for adapter, _lab in ADAPTERS:
+        b = read_json(runs / adapter / "ckpt_best_alesha_v3.json")
+        v = (b or {}).get("val") or {}
+        if v.get(OWN_DEPTH[adapter]) is not None:
+            vals[adapter] = (float(v[OWN_DEPTH[adapter]]), int(b.get("step", 0)), float(v.get("nll_base_t1", float("nan"))))
+    if len(vals) < 2:
+        return []
+    t3, t2 = vals["loop_t3"], vals["loop_t2"]
+    stock = max(t2[2], t3[2])
+    ok = t3[0] < t2[0] < stock
+    return [f"* Selected checkpoints (T=2 step {t2[1]}, T=3 step {t3[1]}): T=3 {t3[0]:.5f} < T=2 {t2[0]:.5f} < stock {stock:.5f} "
+            f"(`nll_base_t1` as reported by the two runs: {t2[2]:.5f} / {t3[2]:.5f}) — **{'satisfied' if ok else 'NOT satisfied'}**"]
 
 
 def training_section(runs: Path, logs: Path) -> str:
     lines = []
-    counts = {}
-    for adapter, _lab in ADAPTERS:
-        for log in sorted((logs / adapter).glob("*_r0.log")) if (logs / adapter).is_dir() else []:
-            m = re.search(r"([\d,]+) trainable params", log.read_text(errors="replace"))
-            if m:
-                counts[adapter] = m.group(1)
-                break
-    lines.append("Three adapters, one per arm, trained with the **same** recipe (`scripts/run_v3_recipe.sh`, driven by `scripts/run_adapter_study.sh`): "
-                 "Stage 1A (600 steps) → Stage 1B (600) → Stage 2 GSPO RL on LLM-judged rollouts (250) → v3.1 stop-guard (200) = 1,650 optimizer "
-                 "steps each, identical data, learning rates, loss weights, seeds and caps. The only differences are the depth flags in the table. "
-                 "Trainable parameters per adapter (trainer banner): " + (", ".join(f"{a} {c}" for a, c in counts.items()) if counts else "not found in the logs at render time") + ".")
+    lines.append("Two adapters, one per loop arm, trained with the released adapter's recorded recipe (`scripts/study/train_arm.sh` -> "
+                 "`third_party/loopedqwen_next/scripts/train_fp8_sft.py`, the author's PyTorch trainer): " + TRAIN_FLAGS + ". The only difference "
+                 "between the arms is the trained depth (`--train-passes 2 --select-depth 2` vs `--train-passes 3 --select-depth 3`); every step of an "
+                 "arm runs at its depth. The LoRA tensors stay frozen at zero for all 240 steps, so the trained parameters are the workspace entry and the "
+                 "four cross-pass mixers (Open-Channel Phase A, as in the released checkpoint). Both arms read the same boundary-12 anchor store.")
     lines.append("")
     rows = []
-    for adapter, _lab in ADAPTERS:
-        for stage, label, meta, kind, start in STAGES[adapter]:
-            s = stage_summary(runs / adapter / stage, kind)
-            if not s["exists"]:
-                rows.append([label, meta, "not run", "—", "—", "—", "—", "—", "—"])
-                continue
-            v0, vl = s.get("val_first") or {}, s.get("val_last") or {}
-            steps = str(s["steps"]) if s.get("steps") else ("rollouts only" if s.get("rollouts") else "—")
-            loss = fmt(s.get("loss_last20"), 4)
-            if kind == "rlvr" and s.get("kl_last20") is not None:
-                loss += f" (kl {s['kl_last20']:.4f})"
-            ref = fmt(v0.get("nll_d1"), 5) + (" (stock)" if (start == "first" and v0) else "")
-            if kind == "rlvr":
-                rows.append([label, meta, steps, loss, "—", "—", "—", "—", "—"])
-            elif kind == "control":
-                rows.append([label, meta, steps, loss, ref, fmt(vl.get("nll_d1"), 5), "—", "—", fmt(vl.get("nll_d1"), 5)])
-            else:
-                rows.append([label, meta, steps, loss, ref, fmt(vl.get("nll_d1"), 5), fmt(vl.get("nll_t2"), 5), fmt(vl.get("nll_t3"), 5), fmt(vl.get(OWN_DEPTH[adapter]), 5)])
-    lines.append(md_table(["stage", "recipe settings", "steps done", "train loss (last 20)", "val nll d=1 at step 0", "val nll d=1", "val nll T=2", "val nll T=3", "val nll at own depth"],
-                          rows, ["---", "---", "---:", "---:", "---:", "---:", "---:", "---:", "---:"]))
+    for adapter, lab in ADAPTERS:
+        a = arm_summary(runs / adapter)
+        if not a["exists"]:
+            rows.append([lab, "not run"] + ["—"] * 9)
+            continue
+        b = a.get("best") or {}
+        v = b.get("val") or {}
+        own = OWN_DEPTH[adapter]
+        dur = f"{int(a['seconds'] // 3600)} h {int(a['seconds'] % 3600 // 60)} min" if a.get("seconds") else "—"
+        rows.append([lab, str(a["steps"]), dur, fmt(a.get("loss_last20"), 4), str(b.get("step", "—")), fmt(v.get("nll_base_t1"), 5), fmt(v.get("nll_t2"), 5),
+                     fmt(v.get("nll_t3"), 5), fmt(v.get(own), 5), fmt(v.get(own.replace("nll", "loop_gain")), 5),
+                     f"{b.get('num_tensors', '—')} / {b.get('num_parameters', 0):,}" if b else "—"])
+    lines.append(md_table(["adapter", "steps done", "wall time", "train loss (last 20)", "selected step", "val nll T=1 (stock)", "val nll T=2", "val nll T=3",
+                           "val nll at own depth", "loop gain at own depth", "tensors / params in the served file"],
+                          rows, ["---", "---:", "---:", "---:", "---:", "---:", "---:", "---:", "---:", "---:", "---:"]))
     lines.append("")
-    lines.append("Validation (`val.jsonl`, nats/token on 20 held-out items, every 150 steps and at the final step; last row shown). The first stages start "
-                 "from the zero-initialised adapter, so their step-0 row is the **stock** model on the 2k held-out set; the 4k stages and the stop-guard are "
-                 "warm starts whose step-0 row validates the adapter they resume from, on a different (4k) held-out set. The trainer always reports d=1, T=2 "
-                 "and T=3; the arm's own depth is the one it is trained and served at (the control is a single-pass model, so T=2 / T=3 are not separate "
-                 "measurements and are left blank). Stage 2 has no held-out validation (GSPO on judged rollouts; `rlvr_train.jsonl`).")
+    lines.append("Validation (`metrics.jsonl` rows carrying `nll_*`; teacher-forced nats per supervised token on the 48 `val` rows of the anchor store, "
+                 "evaluated at steps 40, 60, 80, 120, 160, 200 and 240). `nll_base_t1` is the frozen base model from the same anchors (the stock arm), "
+                 "`nll_anchor_only_t2` runs two passes with the cross-pass channel shut, and the step-0 adapter is an exact identity (every depth equals "
+                 "`nll_base_t1`). `ckpt_best` is the evaluated step with the lowest NLL at the arm's own depth, provided it improves on step 0; the "
+                 "served file is its `alesha_v3` export.")
+    for adapter, lab in ADAPTERS:
+        a = arm_summary(runs / adapter)
+        if not a["exists"] or not a.get("evals"):
+            continue
+        best_step = (a.get("best") or {}).get("step")
+        erows = []
+        for r in a["evals"]:
+            st = int(r["step"])
+            mark = "**" if st == best_step else ""
+            erows.append([f"{mark}{st}{mark}", fmt(r.get("nll_base_t1"), 5), fmt(r.get("nll_t2"), 5), fmt(r.get("nll_anchor_only_t2"), 5), fmt(r.get("nll_t3"), 5),
+                          fmt(r.get("loop_gain_t2"), 5), fmt(r.get("state_gain_t2"), 5), fmt(r.get("loop_gain_t3"), 5)])
+        lines.append("")
+        lines.append(f"{lab} — evaluated steps (bold = selected `ckpt_best`):")
+        lines.append("")
+        lines.append(md_table(["step", "nll T=1 (stock)", "nll T=2", "nll anchor-only T=2", "nll T=3", "loop gain T=2", "state gain T=2", "loop gain T=3"],
+                              erows, ["---:"] * 8))
     ordering = ordering_lines(runs)
     if ordering:
         lines.append("")
-        lines.append("Held-out ordering asked for by the plan (3x < 2x < control < stock), each adapter at its own depth:")
+        lines.append("Held-out ordering (T=3 < T=2 < stock), each adapter at its own depth:")
         lines.append("")
         lines.extend(ordering)
-    # RL rollouts + judge
-    jrows = []
-    for adapter, lab in ADAPTERS:
-        s = stage_summary(runs / adapter / "stage2_rlvr", "rlvr")
-        if not s["exists"]:
-            continue
-        n, pos, neg, ts = s.get("rollouts") or (None, None, None, [])
-        j = s.get("judge") or {}
-        api = j.get("client") or {}
-        jrows.append([lab, ",".join(str(t) for t in ts) if ts else "—", f"{n:,}" if n is not None else "—", f"{pos:,}" if pos is not None else "—", f"{neg:,}" if neg is not None else "—",
-                      str(j.get("graded", "—")), fmt(100 * float(j["agreement_rate"]), 1) + "%" if j.get("agreement_rate") is not None else "—",
-                      str(j.get("judge_pass_exec_fail", "—")), str(j.get("judge_fail_exec_pass", "—")), str(j.get("exec_fallback", "—")), str(j.get("unparsed", "—")),
-                      f"${float(api['cost_usd']):.2f}" if api.get("cost_usd") is not None else "—"])
-    if jrows:
-        lines.append("")
-        lines.append("Stage 2 rollouts and the LLM judge (`rollouts_verified.jsonl`, `judge_summary.json`; the judge verdict is the reward, the execution verdict is logged beside it):")
-        lines.append("")
-        lines.append(md_table(["adapter", "rollout depth T", "GSPO trajectories", "positive adv", "negative adv", "verdicts", "judge = execution", "judge PASS / exec FAIL", "judge FAIL / exec PASS", "exec fallback", "unparsed", "judge cost"],
-                              jrows, ["---"] + ["---:"] * 11))
     details = []
     for adapter, lab in ADAPTERS:
-        for stage, label, _m, kind, _st in STAGES[adapter]:
-            s = stage_summary(runs / adapter / stage, kind)
-            if not s["exists"]:
-                continue
-            bits = [f"checkpoints: {', '.join(s.get('ckpts') or []) or 'none yet'}"]
-            if s.get("val_tokens"):
-                bits.append(f"held-out set {s['val_tokens']:,} tokens")
-            if s.get("peak_gb"):
-                bits.append(f"peak GPU memory {s['peak_gb']:.1f} GB")
-            if s.get("grad_norm_max") is not None:
-                bits.append(f"max grad-norm {s['grad_norm_max']:.2f}")
-            if s.get("nonfinite_steps"):
-                bits.append(f"NON-FINITE losses at steps {s['nonfinite_steps'][:5]}")
-            details.append(f"* **{label}** — " + "; ".join(bits))
+        a = arm_summary(runs / adapter)
+        if not a["exists"]:
+            continue
+        bits = [f"checkpoints: {', '.join(a.get('ckpts') or []) or 'none yet'}"]
+        if a.get("nonfinite_steps"):
+            bits.append(f"NON-FINITE losses at steps {a['nonfinite_steps'][:5]}")
+        if a.get("launch"):
+            first = a["launch"].splitlines()[0].lstrip("# ")
+            bits.append(f"launch record: {first}")
+        details.append(f"* **{lab}** — " + "; ".join(bits))
     if details:
         lines.append("")
         lines.extend(details)
@@ -428,47 +350,41 @@ def training_section(runs: Path, logs: Path) -> str:
 # ----------------------------------------------------------------------------- data
 def data_section(data: Path, teacher_dir: Path) -> str:
     lines = []
-    tm = read_json(data / "teacher_manifest.json") if (data / "teacher_manifest.json").is_file() else (read_json(teacher_dir / "manifest.json") if (teacher_dir / "manifest.json").is_file() else None)
+    m = read_json(data / "manifest.json")
+    if m:
+        bm = m.get("rows_by_mode") or {}
+        dom = m.get("rows_by_mode_domain") or {}
+        pool = m.get("pool_recipe") or {}
+        lines.append(f"Self-distillation (`{data}`, `scripts/study/launch_self_distill.sh` -> `third_party/loopedqwen/scripts/distill_qwen4_35b_traces.py`, the "
+                     f"article's recipe): the **stock model itself** (`{Path(str(m.get('model_snapshot', ''))).name}`, {m.get('model_dtype')}) served by vLLM "
+                     f"{m.get('vllm')} as {m.get('num_shards')} shards on GPUs {', '.join(m.get('gpus') or [])}, prompt pool {pool.get('n_code')} / {pool.get('n_bugfix')} / "
+                     f"{pool.get('n_math')} / {pool.get('n_agent')} (code / bug-fix / math / invoice tools, scrubbed against the benchmark caches), best-of-3 thinking "
+                     f"rollouts at temperature 1.0 / top-p 0.95 / top-k 20 (shortest execution-verified rollout kept) and a direct-mode row for 35 % of the solved "
+                     f"prompts, every candidate verified inside the grader sandbox"
+                     + (f": **{m['rows_total']:,} verified rows** ({bm.get('think', 0):,} thinking, {bm.get('direct', 0):,} direct; "
+                        + "; ".join(f"{k} {v:,}" for k, v in sorted(dom.items())) + f"), {m.get('tokens_total', 0):,} completion tokens, started {m.get('started_utc')}, "
+                        f"finished {m.get('finished_utc')}; file SHA-256 `{str(m.get('output_sha256', ''))[:16]}…`." if m.get("rows_total") is not None
+                        else f"; started {m.get('started_utc')} — **not finished at render time**."))
+    else:
+        lines.append(f"(Self-distillation manifest {data / 'manifest.json'} not available at render time.)")
+    rs = read_json(data / "rows_summary.json")
+    if rs:
+        bb = rs.get("by_bucket") or {}
+        lines.append(f"Rows (`build_qwen4_anchor_rows.py`, defaults: 1,220 thinking + 380 direct rows, seed 42, max 8,192 tokens): {rs.get('rows', 0):,} rows — "
+                     + ", ".join(f"{bb.get(k, 0):,} {k}" for k in ("val", "ret", "sup")) + f"; {rs.get('tokens_total', 0):,} tokens, {rs.get('supervised_tokens_total', 0):,} "
+                     f"supervised; rows file SHA-256 `{str(rs.get('rows_sha256', ''))[:16]}…`.")
+    an = read_json(data / "anchors_summary.json")
+    if an:
+        lines.append(f"Boundary-12 anchors (`produce_fp8_anchors.py --core-start 12`, `/dev/shm/data/anchors_b12`): {an.get('entries', 0):,} entries "
+                     f"({', '.join(f'{v:,} {k}' for k, v in sorted((an.get('by_bucket') or {}).items()))}), {an.get('bytes', 0) / 1024**3:.1f} GiB, one SHA-256-verified "
+                     "safetensors file per row; shared read-only by both arms.")
+    tm = read_json(teacher_dir / "manifest.json") if teacher_dir.is_dir() else None
     if tm:
-        t = tm.get("teacher") or {}
         rows = tm.get("rows_on_disk") or {}
         api = tm.get("api") or {}
-        pool = tm.get("pool") or {}
-        lines.append(f"Teacher: **{JUDGE_LABEL}** (`{t.get('model', JUDGE_MODEL)}` via OpenRouter, provider `{t.get('provider', JUDGE_PROVIDER)}`, "
-                     f"reasoning effort `{t.get('effort', 'max')}`), `scripts/distill_teacher_traces.py`: {nfmt(rows.get('think'))} thinking traces and "
-                     f"{nfmt(rows.get('direct'))} direct answers kept" + (f" over a pool of {nfmt(pool.get('total_clean_prompts'))} decontaminated prompts ({pool.get('scrubbed_contaminated')} scrubbed)" if pool.get("total_clean_prompts") else "")
-                     + (f"; {nfmt(api.get('calls'))} API calls, ${float(api['cost_usd']):.2f}" if api.get("cost_usd") is not None else "")
-                     + (f"; finished {tm['finished_utc']}" if tm.get("finished_utc") else "; **teacher run not finished at render time**") + ". "
-                     "Every candidate was verified by execution / exact answer match and the shortest verified trace (student tokens) kept.")
-    else:
-        lines.append("(Teacher manifest not available at render time.)")
-    man = data / "manifest.json"
-    if man.is_file():
-        m = read_json(man) or {}
-        lines.append(f"SFT pool (`{data}`, `scripts/build_qwen4_sft_dataset.py`): {m.get('total_items', 0):,} items ({m.get('think_items', 0):,} thinking / "
-                     f"{m.get('direct_items', 0):,} direct); ≤2048 tokens: {m.get('items_le_2048', 0):,} (Stage 1A); ≤4096 curated: {m.get('items_4k_curated', 0):,} "
-                     f"(Stage 1B / stop-guard; {m.get('curated_dropped_short_think', 0):,} short-think items dropped); token p50/p90/p99 = "
-                     f"{m.get('tokens_p50')}/{m.get('tokens_p90')}/{m.get('tokens_p99')}.")
-        if m.get("buckets"):
-            lines.append("Buckets: " + ", ".join(f"{k} {v:,}" for k, v in m["buckets"].items()) + ".")
-        if m.get("sources"):
-            srcs = m["sources"]
-            teacher_n = sum(v for k, v in srcs.items() if k.startswith("teacher_distill"))
-            lines.append("Sources: " + ", ".join(f"{k} {v:,}" for k, v in srcs.items()) + f". Teacher rows: {teacher_n:,}; the `v3_verified_*` items are the "
-                         "recipe's programmatic verified tasks (templated bug-repair / execution-trace / optimisation items from the vendored generators; no model involved).")
-        if m.get("dedup"):
-            d = m["dedup"]
-            lines.append(f"Contamination scrub against the eval sets: {d.get('benchmark_strings', 0):,} benchmark strings / {d.get('ngrams', 0):,} n-grams indexed, "
-                         f"{d.get('contaminated_dropped')} SFT items dropped (the teacher pool had already removed the contaminated prompts).")
-    else:
-        lines.append(f"(SFT manifest {man} not available at render time.)")
-    pool = data / "rlvr_pool.jsonl"
-    if pool.is_file():
-        n = sum(1 for l in pool.read_text(encoding="utf-8").split("\n") if l.strip())
-        lines.append(f"RL prompt pool: {n:,} unit-tested problems (`rlvr_pool.jsonl`: prompts and tests only, no model output; shared by all arms); Stage 2 samples 480 prompts (seed 42).")
-    sums = data / "SHA256SUMS"
-    if sums.is_file():
-        lines.append("Data file checksums (`SHA256SUMS`): " + "; ".join(f"`{l.split()[1]}` {l.split()[0][:16]}…" for l in sums.read_text().split("\n") if l.strip()) + ".")
+        lines.append(f"Provenance: a {JUDGE_LABEL} distillation teacher ran before the redesign and was stopped (`{teacher_dir}`: {nfmt(rows.get('think'))} thinking / "
+                     f"{nfmt(rows.get('direct'))} direct rows" + (f", {nfmt(api.get('calls'))} API calls, ${float(api['cost_usd']):.2f}" if api.get("cost_usd") is not None else "")
+                     + "); none of its rows is used anywhere in this study.")
     return "\n".join(lines)
 
 
@@ -489,28 +405,36 @@ def grading_agreement_rows(summaries: Dict[Tuple[str, str], dict], arms: Sequenc
 def parity_section(bench: Path, parity: Path, runs: Path, summaries: Dict[Tuple[str, str], dict], arms: Sequence[str]) -> str:
     lines = []
     # 1. trainer vs serving parity probe
-    ps = read_json(parity / "summary.json") if (parity / "summary.json").is_file() else None
-    if ps:
-        rows = [[r["arm"], f"{r['mlx_trainer']:.5f}", f"{r['vllm_plugin']:.5f}", f"{r['diff_vllm_minus_mlx']:+.5f}"] for r in ps.get("token_weighted_nll", [])]
-        lines.append(f"Trainer / serving parity (`bench/parity_probe_mlx.py`, `bench/parity_probe_vllm.py`): teacher-forced NLL (nats/token) of the trainer's "
-                     f"{ps.get('held_out_items')}-item held-out set ({ps.get('supervised_tokens'):,} supervised tokens) by the MLX trainer and by the vLLM plugin on identical token ids"
-                     + (" — the MLX probe reproduces the trainer's `val.jsonl` exactly." if ps.get("mlx_probe_reproduces_val_jsonl_exactly") else "."))
-        lines.append("")
-        lines.append(md_table(["topology", "MLX trainer", "vLLM plugin", "difference"], rows, ["---", "---:", "---:", "---:"]))
-        lines.append("")
-        lines.append(f"Causality: {ps.get('causality')}")
+    sums = [read_json(p) for p in sorted(parity.glob("summary_loop_t*.json"))]
+    sums = [x for x in sums if x]
+    if sums:
+        lines.append("Trainer / serving parity (`bench/parity_probe_torch.py`, `bench/parity_probe_vllm.py`, `bench/parity_summary.py`): teacher-forced NLL "
+                     "(nats/token) of the trainer's 48 held-out `val` rows, scored by the trainer from the stored anchors (its own val metric), by the trainer with "
+                     "the prelude recomputed live, and by the vLLM serving plugin on identical token ids (`prompt_logprobs`); stock rows compare the plugin-free "
+                     "engine with the trainer's T=1 path.")
+        for x in sums:
+            ck = Path(str(x.get("ckpt", "")))
+            lines.append("")
+            lines.append(f"Adapter `{ck.parent.name}/{ck.name}` (SHA-256 `{str(x.get('ckpt_sha256', ''))[:16]}…`, {x['trainer_summary'].get('tokens', 0):,} supervised tokens):")
+            lines.append("")
+            lines.append(x["markdown"])
+            c = x.get("causality") or {}
+            if c:
+                lines.append("")
+                lines.append("Causality (every token after a split replaced by random ids; max absolute hidden-state change at or before the split / smallest max-change after it): "
+                             + ", ".join(f"{k}: {v['max_prefix_abs_diff']:g} / {v['min_after_split_abs_diff']:.3g}" for k, v in sorted(c.items())) + ".")
     else:
-        lines.append("(Parity probe summary not available at render time.)")
+        lines.append("(Parity probe summaries not available at render time.)")
     # 2. which adapter each arm served
     rows = []
     for arm in arms:
         specs = sorted({(str(s.get("mode")), str(s.get("passes")), str(s.get("ckpt"))) for (su, a), s in summaries.items() if a == arm})
-        expected = "none" if arm == "stock" else str(runs / ARM_ADAPTER[arm] / "v31_stopguard" / "ckpt_200.safetensors")
+        expected = "none" if arm == "stock" else str(runs / ARM_ADAPTER[arm] / SERVED_CKPT)
         for mode, passes, ck in specs or [("—", "—", "—")]:
             ok = "—" if ck == "—" else ("yes" if ck == expected else "**NO**")
             rows.append([f"`{arm}`", mode, passes, f"`{ck}`", ok])
     lines.append("")
-    lines.append("Adapter served per arm (from every summary's `mode` / `passes` / `ckpt`; expected: the arm's own `v31_stopguard/ckpt_200.safetensors`, stock none):")
+    lines.append("Adapter served per arm (from every summary's `mode` / `passes` / `ckpt`; expected: the arm's own `ckpt_best_alesha_v3.safetensors`, stock none):")
     lines.append("")
     lines.append(md_table(["arm", "mode", "passes", "checkpoint", "expected"], rows, ["---", "---", "---:", "---", "---"]))
     # 3. AutomationBench servers
@@ -569,7 +493,7 @@ def parity_section(bench: Path, parity: Path, runs: Path, summaries: Dict[Tuple[
 SVG_W = 1060
 BG_PANEL, BG_PANEL_ALT, BORDER, GRIDC = "#111A2E", "#16223B", "#28395E", "#1E2D4D"
 TXT, LIGHT, SUB = "#F8FAFC", "#E2E8F0", "#CBD5E1"
-C_STOCK_BAR, C_T2, C_T3, C_CTRL, C_GREEN, C_CORAL = "#475569", "#38BDF8", "#A78BFA", "#FBBF24", "#34D399", "#FB7185"
+C_STOCK_BAR, C_T2, C_T3, C_GREEN, C_CORAL = "#475569", "#38BDF8", "#A78BFA", "#34D399", "#FB7185"
 FONT_SANS = "Inter, SF Pro Display, Ubuntu Sans, Ubuntu, DejaVu Sans, Helvetica Neue, Arial, sans-serif"
 FONT_MONO = "JetBrains Mono, SF Mono, Ubuntu Mono, DejaVu Sans Mono, Menlo, monospace"
 CATEGORY = {
@@ -613,14 +537,14 @@ def build_scorecard_svg(rows: List[Tuple[str, str, str]], summaries: Dict[Tuple[
     hy = py + 34
     ph = 34 + 16 + 46 + row_h * len(data) + 10
     H = py + ph + 36 + 44 + 60
-    col_bench, bar_x, bar_w, col_ctrl, col_tok, col_delta = 58, 284, 262, 648, 758, 906
+    col_bench, bar_x, bar_w, col_tok, col_delta = 58, 284, 300, 700, 906
 
     def w_for(v: float) -> float:
         return max(10.0, (v - vmin) / (vmax - vmin) * bar_w)
 
     parts: List[str] = []
     legend = [(36, C_STOCK_BAR, TXT, "Stock Qwen4-35B-A3B (1x)"), (268, "url(#t2Grad)", TXT, "Looped (2 passes)"),
-              (456, "url(#t3Grad)", TXT, "Looped (3 passes)"), (644, C_CTRL, C_CTRL, "Control: same LoRA + RL, 1 pass")]
+              (456, "url(#t3Grad)", TXT, "Looped (3 passes)")]
     ly = 156
     for lx, fill, tc, lab in legend:
         stroke = ' stroke="#94A3B8" stroke-width="1"' if fill == C_STOCK_BAR else ""
@@ -628,7 +552,7 @@ def build_scorecard_svg(rows: List[Tuple[str, str, str]], summaries: Dict[Tuple[
         parts.append(f'<text x="{lx + 24}" y="{ly + 1}" font-family="{FONT_SANS}" font-size="15" font-weight="600" fill="{tc}">{_esc(lab)}</text>')
     parts.append(f'<rect x="{px}" y="{py}" width="{pw}" height="{ph}" rx="14" fill="{BG_PANEL}" stroke="{BORDER}" stroke-width="1.2"/>')
     for x, lab, col, anchor in ((col_bench, "BENCHMARK", C_T2, "start"), (bar_x, f"ACCURACY ({vmin:.0f}%–100%)", C_T2, "start"),
-                                (col_ctrl, "CONTROL", C_CTRL, "start"), (col_tok, "AVG TOKENS", C_GREEN, "start"), (col_delta + 49, "GAIN", TXT, "middle")):
+                                (col_tok, "AVG TOKENS", C_GREEN, "start"), (col_delta + 49, "GAIN", TXT, "middle")):
         parts.append(f'<text x="{x}" y="{hy}" text-anchor="{anchor}" font-family="{FONT_MONO}" font-size="12.5" font-weight="700" letter-spacing="1" fill="{col}">{_esc(lab)}</text>')
     parts.append(f'<line x1="{px + 18}" y1="{hy + 14}" x2="{px + pw - 18}" y2="{hy + 14}" stroke="{BORDER}" stroke-width="1.2"/>')
     tick = int(vmin) + 10
@@ -661,12 +585,6 @@ def build_scorecard_svg(rows: List[Tuple[str, str, str]], summaries: Dict[Tuple[
             wv = w_for(val)
             parts.append(f'<rect x="{bar_x}" y="{by}" width="{wv:.1f}" height="15" rx="4" fill="{fill}"/>')
             parts.append(f'<text x="{bar_x + wv + 8:.1f}" y="{by + 12}" font-family="{FONT_MONO}" font-size="13.5" font-weight="{700 if arm != "stock" else 600}" fill="{tcol}">{val:.1f}%{tag}</text>')
-        cv = v.get("control_t1")
-        if cv is not None:
-            parts.append(f'<text x="{col_ctrl}" y="{ry + 8}" font-family="{FONT_MONO}" font-size="14.5" font-weight="700" fill="{C_CTRL}">{cv:.1f}%</text>')
-            parts.append(f'<text x="{col_ctrl}" y="{ry + 27}" font-family="{FONT_MONO}" font-size="12.5" fill="{SUB}">{_esc(_fmt_tok(d["toks"].get("control_t1")))} tok</text>')
-        else:
-            parts.append(f'<text x="{col_ctrl}" y="{ry + 18}" font-family="{FONT_MONO}" font-size="15" fill="{SUB}">—</text>')
         looped = [(a, v[a]) for a in ("loop_t2", "loop_t3") if v.get(a) is not None]
         best = max(looped, key=lambda t: (t[1], t[0] == "loop_t2")) if looped else None
         st, sv = d["toks"].get("stock"), v.get("stock")
@@ -725,9 +643,9 @@ def build_scorecard_svg(rows: List[Tuple[str, str, str]], summaries: Dict[Tuple[
 def render_chart(rows: List[Tuple[str, str, str]], summaries: Dict[Tuple[str, str], dict], out_svg: Path, out_png: Path, *, demo: bool = False) -> None:
     svg = build_scorecard_svg(
         rows, summaries,
-        kicker=f"LOOPING RETROFIT ON FROZEN QWEN4-35B-A3B  ·  {JUDGE_SHORT.upper()} TEACHER + GRADER" + ("  ·  DEMO LAYOUT, SYNTHETIC NUMBERS" if demo else ""),
-        title="55M-param loop adapter: stock vs 2 and 3 passes" + (" (DEMO)" if demo else ""),
-        subtitle="Three matched adapters (control d=1, T=2, T=3): same SFT, RL and stop-guard; same BF16 base, sampling and caps; one engine per topology.",
+        kicker=f"LOOPING RETROFIT ON FROZEN QWEN4-35B-A3B  ·  SELF-DISTILLED  ·  {JUDGE_SHORT.upper()} GRADER" + ("  ·  DEMO LAYOUT, SYNTHETIC NUMBERS" if demo else ""),
+        title="Open-channel loop adapter: stock vs 2 and 3 passes" + (" (DEMO)" if demo else ""),
+        subtitle="Two isolated adapters (T=2, T=3): entry + 4 mixers, no LoRA; same self-distilled data, recipe, base and sampling.",
         footer_left=f"† HealthBench: non-official grader ({JUDGE_SHORT})  ·  ‡ AutomationBench: public Zapier set, not AutomationBench-AA",
         footer_right=f"results/RESULTS.md  ·  commit {git_rev()}",
         note="Tokens = mean new tokens per item (stock → best looped arm); GPQA/MMLU-Pro/AIME answers read by the LLM grader; code by execution; LoopCD off (omega 0.0).",
@@ -761,7 +679,7 @@ def main() -> None:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--bench", default="/dev/shm/bench/adapter_study")
     ap.add_argument("--runs", default="/dev/shm/runs/adapter_study")
-    ap.add_argument("--data", default="/dev/shm/data/v3_teacher")
+    ap.add_argument("--data", default="/dev/shm/data/self_distill")
     ap.add_argument("--teacher-dir", default="/dev/shm/data/teacher_traces")
     ap.add_argument("--logs", default="/dev/shm/logs/adapter_study")
     ap.add_argument("--parity", default="/dev/shm/bench/parity")
@@ -800,29 +718,21 @@ def main() -> None:
         if s.get("_llm_path"):
             shutil.copy2(s["_llm_path"], dst.parent / Path(s["_llm_path"]).name)
     for adapter, _lab in ADAPTERS:
-        for stage, _l, _m, _k, _st in STAGES[adapter]:
-            sd = runs / adapter / stage
-            if not sd.is_dir():
-                continue
-            for name in ("train.jsonl", "val.jsonl", "rlvr_train.jsonl", "judge_summary.json"):
-                src = sd / name
-                if src.is_file():
-                    dst = raw / "training" / adapter / stage / name
-                    dst.parent.mkdir(parents=True, exist_ok=True)
-                    shutil.copy2(src, dst)
-            for meta in sorted(sd.glob("ckpt_*.json")):
-                if stage == "stage2_rlvr" and meta.name.startswith("ckpt_600"):
-                    continue
-                dst = raw / "training" / adapter / stage / meta.name
+        sd = runs / adapter
+        if not sd.is_dir():
+            continue
+        for src in [sd / "metrics.jsonl", sd / "launch_command.txt"] + sorted(sd.glob("ckpt_*.json")):
+            if src.is_file():
+                dst = raw / "training" / adapter / src.name
                 dst.parent.mkdir(parents=True, exist_ok=True)
-                shutil.copy2(meta, dst)
-    for src in [data / "manifest.json", data / "teacher_manifest.json", data / "SHA256SUMS", args.teacher_dir and Path(args.teacher_dir) / "effort_probe.keep.json"]:
+                shutil.copy2(src, dst)
+    for src in [data / "manifest.json", data / "rows_summary.json", data / "anchors_summary.json", Path(args.teacher_dir) / "manifest.json"]:
         if src and Path(src).is_file():
             (raw / "data").mkdir(parents=True, exist_ok=True)
             shutil.copy2(src, raw / "data" / Path(src).name)
     if parity.is_dir():
         for extra in sorted(parity.glob("*.json")):
-            if extra.name == "summary.json" or extra.name.startswith("vllm_"):   # the mlx_*.json files carry the token ids (large); summary + vllm per-item NLLs suffice
+            if extra.name.startswith("summary_") or extra.name.startswith("vllm_"):   # the torch_*.json files carry the token ids (large); summaries + vllm per-item NLLs suffice
                 (raw / "parity").mkdir(parents=True, exist_ok=True)
                 shutil.copy2(extra, raw / "parity" / extra.name)
 
@@ -831,7 +741,7 @@ def main() -> None:
     # ---- markdown
     now = dt.datetime.now(dt.timezone.utc).strftime("%Y-%m-%d %H:%M UTC")
     md: List[str] = []
-    md.append("# Looped Qwen4-35B-A3B: 1x control / 2x / 3x gated-workspace adapters — results (LLM-graded study)\n")
+    md.append("# Looped Qwen4-35B-A3B: stock / 2x / 3x open-channel loop adapters — results\n")
     md.append(f"Generated {now} by `scripts/make_results.py` at commit `{git_rev()}` from the summaries under `{bench}` (copies in `results/raw/`). "
               f"Model: `Qwen/Qwen4-35B-A3B` (BF16, 40 layers; prelude 0-11 once, core 12-27 looped T times, coda 28-39 once). "
               "Protocol: `results/PROTOCOL_adapter_study.md`.\n")
@@ -856,15 +766,14 @@ def main() -> None:
             problems.append(f"arm `{arm}` was scored as mode={mode}, passes={passes}; expected {exp_mode}, {exp_passes}")
         arm_rows.append([f"`{arm}`", label, mode, passes, f"`{ck}`", str(n_sum)])
     md.append(md_table(["arm", "label", "mode", "passes", "adapter checkpoint", "summaries found"], arm_rows, ["---", "---", "---", "---:", "---", "---:"]))
-    md.append("\n`stock` is the base model (also the 1x row: T=1 with the zero-initialised adapter is the stock network, see the parity section). "
-              "`loop_t2` and `loop_t3` are **separate adapters**, each trained at a single depth (every SFT step and every RL rollout at T=2, "
-              "respectively T=3) and served at that depth. `control_t1` is the matched single-pass adapter: the same LoRA ranks, data, learning rates, "
-              "and the same Stage 1A → 1B → Stage 2 RL → stop-guard chain (1,650 optimizer steps, LLM-judged RL rewards), with the loop switched off "
-              "(d=1, inter-pass channel shut). Looped-vs-control therefore measures looping alone at equal budget; every arm-vs-stock difference "
-              "includes the adapter training. One vLLM engine per topology; LoopCD omega 0.0 (plain T-pass refinement, what was trained).\n")
+    md.append("\n`stock` is the base model, served by vLLM's own Qwen4 implementation (a zero adapter at T=1 is the stock network; the parity section "
+              "checks the plugin's T=1 path against it). `loop_t2` and `loop_t3` are **separate adapters**, each trained at a single depth (every step at "
+              "T=2, respectively T=3) with the released adapter's recipe on the same self-distilled data and served at that depth. The base weights are "
+              "untouched and no LoRA is trained, so every arm-vs-stock difference is the effect of the trained recurrence (workspace entry + four "
+              "cross-pass mixers at L15/19/23/27) at that depth. One vLLM engine per topology; LoopCD omega 0.0 (plain T-pass refinement, what was trained).\n")
 
     md.append("## Headline table (accuracy / score, %)\n")
-    head = ["benchmark", "protocol"] + [lab for _a, lab in ARMS] + ["Δ 2x−stock", "Δ 3x−stock", "Δ ctrl−stock", "Δ 2x−ctrl", "Δ 3x−ctrl"]
+    head = ["benchmark", "protocol"] + [lab for _a, lab in ARMS] + ["Δ 2x−stock", "Δ 3x−stock", "Δ 3x−2x"]
     rows = []
     for suite, label, note in all_rows:
         cells = []
@@ -878,7 +787,7 @@ def main() -> None:
         def d(x: str, y: str) -> str:
             return "—" if vals[x] is None or vals[y] is None else f"{vals[x] - vals[y]:+.1f}"
 
-        rows.append([label, note] + cells + [d("loop_t2", "stock"), d("loop_t3", "stock"), d("control_t1", "stock"), d("loop_t2", "control_t1"), d("loop_t3", "control_t1")])
+        rows.append([label, note] + cells + [d("loop_t2", "stock"), d("loop_t3", "stock"), d("loop_t3", "loop_t2")])
     md.append(md_table(head, rows, ["---", "---"] + ["---:"] * (len(head) - 2)))
     md.append("\nGPQA Diamond, MMLU-Pro and AIME: the score is the accuracy of the **final answer read off by Qwen3.8-Max (0902)** (extraction only, exact match "
               "with the gold key; a completion whose `<think>` never closes has no answer); the regex scorer's accuracy and the agreement between the two "
@@ -964,12 +873,13 @@ def main() -> None:
               "65,536 (LiveCodeBench, AIME); direct suites 2,048; AutomationBench 65,536-token context, no per-turn cap.")
     md.append("* Engine (identical for every arm): vLLM `qwen4` build, BF16 weights, one GPU, `compilation_config={mode:0, cudagraph_mode:FULL_DECODE_ONLY}`, "
               "`gdn_prefill_backend=triton`, FP8 indexer KV, PLE n-gram table on host/disk, no prefix caching, seed 0; the OpenAI server runs with "
-              "`--tokenizer-mode qwen4` for every arm. Looped and control arms load the vendored `LoopedQwen4MoeForCausalLM` plugin "
-              "(`VLLM_LOOPED_CKPT`, `VLLM_LOOPED_NUM_PASSES`, `VLLM_LOOPED_CONTROL_T1`, `VLLM_LOOPED_CD_OMEGA=0.0`).")
-    md.append(f"* LLM grading and teaching: `{JUDGE_MODEL}` via OpenRouter, provider pinned to {JUDGE_PROVIDER}, `reasoning_effort={JUDGE_EFFORT}` (the highest level), "
+              "`--tokenizer-mode qwen4` for every arm. The loop arms load the vendored `LoopedQwen4MoeForCausalLM` plugin (upstream 33bc0da) "
+              "(`VLLM_LOOPED_CKPT`, `VLLM_LOOPED_NUM_PASSES`, `VLLM_LOOPED_CD_OMEGA=0.0`); the stock arm runs vLLM's own Qwen4 classes.")
+    md.append(f"* LLM grading: `{JUDGE_MODEL}` via OpenRouter, provider pinned to {JUDGE_PROVIDER}, `reasoning_effort={JUDGE_EFFORT}` (the highest level), "
               "endpoint-default sampling, a deterministic seed per call, every call logged with response id, usage and cost; the key is handed to processes on "
-              "stdin and never enters the grader sandbox. No verdict anywhere in this study comes from Qwen4.")
-    md.append("* Code grading (reference suites, RL rollouts' execution verdicts) runs as the unprivileged `grader` user; every generated-code interpreter is capped "
+              "stdin and never enters the grader sandbox. No verdict anywhere in this study comes from Qwen4, and no model other than the stock Qwen4-35B-A3B "
+              "itself produced training data (self-distillation).")
+    md.append("* Code grading (reference suites) and the distillation's execution verification run as the unprivileged `grader` user; every generated-code interpreter is capped "
               "at 4 GiB address space, 30 s CPU, 64 MiB files, one BLAS/OpenMP thread (`scripts/as_grader.sh`, `scripts/sandbox_sitecustomize.py`).")
     md.append("* Nothing in the recipe, the sampling or the caps differs between arms; each arm is one topology in its own engine.\n")
     md.append("## Benchmarks deliberately not run\n")

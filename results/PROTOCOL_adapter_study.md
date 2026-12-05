@@ -1,81 +1,169 @@
-# Protocol: LLM-graded three-adapter study of Looped Qwen4-35B-A3B
+# Protocol: open-channel loop-depth study of Looped Qwen4-35B-A3B
 
-Written for an independent audit. Every number below is reproducible from the files named; nothing in this
-study is scored by the model under test or by its base model.
+Written before the adapters were trained; the numbered placeholders are filled from the run artefacts by
+`scripts/fill_protocol.py` and nothing else in the text changes afterwards. Everything below is reproducible from the
+committed scripts (`scripts/study/*.sh`, `bench/`), the vendored upstream code (`third_party/loopedqwen` @ `33bc0da`,
+`third_party/loopedqwen_next` @ `8288d80`, both with their local patches listed in `UPSTREAM.md`) and the artefacts
+under `/dev/shm/data`, `/dev/shm/runs/adapter_study` and `/dev/shm/bench/adapter_study`.
 
 ## 1. Question and design
 
-Does a looped adapter (prelude layers 0-11 once, core layers 12-27 repeated T times with a gated workspace,
-coda 28-39 once) beat a *matched* single-pass adapter at equal training budget, and how does that depend on T?
+**Question.** Does recurrence alone help `Qwen/Qwen4-35B-A3B`? "Alone" means: the base weights are untouched, no
+LoRA is trained, and the only new parameters are the ones that let the model run its core block a second or third
+time over a workspace carried from the previous pass. Three arms, one engine per arm, identical prompts, seeds and
+caps:
 
-Four arms share one base model (`Qwen/Qwen4-35B-A3B`, snapshot `849378c8…`) and one serving engine per topology:
+| arm | what is served | passes over L12..27 |
+|---|---|---|
+| **stock** | the unmodified base model, vLLM's own Qwen4 implementation | 1 |
+| **loop T=2** | base model + the T=2 adapter | 2 |
+| **loop T=3** | base model + the T=3 adapter | 3 |
 
-| arm | topology | SFT | RL | stop-guard |
-|---|---|---|---|---|
-| `stock` | base model, no adapter | – | – | – |
-| `control_t1` | d = 1, LoRA on the same layers, inter-pass channel shut (`forward_control_t1`) | `--train-control-t1` | `--policy-control-t1` | `--train-control-t1` |
-| `loop_t2` | T = 2 | `--force-passes 2` | `--t2-prob 1.0` (every group at T = 2) | `--force-passes 2` |
-| `loop_t3` | T = 3 | `--force-passes 3` | `--t2-prob 0.0` (every group at T = 3) | `--force-passes 3` |
+**What an adapter is.** The released adapter the upstream article reports (`sliderforthewin/Looped-Qwen4-35B-A3B`,
+`docs/SCORECARD_QWEN4_35B.md` at upstream `33bc0da`) is an *Open-Channel Phase A* adapter: a `HCWorkspaceEntry`
+(rank 128) that injects the previous pass's core output into the Hyper-Connection streams at the core entry, and four
+`HCCrossPassMixer`s (rank 128, `mixer_source core_exit`) at **L15, L19, L23, L27**, the four QSA attention layers of the
+core (one per macro-block), so the previous pass is mixed in right before token mixing. The checkpoint also carries
+LoRA tensors for the core and the first 8 coda layers (rank 16, router rank 16); in Phase A they are zero and inert,
+and the plugin applies them as identities. The model geometry is Qwen4-35B-A3B's 40 layers = 10 × [3 GatedDeltaNet +
+1 QSA], 4 Hyper-Connection streams of width 2048, the PLE n-gram layer at layer 1; prelude L0..11, core L12..27,
+coda L28..39. Both adapters have the same shape ({{ADAPTER_TENSORS}} tensors, {{ADAPTER_PARAMS}} parameters in the
+`alesha_v3` export, of which {{ADAPTER_TRAINED_PARAMS}} are non-zero after training); they differ only in the depth
+they were trained at.
 
-The flags in the table are the **only** differences between the three adapters. Everything else is the v3 / v3.1
-recipe of `scripts/run_v3_recipe.sh` unchanged: Stage 1A (600 steps, seq 2048, 2 NCCL ranks = effective batch 2),
-Stage 1B (600 steps, seq 4096), Stage 2 GSPO (480 prompts × G = 6 rollouts, 250 update steps), v3.1 stop-guard
-(200 steps, `--lam-stop 0.50`), identical LoRA ranks (16), mixer rank 128, learning rates, loss weights, data files,
-seeds (trainer seed 0, RL seed 42) and token caps. The driver that enforces this is `scripts/run_adapter_study.sh`;
-the per-adapter flags enter the recipe only through its `RECIPE_EXTRA_SFT / _ROLLOUTS / _UPDATE` hooks.
+**Why stock is the control.** A zero adapter at T=1 is the stock model: the trainer's T=1 path is the unmodified base
+forward and the serving plugin's T=1 path is bit-exact stock (section 6 checks both). A trained "d=1 control adapter"
+would have to train LoRA to differ from stock at all, which is exactly what this design excludes, so the control arm
+is the stock model itself.
 
-## 2. Teacher: Qwen3.8-Max 0902 (no self-distillation)
+**Isolated depths.** Upstream trained one adapter at `--train-passes 2,3` (a random depth per step) and served it at
+T=3. Here each depth gets its own adapter trained *only* at that depth (`--train-passes 2` / `--train-passes 3`), with
+the same data, steps, schedule and seed, and is served at that depth. The arms therefore answer "what does training
+and running at depth T do", not "what does one adapter do at two depths".
 
-* Model `qwen/qwen3.8-max-0902` through OpenRouter, provider pinned to **Alibaba** (`allow_fallbacks: false`;
-  every response's provider is checked and a mismatch is a reject), `reasoning_effort: "max"`, no temperature sent
-  (the endpoint's default sampling), a deterministic per-call `seed`, `include_reasoning`, usage with cost.
-  Client: `scripts/openrouter_client.py` (retries with back-off on 5xx / 429 / network errors, pause on 402).
-* `reasoning_effort: "max"` is accepted by the endpoint and is the pinned level. Repeated-sample probe
-  (`scripts/openrouter_effort_probe.py`, n = 5 per cell, 12,288-token cap, 40 calls, $1.62,
-  `/dev/shm/data/teacher_traces/effort_probe.keep.json`): mean reasoning tokens on a verified math item
-  low 2,032 ± 499, high 2,236 ± 133, xhigh 2,497 ± 431, **max 2,620 ± 402** (all 20 answers correct); on the KodCode item
-  low finished in 2,813 ± 940 tokens while every high / xhigh / max sample ran into the 12,288-token cap (`finish_reason:
-  length`), so the three upper levels cannot be separated on that item, and the max–xhigh gap on the math item is within
-  sampling noise. The study pins the highest spelling the API offers, `max`.
-* Generator `scripts/distill_teacher_traces.py`: the same decontaminated prompt pool as the previous (discarded)
-  self-distillation run — 4,632 prompts (code 2,639, bug-fix 247, boxed math 946, invoice tool-use 800; 111 prompts
-  scrubbed for benchmark overlap; pool id hash `ed7d017dc5bbefca`). Per prompt K = 3 thinking samples; a
-  deterministic 35 % subset also gets K = 2 direct (no-think) samples. Every candidate is **verified by execution or
-  exact answer match** (`verify_rlvr_item`: unit tests for code and bug-fix, boxed integer for math, expected tool
-  calls for invoices); among verified candidates the **shortest in student tokens** is kept (Qwen4 tokenizer, same
-  accounting as the SFT builder). Rejections (API error, provider mismatch, truncated, empty answer, control-marker
-  leak, think shorter than 400 chars, no verified candidate) are logged in `rejects.jsonl`; every call in `ledger.jsonl`
-  (response id, usage, cost, seed, request hash; no text). Direct rows keep the answer only (the discarded
-  reasoning length is recorded).
-* Output `/dev/shm/data/teacher_traces/traces.jsonl` (+ `candidates.jsonl`, `manifest.json` with argv, pool audit and the
-  final summary).
+**Recipe fidelity.** Everything else is the released adapter's recorded recipe
+(`third_party/loopedqwen/scripts/runpod_qwen4_35b_smart.py` at `33bc0da`: self-distilled data,
+`build_qwen4_anchor_rows.py` defaults, `produce_fp8_anchors.py --core-start 12`, the `train_fp8_sft.py` command of
+section 3). Deviations, all stated so an auditor can weigh them:
 
-## 3. SFT pool
+1. **BF16 base instead of FP8.** The article distils and trains from `Qwen/Qwen4-35B-A3B-FP8`; this instance holds
+   the BF16 snapshot `849378c8db0d4537b7c6731738147378729d8920` and uses it for distillation, anchors, training and
+   serving alike (the reference loader supports BF16 experts; the FP8 repo was not downloaded).
+2. **One trained depth per arm** (above) and **`--select-depth T`**: `ckpt_best` and the step-60 budget guard read the
+   arm's own depth (`nll_tT`, `loop_gain_tT`) instead of upstream's `nll_t3` / `loop_gain_t2` (local trainer patch,
+   `third_party/loopedqwen_next/UPSTREAM.md`).
+3. **LoRA frozen for the whole run** (`--freeze-lora-steps 240` with `--steps 240`; upstream used 60 of 240 and its
+   released checkpoint is the step-40 one, i.e. also from the frozen phase). Phase B (LoRA training with anchor
+   dropout) never starts, so `--anchor-dropout 0.20` is inert, as it was for the released checkpoint.
+4. **Sharded distillation**: the deterministic clean prompt pool is split across 7 GPUs (`--num-shards 7`); the
+   per-request sampling seeds are unchanged, only the batch composition differs from a single-GPU run.
+5. **Pool sizes from the recorded command** (`--n-code 1800 --n-bugfix 1100 --n-math 1000 --n-agent 700`, the
+   `runpod_qwen4_35b_smart.py` defaults) rather than the distillation script's own larger defaults.
+6. **No RL stage, no stop-guard, no LLM judge.** The article's adapter is SFT-only; the earlier plan's RL stage,
+   stop-guard and Qwen3.8-Max judge were dropped with the redesign. Qwen3.8-Max 0902 remains the *grader* of the
+   suites that need one (section 5) and nothing else.
 
-`scripts/build_qwen4_sft_dataset.py --traces <teacher traces> --out-dir /dev/shm/data/v3_teacher` (defaults, seed 42):
-teacher rows (`source = teacher_distill:<domain>:qwen/qwen3.8-max-0902`) plus the recipe's **programmatic**
-verified items from the vendored v3 generators (bug-repair, execution traces, optimisation tasks: templated reasoning,
-no model involved — the builder runs on CPU in seconds), token caps 120–6,000, 2k / 4k / 4k-curated splits, n-gram
-decontamination against the benchmark strings. Manifest and SHA-256 sums are kept next to the files. The RL prompt pool
-`rlvr_pool.jsonl` (2,993 KodCode / LeetCode / MBPP problems with unit tests, plus the seeded bug-repair / math /
-tool-use generators) contains prompts and tests only — no model output — and is shared by all arms.
+Hyperparameters are never changed between arms. The second adapter pair the author asked for ("6-mixer") is not part
+of this document until its mixer set is confirmed.
 
-## 4. RL reward: LLM judge
+## 2. Data: self-distillation (the article's recipe)
 
-`third_party/loopedqwen/scripts/train_v3_rlvr.py --judge llm`: for every stock T = 1 probe and every group rollout
-the judge (`scripts/llm_rlvr_judge.py`) sees the problem, the harness's grading key (reference integer, expected
-tool calls, or the unit tests) and the policy's full text, and answers with a JSON `PASS` / `FAIL` verdict
-(`response_format: json_object`, `reasoning_effort: max`, deterministic seed). **The judge verdict is the reward**;
-the execution verdict is computed and logged beside it (`judge_grades.jsonl`, agreement statistics in
-`judge_summary.json`). Reward shaping is the recipe's v3 rule unchanged (+1 pass, +0.30 when the stock T = 1 probe
-failed, +0.08 clean stop, token-compression bonus against the stock probe, −0.25 premature `</think>`).
-Smoke results (2026-12-05, smoke adapters trained on `/dev/shm/data/_smoke_v3_teacher`, judge pinned to
-`qwen/qwen3.8-max-0902` @ Alibaba, `reasoning_effort: max`): the rollout stage of every arm ran end to end with the
-judge as the reward (40 prompts x G = 4, 205 judged trajectories per arm; 205/205 agreement with the execution
-verdict for control, loop T = 2 and loop T = 3; $1.12-1.23 per arm), and the loop T = 3 arm continued through the
-GSPO update and the stop-guard. A larger control rollout (160 prompts x G = 4, 800 judged trajectories) agreed with
-execution on 790/800 (98.75 %); 18 judge responses could not be parsed and fell back to the execution verdict, 33
-trajectories failed the pre-check, and the driver's judge gate rejected that run.
+`third_party/loopedqwen/scripts/distill_qwen4_35b_traces.py` (upstream, locally patched for `--num-shards` and
+`--engram-disk-offload`), driven by `scripts/study/launch_self_distill.sh` from the main checkout, each shard inside the
+grader sandbox (`scripts/as_grader.sh`: unprivileged uid, process / memory / time caps on every interpreter that runs
+generated code, no secrets in the environment).
+
+* **Teacher = the stock model itself**, served by vLLM from the BF16 snapshot (`gpu_memory_utilization 0.92`,
+  `max_model_len 12288`, `max_num_seqs 512`, prefix caching, PLE table read from the checkpoint files).
+* **Prompt pool**: `assemble_verified_prompt_pool` over `/dev/shm/data/v3_bugopt/rlvr_pool.jsonl` with the recorded
+  sizes 1800 / 1100 / 1000 / 700, scrubbed against the benchmark caches in `/dev/shm/data/eval_cache`: **3,897 clean
+  prompts** (code 2,161; bugfix 233; math_boxed 803; invoice_tools 700), 89 scrubbed as contaminated. Shards 0-4
+  hold 557 prompts, shards 5-6 hold 556.
+* **Thinking rows**: prompt rendered with `enable_thinking=True, reasoning_effort="high"`; `n=3` rollouts at
+  temperature 1.0, top-p 0.95, top-k 20, max 8,192 tokens, seed 42; only `finish_reason == "stop"` completions with at
+  least 400 characters of `<think>` are candidates; every candidate is **verified by execution** (`verify_rlvr_item`,
+  4 s timeout: unit tests for code and bug-fix items, boxed-answer match for math, tool-call checks for the invoice
+  items); the **shortest verified** rollout is kept.
+* **Direct rows**: for 35 % of the solved prompts (seeded draw), `n=2` at temperature 0.3, top-p 0.90, max 2,048
+  tokens, seed 43, same verification, shortest kept.
+* Output `/dev/shm/data/self_distill/sft_verified_qwen4_35b.jsonl` (shards concatenated in order by
+  `scripts/study/finish_self_distill.sh`, duplicate `id::mode` rows dropped): **{{DISTILL_ROWS}} rows**
+  ({{DISTILL_THINK}} thinking, {{DISTILL_DIRECT}} direct; {{DISTILL_DOMAINS}}), {{DISTILL_TOKENS}} completion
+  tokens, started 2026-12-05 04:49 UTC, finished {{DISTILL_FINISHED}}; SHA-256 `{{DISTILL_SHA}}`;
+  `manifest.json` next to it records the snapshot, script blob, engine versions and arguments.
+
+**Rows** (`third_party/loopedqwen/scripts/build_qwen4_anchor_rows.py`, defaults, run by
+`scripts/study/build_rows_and_anchors.sh`): the traces are shuffled with seed 42; the first 1,220 thinking and 380
+direct rows are selected and shuffled again; rows are assigned in order to **48 val**, **280 ret** (retention) and the
+rest **sup** (supervised). For 20 % of the supervised thinking rows, 22 % of the reasoning clauses are elided
+(upstream's `_elide_clauses`). Each row is rendered with the snapshot's own `Qwen4ChatEncoder`
+(`encoding_qwen4.py`) as user prompt + assistant `reasoning_content` + `content`, with the reasoning-effort tag set
+from the reasoning length (< 2,048 tokens `low`, < 8,192 `high`, else `xhigh`; direct rows `off`); rows longer than
+8,192 tokens or with fewer than 8 trainable positions are dropped, and the trainable span is the contiguous assistant
+completion. Result: **{{ROWS_TOTAL}} rows** ({{ROWS_BUCKETS}}), {{ROWS_TOKENS}} tokens, {{ROWS_SUP_TOKENS}} of them
+supervised; `rows_summary.json` holds the counts and the rows file's SHA-256.
+
+**Anchors** (`third_party/loopedqwen_next/scripts/produce_fp8_anchors.py --core-start 12 --max-seq-len 8192`): the
+frozen prelude L0..11 (with the PLE layer) is run once per row and the four Hyper-Connection streams at the core
+boundary are stored as `anchor_h` `[L, 8192]` bf16 (16 KB per token) with the token ids and `prompt_len`, one
+SHA-256-verified `entries/<row_id>.safetensors` per row, bucket `sup` / `ret` / `val`: **{{ANCHOR_ENTRIES}} entries,
+{{ANCHOR_BYTES}}** in `/dev/shm/data/anchors_b12`. Both arms read the same store read-only; the trainer never runs the
+prelude.
+
+## 3. Training: the author's PyTorch trainer, one depth per arm
+
+`third_party/loopedqwen_next/scripts/train_fp8_sft.py` (`jasontitus/loopedqwen-next` @ `8288d80`, MIT; the
+trainer that produced the released adapter), interpreter `/dev/shm/venv/looptrain` (torch 2.14.0+cu132,
+flash-linear-attention 0.6.1 Triton kernels verified on sm_120, transformers 5.24.1), one RTX PRO 6000 Blackwell
+(96 GB) per arm, both arms in parallel. The exact command, written by `scripts/study/train_arm.sh` next to each run
+(`launch_command.txt`, with the main-checkout commit and the trainer's blob hash):
+
+```
+train_fp8_sft.py --model-path <BF16 snapshot> --anchor-store /dev/shm/data/anchors_b12 --out-dir /dev/shm/runs/adapter_study/loop_tT \
+  --core-start 12 --core-end 28 --mixer-layers 15,19,23,27 --mixer-source core_exit \
+  --coda-lora-layers 8 --gate-lora-rank 16 --delta-rms-match --freeze-lora-steps 240 --steps 240 \
+  --pack-len 8192 --grad-accum 4 --lr 1.0e-4 --lora-lr 2.5e-5 --gate-lr-mult 12.0 --warmup-steps 15 \
+  --anchor-dropout 0.20 --lam-kl 0.18 --lam-stop 0.04 --ret-frac 0.22 --train-passes T --select-depth T --pin-layers all \
+  --seed 42 --eval-every 40 --abort-check-step 60 --abort-min-loop-gain 0.001
+```
+
+with `T = 2` for the T=2 arm and `T = 3` for the T=3 arm; the recorded upstream command differs only in
+`--freeze-lora-steps 60`, `--train-passes 2,3` and the absence of `--select-depth`.
+
+* **Trained parameters**: the workspace entry (rank 128), the four cross-pass mixers (rank 128), their per-pass gates
+  and norms. All LoRA parameters exist but stay frozen at zero (`set_lora_trainable_(False)`, LoRA LR multiplier 0).
+* **Steps and tokens**: 240 optimizer steps × 4 micro-batches × a 4-token-aligned pack of 8,192 tokens =
+  32,768 tokens per step, 7.86 M tokens in all ({{EPOCHS}} passes over the supervised rows); the
+  `DualCursorPackedScheduler` draws 22 % of packs from the retention bucket.
+* **Loss** (`chunked_head_ce_kl_stop`): per-document cross-entropy on the supervised span + 0.18 × KL to the frozen
+  base model's own coda output (the "teacher coda", computed from the same anchor at T=1) + 0.04 × a Bernoulli stop-
+  hazard term on `</think>` / `<|im_end|>`; retention packs contribute the KL term only.
+* **Schedule**: cosine with 15 warm-up steps over the 240 steps for the entry / mixer groups (base LR 1e-4, state
+  gates × 12), weight decay 0.01, AdamW; `delta_rms_match` RMS-matched cross-pass deltas.
+* **Depth**: every step runs the chosen depth (`--train-passes T`), so the T=2 arm never computes a third pass during
+  training and the T=3 arm always computes three.
+* **Evaluation and selection**: `evaluate_validation_ablations` on the 48 val rows at steps 0, 40, 60, 80, 120, 160,
+  200, 240 reports `nll_base_t1`, `nll_t2`, `nll_anchor_only_t2`, `nll_t3` (teacher-forced NLL in nats per supervised
+  token) and the gains. At step 0 every adapter is an exact identity, so `nll_t2 = nll_t3 = nll_base_t1`.
+  `ckpt_best` is the evaluated step with the lowest `nll_tT` *below the step-0 value*; the budget guard aborts at step
+  60 if `loop_gain_tT < 0.001` nats/token (it did not fire: {{GUARD_T2}} / {{GUARD_T3}}). Every evaluated step is also
+  saved, and the served file is `ckpt_best_alesha_v3.safetensors` (+ `.json` sidecar with the loop config, the SHA-256
+  of the tensors and the val block).
+* **Smoke**: a two-step run of the same command (`SMOKE=1`) on the full anchor store on {{SMOKE_DATE}}
+  ({{SMOKE_RESULT}}) preceded the arms.
+* **Results of training**: {{TRAIN_T2_SUMMARY}} {{TRAIN_T3_SUMMARY}}
+
+## 4. Serving
+
+`third_party/loopedqwen/vllm_looped_qwen38` at upstream `33bc0da` (the first revision able to serve adapters whose
+mixers sit on a subset of the core layers: `has_mixer_slot`, identity staging for the other core steps, deferred
+Hyper-Connection combine), installed editable into `/opt/vllm` (vLLM `0.1.dev26393+gf247de72b`). `bench/common.py`
+builds every engine the same way: `compilation_config {"mode": 0, "cudagraph_mode": "FULL_DECODE_ONLY"}`, Triton GDN
+prefill, fp8 indexer KV, PLE table offloaded, `enable_prefix_caching False`, `VLLM_LOOPED_CD_OMEGA=0.0` (plain T-pass
+refinement, no LoopCD), `VLLM_LOOPED_NUM_PASSES=T`, adapter hot-swapped per arm through `reload_loop_adapters`. The
+stock arm runs vLLM's own `Qwen4ExpForCausalLM` without the plugin; section 6 shows the plugin's T=1 path equals it.
+The released reference adapter was loaded through the same path as a serving sanity check of the moved pin
+({{REF_SERVE_CHECK}}).
 
 ## 5. Evaluation
 
@@ -83,6 +171,8 @@ Benchmarks: GPQA Diamond (198), HealthBench Professional (525 conversations, non
 public, and nine reference suites (HumanEval+ direct/think, MBPP+ direct/think, HumanEvalFix, MMLU-Pro-500,
 LiveCodeBench v6, AIME 2024, AIME 2025). Generation: `bench/run_arm_sweep.sh` (one engine = one topology; stock
 and adapters use identical prompts, seeds, caps and `VLLM_LOOPED_CD_OMEGA=0.0`). Every row stores the full completion.
+The stock arm's generation runs (started 2026-12-05 in the earlier segment, no LLM involved) are kept and moved under
+`/dev/shm/bench/adapter_study/stock`; the loop arms are generated with the same harness after training.
 
 Grading — no verdict comes from Qwen4:
 
@@ -90,62 +180,62 @@ Grading — no verdict comes from Qwen4:
 |---|---|
 | code suites, LiveCodeBench, HumanEvalFix | execution against the suites' tests (grader sandbox) |
 | AutomationBench | harness assertions |
-| GPQA, MMLU-Pro, AIME | **The LLM grader reads off the final answer** (`bench/llm_answer_grade.py`: extraction only, never solving; a response whose `<think>` never closes has no answer), exact match with the gold key; the regex verdict is stored beside every row and the agreement is reported |
-| HealthBench Professional | **The LLM grader answers the simple-evals rubric template verbatim**, one call per rubric item, one re-sample for an unreadable verdict (`bench/healthbench_pro.py grade --grader llm`); every call's reasoning and verdict stored |
+| GPQA, MMLU-Pro, AIME | **The LLM grader reads off the final answer** (`bench/llm_answer_grade.py`: extraction only, never solving; a response whose `<think>` never closes has no answer), exact match with the gold key; the regex scorer's verdict is stored beside it and agreement is reported |
+| HealthBench Professional | **The LLM grader answers the simple-evals rubric template verbatim**, one call per rubric item, one re-sample for an unreadable verdict (`bench/healthbench_pro.py grade --grader llm`); every call's reasoning and verdict are stored |
 
-Smoke tests on the installed code (copies of stock rows; outputs under `/dev/shm/bench/_smoke_*`, which `make_results.py` never
-reads): HealthBench grader on 3 examples, 8 rubric calls, all verdicts parsed, $0.024; extraction on 8 rows per suite: GPQA 8 / 8,
-AIME 2024 8 / 8 (one completion whose `<think>` never closed is "no answer" for both readers), MMLU-Pro 8 / 8 agreement with the
-regex scorer, $0.013–0.020 per 8 rows; every call pinned to `qwen/qwen3.8-max-0902` @ Alibaba, effort max.
+The LLM grader is `qwen/qwen3.8-max-0902` via OpenRouter, provider pinned to Alibaba (`allow_fallbacks: false`),
+`reasoning_effort: max`, pinned once in `scripts/openrouter_client.py`. Smoke tests on the installed code (copies of
+stock rows; outputs under `/dev/shm/bench/_smoke_*`, which `make_results.py` never reads): HealthBench grader on 3
+examples, 8 rubric calls, all verdicts parsed, $0.024; extraction on 8 rows per suite: GPQA 8 / 8, AIME 2024 8 / 8
+(one completion whose `<think>` never closed is "no answer" for both readers), MMLU-Pro 8 / 8 agreement with the regex
+scorer, $0.013–0.020 per 8 rows.
 
-## 6. Trainer / serving parity and causality (`bench/parity_probe_mlx.py`, `bench/parity_probe_vllm.py`)
+## 6. Trainer / serving parity and causality (`bench/parity_probe_torch.py`, `bench/parity_probe_vllm.py`, `bench/parity_summary.py`)
 
-The MLX trainer's held-out validation set (20 items, 7,865 supervised tokens; rebuilt with the trainer's own code,
-seed 0) was scored teacher-forced by the trainer (exactly reproducing its `val.jsonl`: 0.30285 / 0.17117 / 0.15166
-nats per token for the looped adapter at d = 1 / T = 2 / T = 3, 0.24957 for the control) and by the vLLM serving plugin
-on the identical token ids (`prompt_logprobs`):
+The trainer's held-out set (the anchor store's 48 `val` rows, {{PARITY_TOKENS}} supervised tokens) is scored
+teacher-forced three ways on identical token ids: by the trainer from the stored anchors (its own val metric, which
+reproduces `ckpt_best.json`'s `val` block), by the trainer with the prelude recomputed live (what a server computes),
+and by the serving plugin (`prompt_logprobs`), at T=1 (stock), T=2 and T=3 for each adapter:
 
-| arm | MLX trainer | vLLM plugin | difference |
-|---|---|---|---|
-| stock | 0.36099 | 0.36035 | −0.00064 |
-| control d = 1 | 0.24957 | 0.24968 | +0.00011 |
-| looped T = 2 | 0.17117 | 0.17045 | −0.00072 |
-| looped T = 3 | 0.15166 | 0.15312 | +0.00146 |
+{{PARITY_TABLE}}
 
-Per-item differences are at bf16 kernel-noise level (max 0.059 on one stock item, means ≤ 0.0034). Causality: replacing
-every token after a split position changes **no** hidden state at or before the split (max absolute difference 0.0) at
-d = 1, T = 2 and T = 3 on three items — the trainer's teacher-forced loop never sees future tokens. Files:
-`/dev/shm/bench/parity/*.json`, `summary.json`. (The adapters used here are from the discarded run; the numbers
-validate the code paths, not the discarded adapters.)
+Causality: replacing every token after a split position by random ids changes **{{CAUSALITY_RESULT}}** at or before
+the split at T=1, 2 and 3 on three items, so the teacher-forced loop never sees future tokens. Files:
+`/dev/shm/bench/parity/*.json`.
 
 ## 7. Determinism, provenance, costs
 
+* The data, rows, anchors and both training runs are seeded (seed 42 everywhere upstream's recipe seeds; the trainer's
+  data order from seed 42 + 100). vLLM sampling is seeded per request; bf16 kernels on different batch compositions
+  are not bit-reproducible, so the distilled traces are reproducible in distribution.
 * Every grader call carries a stable seed derived from its purpose and inputs; OpenRouter / Alibaba do not promise
-  bit-exact determinism, so every call is logged (ledgers: model, provider, response id, usage, cost, latency,
-  request hash) and verdict texts are stored with the graded rows.
-* Costs are summed from the providers' `usage.cost` fields. Measured on the smokes: teacher ≈ $0.013 per call and ≈ $0.05 per
-  prompt (5-prompt smoke, 19 calls, $0.25; projected ≈ $235 for the 4,632-prompt pool if representative — a sample that runs into
-  the 12,288-token cap costs $0.075); RL judging ≈ $0.0057 per verdict ($1.12–1.23 per 205 verdicts); HealthBench ≈ $0.003 per
-  rubric call; answer extraction ≈ $0.0016 per row.
-* Keys: `OPENROUTER_API_KEY` is read only by `scripts/openrouter_env.sh` and handed to processes on stdin; it never
-  enters the grader sandbox environment, argv or any log.
-
-* **Discarded first segment (Kimi K3.1 Pro).** The study first ran with `moonshotai/kimi-k3.1-pro` (provider Moonshot AI,
-  `reasoning_effort: max`) as teacher, judge and grader, from 2026-12-05 00:29 UTC to 2026-12-05 02:36 UTC (first to last API call). On the
-  author's instruction that model was replaced everywhere by Qwen3.8-Max before any adapter was trained and before any
-  benchmark row was graded (smoke tests excepted). The Kimi teacher output (803 rows: 602 thinking, 201 direct;
-  2,419 API calls, $35.52; counts taken from its `traces.jsonl` and `ledger.jsonl`) was deleted on the author's instruction at
-  2026-12-05 03:40 UTC, after those counts were recorded here; the OpenRouter account's usage history is the remaining cost
-  record. No Kimi-produced text or verdict enters the SFT data, the RL rewards or the results. The stock-arm generation runs started in
-  that segment (GPQA Diamond, HealthBench responses, reference suites, AutomationBench) involve no LLM and are kept.
+  bit-exact determinism, so every call is logged (ledgers: model, provider, response id, usage, cost, latency, request
+  hash) and verdict texts are stored with the graded rows. Grader costs measured on the smokes: HealthBench ≈ $0.003
+  per rubric call; answer extraction ≈ $0.0016 per row. Self-distillation, anchors and training cost GPU time only.
+* Keys: `OPENROUTER_API_KEY` is read only by `scripts/openrouter_env.sh` and handed to processes on stdin; `HF_TOKEN`
+  only by `scripts/hf_env.sh`; neither enters the grader sandbox environment, argv or any log.
+* **Discarded first segment (Kimi K3.1 Pro).** The study first ran with `moonshotai/kimi-k3.1-pro` (provider Moonshot
+  AI, `reasoning_effort: max`) as SFT teacher, RL judge and grader, from 2026-12-05 00:29 UTC to 02:36 UTC (first to
+  last API call). On the author's instruction that model was replaced everywhere by Qwen3.8-Max before any adapter was
+  trained and before any benchmark row was graded (smoke tests excepted). The Kimi teacher output (803 rows: 602
+  thinking, 201 direct; 2,419 API calls, $35.52) was deleted on the author's instruction at 03:40 UTC after those counts
+  were recorded; the OpenRouter account's usage history is the remaining cost record.
+* **Second segment (Qwen3.8-Max teacher, stopped).** A Qwen3.8-Max distillation teacher ran from 03:12 UTC until it
+  was stopped at 04:29:34 UTC when the author chose self-distillation (1,534 rows, 5,065 API calls, $71.01). Its
+  output stays at `/dev/shm/data/teacher_traces` for cost provenance only; no row of it enters the SFT data. The RL
+  judge smokes of that segment (205 / 205 verdicts agreeing with execution per arm, a 160-prompt rollout at 790 / 800)
+  are superseded by the removal of the RL stage.
+* OpenRouter spend to date ≈ $110 of the ≈ $1,000 approved; the grading of this study is the only further spend.
 
 ## 8. Limitations to state with the results
 
-One training run per adapter (no seed replication). HealthBench and the answer-matched suites use a non-official
-LLM grader (Qwen3.8-Max 0902) rather than the benchmarks' reference graders; agreement with the programmatic scorers is
-reported where one exists. The grader's own reasoning is sampled (endpoint default sampling), so verdicts are reproducible
-in distribution, not bit for bit. The RL prompt pool and the teacher prompt pool overlap by construction (both come
-from the same generators); neither overlaps the benchmarks (decontamination above).
+One training run per adapter (no seed replication); the 48-row validation set makes `ckpt_best` a noisy choice among
+seven evaluated steps, the same for both arms. The BF16 base differs numerically from the FP8 base of the article,
+so absolute numbers are not comparable with the article's. HealthBench and the answer-matched suites use a
+non-official LLM grader (Qwen3.8-Max 0902) rather than the benchmarks' reference graders; agreement with the
+programmatic scorers is reported where one exists, and the grader's own reasoning is sampled, so verdicts are
+reproducible in distribution, not bit for bit. The distillation prompt pool does not overlap the benchmarks
+(89 contaminated prompts were scrubbed by the pool assembler) and no benchmark text is used in training.
 
 ## 9. Results
 
