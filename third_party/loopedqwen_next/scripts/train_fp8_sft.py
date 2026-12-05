@@ -366,6 +366,14 @@ def parse_args() -> argparse.Namespace:
     ap.add_argument("--eval-every", type=int, default=50)
     ap.add_argument("--abort-check-step", type=int, default=75)
     ap.add_argument("--abort-min-loop-gain", type=float, default=0.01)
+    ap.add_argument(
+        "--select-depth",
+        type=int,
+        default=0,
+        help="Pass depth whose held-out NLL selects ckpt_best and whose loop gain the budget guard checks. 0 keeps the "
+        "upstream rule (ckpt_best on nll_t3 with nll_t2 fallback, guard on loop_gain_t2); set it to the single trained "
+        "depth when an arm trains one depth only, so each arm is selected and guarded on its own depth.",
+    )
     ap.add_argument("--pin-layers", type=str, default="auto", help="VRAM-pinned expert layers ('auto', 'all', or e.g. '16-31' for 96GB GPUs)")
     ap.add_argument("--run-h200-gate", action="store_true")
     ap.add_argument("--seed", type=int, default=42)
@@ -413,6 +421,15 @@ def main() -> None:
 
     mixer_layers = tuple(int(x) for x in args.mixer_layers.split(",") if x.strip())
     pass_choices = [int(x) for x in args.train_passes.split(",") if x.strip()]
+    if args.select_depth and (args.select_depth not in (2, 3) or args.select_depth not in pass_choices):
+        raise SystemExit(f"--select-depth {args.select_depth} must be a trained depth in (2, 3); train-passes={pass_choices}")
+    select_nll_key = f"nll_t{args.select_depth}" if args.select_depth else None
+    guard_gain_key = f"loop_gain_t{args.select_depth}" if args.select_depth else "loop_gain_t2"
+
+    def _selection_nll(m: Dict[str, float]) -> float:
+        if select_nll_key is not None:
+            return float(m.get(select_nll_key, float("inf")))
+        return float(m.get("nll_t3", m.get("nll_t2", float("inf"))))
     stop_ids = tuple(int(x) for x in args.stop_token_ids.split(",") if x.strip())
 
     loop_cfg = LoopNextConfig(
@@ -482,7 +499,7 @@ def main() -> None:
         assert float(val0.get("nll_base_t1", 99.0)) < 2.0, (
             f"[PREFLIGHT ABORT] Step-0 nll_base_t1={val0.get('nll_base_t1')} >= 2.0! Check anchor boundary / base weights."
         )
-        best_val_nll = float(val0.get("nll_t3", val0.get("nll_t2", float("inf"))))
+        best_val_nll = _selection_nll(val0)
 
     for step in range(1, args.steps + 1):
         t_step = time.perf_counter()
@@ -592,7 +609,7 @@ def main() -> None:
             ckpt_file = out_dir / f"ckpt_{step:04d}.safetensors"
             model.save_loop_checkpoint(ckpt_file, step=step, extra_meta={"val": val_metrics})
             model.save_alesha_v3_checkpoint(out_dir / f"ckpt_{step:04d}_alesha_v3.safetensors", step=step, extra_meta={"val": val_metrics})
-            cur_nll = float(val_metrics.get("nll_t3", val_metrics.get("nll_t2", float("inf"))))
+            cur_nll = _selection_nll(val_metrics)
             if cur_nll < best_val_nll:
                 best_val_nll = cur_nll
                 model.save_loop_checkpoint(out_dir / "ckpt_best.safetensors", step=step, extra_meta={"val": val_metrics})
@@ -603,11 +620,11 @@ def main() -> None:
             if device.type == "cuda":
                 torch.cuda.empty_cache()
             if val_metrics and not args.control_t1 and step == args.abort_check_step:
-                if val_metrics["loop_gain_t2"] < args.abort_min_loop_gain:
+                if val_metrics[guard_gain_key] < args.abort_min_loop_gain:
                     with log_file.open("a", encoding="utf-8") as f:
                         f.write(json.dumps(row_log) + "\n")
                     raise SystemExit(
-                        f"[BUDGET GUARD ABORT] Step {step} loop_gain_t2={val_metrics['loop_gain_t2']:.5f} "
+                        f"[BUDGET GUARD ABORT] Step {step} {guard_gain_key}={val_metrics[guard_gain_key]:.5f} "
                         f"< {args.abort_min_loop_gain:.5f} nats/tok. Stopping early to preserve cloud budget!"
                     )
 

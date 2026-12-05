@@ -29,4 +29,11 @@ The parts this repository uses:
 ## Local modifications
 
 Any change to a vendored file is made in its own commit whose message starts with `vendor(loopedqwen_next):` so the
-diff against upstream stays reviewable with `git log -- third_party/loopedqwen_next`. At vendoring time there are none.
+diff against upstream stays reviewable with `git log -- third_party/loopedqwen_next`.
+
+* `scripts/train_fp8_sft.py`: `--select-depth N` (default 0 = upstream behaviour). Upstream selects `ckpt_best` on
+  `nll_t3` (falling back to `nll_t2`) and runs the step-60 budget guard on `loop_gain_t2`, which fits its
+  `--train-passes 2,3` adapter. The study trains one depth per arm (`--train-passes 2` and `--train-passes 3`
+  as separate adapters), so each arm must be selected and guarded on its own depth: with `--select-depth N` both
+  the selection NLL and the guard gain are read at depth N (`nll_tN` / `loop_gain_tN`). The flag must name a
+  trained depth in {2, 3}; nothing else in the training loop changes.
