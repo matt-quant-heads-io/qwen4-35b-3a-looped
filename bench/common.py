@@ -8,6 +8,14 @@ as `third_party/loopedqwen/scripts/vllm_eval_v4_six_arm.py` does.  Arms are writ
                                     loop_t2|looped|2|/dev/shm/runs/v3_recipe/v31_stopguard/ckpt_200.safetensors
                                     loop_t3|looped|3|/dev/shm/runs/v3_recipe/v31_stopguard/ckpt_200.safetensors
                                     control_t1|control|1|/dev/shm/runs/v3_recipe/control_t1_4k/ckpt_600.safetensors
+                                    loopcd_t3|looped|3|<ckpt>|cd_omega=0.15,cd_ref=first
+
+The optional fifth field switches on inference-time LoopCD-Hidden (arXiv:2610.02185) for a looped arm:
+`cd_omega` is the extrapolation weight, `cd_ref` the reference pass ("first" = m_0, "prev" = m_{T-2}); the
+plugin's RMS matching stays on.  Without the field an arm runs plain T-pass refinement (omega 0.0, what the
+adapters were trained for).  LoopCD is applied exactly as the reference six-arm harness applied it
+(third_party/loopedqwen/scripts/vllm_eval_v4_six_arm.py): engine-wide, omega for thinking generation and
+0.0 for non-thinking (direct) generation -- see activate_arm.
 
 `stock` loads vLLM's own Qwen4 architecture (no plugin); `looped` / `control` load the vendored
 `LoopedQwen4MoeForCausalLM` plugin with `VLLM_LOOPED_NUM_PASSES` / `VLLM_LOOPED_CONTROL_T1`.  The engine
@@ -20,6 +28,7 @@ presence 0.0; non-thinking mode temperature 0.7 / top_p 0.80 / top_k 20 / presen
 from __future__ import annotations
 
 import json
+import math
 import os
 import sys
 import time
@@ -47,13 +56,15 @@ class ArmSpec:
     mode: str  # stock | looped | control
     passes: int
     ckpt: str  # adapter safetensors or "none"
+    cd_omega: float = 0.0  # LoopCD-Hidden extrapolation weight; 0.0 = off (plain T-pass refinement)
+    cd_ref: str = "first"  # LoopCD reference pass, "first" (m_0) | "prev" (m_{T-2}); only used when cd_omega > 0
 
     @staticmethod
     def parse(spec: str) -> "ArmSpec":
         parts = [x.strip() for x in spec.split("|")]
-        if len(parts) != 4:
-            raise ValueError(f"arm spec must be tag|mode|passes|ckpt, got {spec!r}")
-        tag, mode, passes, ckpt = parts
+        if len(parts) not in (4, 5):
+            raise ValueError(f"arm spec must be tag|mode|passes|ckpt[|cd_omega=<w>,cd_ref=<first|prev>], got {spec!r}")
+        tag, mode, passes, ckpt = parts[:4]
         if mode not in ("stock", "looped", "control"):
             raise ValueError(f"unknown arm mode {mode!r} in {spec!r}")
         passes_i = int(passes)
@@ -63,11 +74,51 @@ class ArmSpec:
             raise ValueError(f"control arm runs the single-pass topology (passes=1): {spec!r}")
         if mode in ("looped", "control") and ckpt.lower() != "none" and not Path(ckpt).is_file():
             raise FileNotFoundError(ckpt)
-        return ArmSpec(tag, mode, passes_i, ckpt)
+        cd_omega, cd_ref = 0.0, "first"
+        if len(parts) == 5:
+            cd_omega, cd_ref = parse_loopcd_field(parts[4], spec)
+            if mode != "looped":
+                raise ValueError(f"LoopCD needs a looped arm (two or more passes): {spec!r}")
+        return ArmSpec(tag, mode, passes_i, ckpt, cd_omega, cd_ref)
+
+    @property
+    def loopcd(self) -> bool:
+        return self.cd_omega > 0.0
 
     @property
     def topology(self) -> str:
-        return "stock" if self.mode == "stock" else ("control_t1" if self.mode == "control" else f"T{self.passes}")
+        """One engine serves one topology; LoopCD's reference pass is fixed at engine start, so it is part of it."""
+        if self.mode == "stock":
+            return "stock"
+        if self.mode == "control":
+            return "control_t1"
+        return f"T{self.passes}" + (f"+loopcd({self.cd_omega:g},{self.cd_ref})" if self.loopcd else "")
+
+    @property
+    def loopcd_desc(self) -> str:
+        return (f"on (omega {self.cd_omega:g}, ref {self.cd_ref}, thinking generation only)" if self.loopcd
+                else "off (omega 0.0)")
+
+
+def parse_loopcd_field(field: str, spec: str = "") -> Tuple[float, str]:
+    """Parse `cd_omega=<w>,cd_ref=<first|prev>` (both keys required, omega > 0; omit the field for LoopCD off).
+    bench/run_arm_sweep.sh and bench/automationbench.sh apply the same rules in bash."""
+    kv: Dict[str, str] = {}
+    for part in field.split(","):
+        if "=" not in part:
+            raise ValueError(f"LoopCD field must be cd_omega=<w>,cd_ref=<first|prev>, got {field!r} in {spec!r}")
+        k, v = (x.strip() for x in part.split("=", 1))
+        if k in kv:
+            raise ValueError(f"LoopCD field repeats {k}: {field!r} in {spec!r}")
+        kv[k] = v
+    if set(kv) != {"cd_omega", "cd_ref"}:
+        raise ValueError(f"LoopCD field needs exactly cd_omega and cd_ref, got {sorted(kv)} in {spec!r}")
+    omega = float(kv["cd_omega"])
+    if not (math.isfinite(omega) and omega > 0.0):
+        raise ValueError(f"cd_omega must be a finite number > 0 (omit the field for LoopCD off): {spec!r}")
+    if kv["cd_ref"] not in ("first", "prev"):
+        raise ValueError(f"cd_ref must be first or prev: {spec!r}")
+    return omega, kv["cd_ref"]
 
 
 def parse_arms(specs: Sequence[str]) -> List[ArmSpec]:
@@ -110,7 +161,11 @@ def build_engine(
         init_ckpt = next((a.ckpt for a in arms if a.ckpt.lower() != "none"), "none")
         os.environ["VLLM_LOOPED_CKPT"] = init_ckpt
         os.environ["VLLM_LOOPED_NO_AUTO_DOWNLOAD"] = "1"
-        os.environ["VLLM_LOOPED_CD_OMEGA"] = "0.0"  # no LoopCD: plain T-pass refinement is what was trained
+        # LoopCD-Hidden omega / reference pass as the arm asks (0.0 = off: plain T-pass refinement is what was
+        # trained); the plugin reads both at engine start, activate_arm re-asserts omega per arm through the RPC
+        os.environ["VLLM_LOOPED_CD_OMEGA"] = f"{first.cd_omega:g}" if first.loopcd else "0.0"
+        if first.loopcd:
+            os.environ["VLLM_LOOPED_CD_REF"] = first.cd_ref
         if first.mode == "control":
             os.environ["VLLM_LOOPED_CONTROL_T1"] = "1"
             os.environ["VLLM_LOOPED_NUM_PASSES"] = "1"
@@ -153,13 +208,50 @@ def build_engine(
     return llm, tok
 
 
-def activate_arm(llm, arm: ArmSpec) -> None:
-    """Hot-swap the adapter weights for `arm` (no-op for the stock engine)."""
+def _worker_loop_cd_state(worker) -> Dict[str, Any]:
+    """Runs inside every vLLM worker (collective_rpc callable): the plugin's effective loop / LoopCD configuration."""
+    lm = worker._unwrap_causal_lm()
+    model = getattr(lm, "model", lm)
+    cfg = getattr(model, "loop_cfg", None)
+    out: Dict[str, Any] = {}
+    for k in ("num_passes", "mode", "loop_cd_omega", "loop_cd_ref", "loop_cd_rms_match", "loop_cd_thinking",
+              "loop_cd_outlier_thresh", "think_start_token_id", "think_end_token_id"):
+        if cfg is not None and hasattr(cfg, k):
+            out[k] = getattr(cfg, k)
+    for b in ("cd_omega_buf", "cd_thinking_buf"):
+        t = getattr(model, b, None)
+        if t is not None:
+            out[b] = float(t.float().item())
+    return out
+
+
+def loop_cd_state(llm) -> Any:
+    """The plugin's effective LoopCD configuration as the workers report it (evidence for the logs / protocol)."""
+    try:
+        states = llm.collective_rpc(_worker_loop_cd_state)
+    except Exception as e:  # a readback, not control: never fail a run on it
+        return f"readback unavailable ({type(e).__name__}: {e})"
+    return states[0] if states and all(s == states[0] for s in states) else states
+
+
+def activate_arm(llm, arm: ArmSpec, *, thinking: bool = True) -> None:
+    """Hot-swap the adapter weights for `arm` (no-op for the stock engine) and set its LoopCD state.
+
+    LoopCD-Hidden is applied the way the reference six-arm harness applied it (third_party/loopedqwen/scripts/
+    vllm_eval_v4_six_arm.py): engine-wide, omega for thinking generation and 0.0 for non-thinking (direct)
+    generation, so a LoopCD arm's thinking and direct suites are generated in separate batches.  Arms without
+    LoopCD keep omega 0.0 whatever `thinking` is (unchanged behaviour).
+    """
     if arm.mode == "stock":
         return
     llm.collective_rpc("reload_loop_adapters", args=(arm.ckpt,))
     if arm.mode == "looped":
-        llm.collective_rpc("set_loop_cd_omega", args=(0.0,))
+        omega = float(arm.cd_omega) if thinking else 0.0
+        llm.collective_rpc("set_loop_cd_omega", args=(omega,))
+        if arm.loopcd:
+            llm.collective_rpc("set_loop_cd_thinking", args=(bool(thinking),))
+            print(f"[bench] {arm.tag}: LoopCD omega={omega:g} ref={arm.cd_ref} for thinking={thinking}; "
+                  f"engine reports {loop_cd_state(llm)}", flush=True)
 
 
 def chat_prompt(tok, messages: List[dict], *, thinking: bool, effort: Optional[str]) -> Tuple[Dict[str, List[int]], int]:

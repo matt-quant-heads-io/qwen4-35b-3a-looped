@@ -89,7 +89,7 @@ def main() -> None:
         plens.append(n)
 
     for arm in todo:
-        activate_arm(llm, arm)
+        activate_arm(llm, arm, thinking=thinking)
         rows = generate(llm, tok, prompt_objs, plens, thinking=thinking, max_tokens=args.max_tokens, max_model_len=args.max_model_len, seed_base=args.seed)
         recs, n_ok, n_trunc, by_dom = [], 0, 0, Counter()
         dom_ok: Counter = Counter()
@@ -111,6 +111,7 @@ def main() -> None:
         write_jsonl(out / f"gpqa_diamond_{arm.tag}.jsonl", recs)
         summary = {
             "suite": "gpqa_diamond", "arm": arm.tag, "mode": arm.mode, "passes": arm.passes, "ckpt": arm.ckpt,
+            "cd_omega": arm.cd_omega if thinking else 0.0, "cd_ref": arm.cd_ref if arm.loopcd else None,
             "n": len(items), "correct": n_ok, "acc_pct": round(100.0 * n_ok / max(1, len(items)), 2),
             "by_domain": {d: {"n": by_dom[d], "correct": dom_ok[d], "acc_pct": round(100.0 * dom_ok[d] / by_dom[d], 2)} for d in sorted(by_dom)},
             "mean_tokens": round(sum(r["tokens"] for r in rows) / max(1, len(rows)), 1),

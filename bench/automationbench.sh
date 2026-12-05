@@ -15,6 +15,7 @@
 #   bench/automationbench.sh --arm "loop_t3|looped|3|$CKPT"   --gpu 6 --port 8003 --out /dev/shm/bench/loop_t3/automationbench
 #   bench/automationbench.sh --arm "control_t1|control|1|$CTRL" --gpu 7 --port 8004 --out /dev/shm/bench/control_t1/automationbench
 #   bench/automationbench.sh --summary-only --arm "..." --out <dir>       # rebuild the summary from an existing export
+#   a 5th arm field |cd_omega=<w>,cd_ref=<first|prev> serves a looped arm with inference-time LoopCD-Hidden (bench/common.py)
 #
 # Protocol, identical for every arm (never change it between arms): toolset `api`, reasoning_effort xhigh
 # (passed by the harness on every request; the Qwen4 chat template honours it), step cap 50, 24 concurrent
@@ -63,8 +64,8 @@ done
 [[ -n "${ARM}" && -n "${OUT}" ]] || usage
 
 # ---- arm spec: tag|mode|passes|ckpt (same grammar and checks as bench/common.py ArmSpec.parse) ----
-IFS='|' read -r TAG MODE PASSES CKPT <<< "${ARM}"
-[[ -n "${TAG}" && -n "${MODE}" && -n "${PASSES}" && -n "${CKPT}" ]] || die "arm spec must be tag|mode|passes|ckpt, got '${ARM}'"
+IFS='|' read -r TAG MODE PASSES CKPT CD <<< "${ARM}"
+[[ -n "${TAG}" && -n "${MODE}" && -n "${PASSES}" && -n "${CKPT}" ]] || die "arm spec must be tag|mode|passes|ckpt[|cd_omega=<w>,cd_ref=<first|prev>], got '${ARM}'"
 [[ "${TAG}" =~ ^[A-Za-z0-9_.-]+$ ]] || die "arm tag must be [A-Za-z0-9_.-]+: '${TAG}'"
 [[ "${PASSES}" =~ ^[0-9]+$ ]] || die "passes must be an integer: '${PASSES}'"
 case "${MODE}" in
@@ -75,6 +76,14 @@ case "${MODE}" in
            [[ -f "${CKPT}" ]] || die "adapter checkpoint not found: ${CKPT}" ;;
   *) die "unknown arm mode '${MODE}' (stock|looped|control)" ;;
 esac
+# optional 5th field: inference-time LoopCD-Hidden for a looped arm (bench/common.py parse_loopcd_field: same rules)
+CD_OMEGA=0.0 CD_REF=""
+if [[ -n "${CD}" ]]; then
+  [[ "${CD}" =~ ^cd_omega=([0-9]*\.?[0-9]+),cd_ref=(first|prev)$ ]] || die "LoopCD field must be cd_omega=<w>,cd_ref=<first|prev>: '${CD}'"
+  CD_OMEGA="${BASH_REMATCH[1]}"; CD_REF="${BASH_REMATCH[2]}"
+  [[ "${MODE}" == looped ]] || die "LoopCD needs a looped arm: '${ARM}'"
+  awk -v w="${CD_OMEGA}" 'BEGIN{exit !(w+0 > 0)}' || die "cd_omega must be > 0 (omit the field for LoopCD off): '${ARM}'"
+fi
 [[ "${EFFORT}" =~ ^(low|high|xhigh)$ ]] || die "effort must be low|high|xhigh (the Qwen4 encoder's reasoning efforts; anything else is rejected per request or disables thinking)"
 
 mkdir -p "${OUT}"
@@ -97,6 +106,8 @@ meta = data.get("meta", {})
 summ = data.get("summary", {})
 n = len(tasks)
 run_meta = json.load(open(run_meta_path)) if os.path.isfile(run_meta_path) else {}
+cd_omega = float(run_meta.get("cd_omega", 0.0) or 0.0)          # LoopCD-Hidden weight the server ran with (0.0 = off)
+cd_ref = (run_meta.get("cd_ref") or None) if cd_omega > 0.0 else None
 # A run whose model side failed still exports with rc=0 (such tasks only show as zero output tokens, score 0),
 # so refuse to summarise an incomplete or failure-ridden export instead of publishing it as a result.
 zero_out = sum(1 for t in tasks if int(t.get("output_tokens", 0) or 0) == 0)
@@ -148,7 +159,7 @@ out_tokens = [int(t.get("output_tokens", 0) or 0) for t in tasks]
 steps = [int(t.get("steps", 0) or 0) for t in tasks]
 summary = {
     "suite": "automationbench_public",
-    "arm": tag, "mode": mode, "passes": int(passes), "ckpt": ckpt,
+    "arm": tag, "mode": mode, "passes": int(passes), "ckpt": ckpt, "cd_omega": cd_omega, "cd_ref": cd_ref,
     "n": n, "passed": passed,
     "acc_pct": round(100.0 * passed / max(1, n), 2),
     "avg_score_pct": round(100.0 * sum(float(t.get("score", 0.0) or 0.0) for t in tasks) / max(1, n), 2),
@@ -226,7 +237,9 @@ SERVE_ARGS=("${MODEL}" --served-model-name "${TAG}" --host 127.0.0.1 --port "${P
   --enable-auto-tool-choice --tool-call-parser qwen4 --reasoning-parser qwen4 --disable-log-requests)
 if [[ "${MODE}" != stock ]]; then
   # the vendored plugin (entry point vllm.general_plugins -> vllm_looped_qwen38:register) registers the class
-  SERVE_ENV+=(VLLM_LOOPED_CKPT="${CKPT}" VLLM_LOOPED_NO_AUTO_DOWNLOAD=1 VLLM_LOOPED_CD_OMEGA=0.0)
+  # LoopCD-Hidden omega / reference pass as the arm spec asks (0.0 = off: plain T-pass refinement, what was trained)
+  SERVE_ENV+=(VLLM_LOOPED_CKPT="${CKPT}" VLLM_LOOPED_NO_AUTO_DOWNLOAD=1 VLLM_LOOPED_CD_OMEGA="${CD_OMEGA}")
+  if [[ -n "${CD_REF}" ]]; then SERVE_ENV+=(VLLM_LOOPED_CD_REF="${CD_REF}"); fi
   if [[ "${MODE}" == control ]]; then
     SERVE_ENV+=(VLLM_LOOPED_CONTROL_T1=1 VLLM_LOOPED_NUM_PASSES=1)
   else
@@ -269,7 +282,7 @@ trap 'cleanup EXIT' EXIT
 trap 'cleanup INT' INT
 trap 'cleanup TERM' TERM
 
-log "arm ${TAG} (${MODE}, passes=${PASSES}, ckpt=${CKPT}) on GPU ${GPU}, port ${PORT}; serve log ${SERVE_LOG}"
+log "arm ${TAG} (${MODE}, passes=${PASSES}, ckpt=${CKPT}, loopcd omega=${CD_OMEGA}${CD_REF:+ ref=${CD_REF}}) on GPU ${GPU}, port ${PORT}; serve log ${SERVE_LOG}"
 env "${SERVE_ENV[@]}" "${VLLM_SERVE}" "${SERVE_ARGS[@]}" > "${SERVE_LOG}" 2>&1 < /dev/null &
 SERVER_PID=$!
 
@@ -290,8 +303,9 @@ if [[ "${MODE}" != stock ]]; then
   ct=False; [[ "${MODE}" == control ]] && ct=True
   grep -q "Resolved architecture: LoopedQwen4MoeForCausalLM" "${SERVE_LOG}" || die "adapter arm but the architecture did not resolve to LoopedQwen4MoeForCausalLM (see ${SERVE_LOG})"
   grep -q "adapters remain zero-initialized" "${SERVE_LOG}" && die "the plugin served zero-initialised adapters (see ${SERVE_LOG})"
-  grep -q "Loaded [A-Za-z0-9_]* adapters from [^ ]*${CKPT##*/} (T=${PASSES}, control_t1=${ct}," "${SERVE_LOG}" \
-    || die "the plugin did not report loading ${CKPT##*/} with T=${PASSES}, control_t1=${ct} (see ${SERVE_LOG})"
+  cd3="$(LC_ALL=C printf '%.3f' "${CD_OMEGA}")"
+  grep -q "Loaded [A-Za-z0-9_]* adapters from [^ ]*${CKPT##*/} (T=${PASSES}, control_t1=${ct},.*cd_omega=${cd3})" "${SERVE_LOG}" \
+    || die "the plugin did not report loading ${CKPT##*/} with T=${PASSES}, control_t1=${ct}, cd_omega=${cd3} (see ${SERVE_LOG})"
 else
   grep -q "Resolved architecture: Qwen4MoeForConditionalGeneration" "${SERVE_LOG}" || die "stock arm did not resolve to Qwen4MoeForConditionalGeneration (see ${SERVE_LOG})"
   grep -q "Loaded Looped" "${SERVE_LOG}" && die "stock arm but the serve log reports loaded loop adapters (see ${SERVE_LOG})"
@@ -344,8 +358,8 @@ AB_ARGS=(--model "${TAG}" --base-url "http://127.0.0.1:${PORT}/v1" --api chat_co
   --reasoning-effort "${EFFORT}" --max-concurrent "${CONC}" --max-steps "${STEPS}" --export-json "${EXPORT}")
 if [[ "${LIMIT}" -gt 0 ]]; then AB_ARGS+=(--num-examples "${LIMIT}"); fi
 log "running auto-bench (${LIMIT:-0} = all tasks when 0) -> ${EXPORT}; log ${AB_LOG}"
-printf '{"limit": %d, "max_concurrent": %d, "max_steps": %d, "reasoning_effort": "%s", "started_utc": "%s", "in_world_openai": "%s"}\n' \
-  "${LIMIT}" "${CONC}" "${STEPS}" "${EFFORT}" "$(date -u +%Y-%m-%dT%H:%M:%SZ)" "${IN_WORLD_OPENAI}" > "${RUN_META}"
+printf '{"limit": %d, "max_concurrent": %d, "max_steps": %d, "reasoning_effort": "%s", "started_utc": "%s", "in_world_openai": "%s", "cd_omega": %s, "cd_ref": "%s"}\n' \
+  "${LIMIT}" "${CONC}" "${STEPS}" "${EFFORT}" "$(date -u +%Y-%m-%dT%H:%M:%SZ)" "${IN_WORLD_OPENAI}" "${CD_OMEGA}" "${CD_REF:-none}" > "${RUN_META}"
 (
   cd "${AB_HARNESS}"
   # OPENAI_API_KEY (real, from scripts/openai_env.sh) stays in the environment for the in-world tools; the agent

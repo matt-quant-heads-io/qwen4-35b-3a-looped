@@ -157,13 +157,14 @@ def cmd_generate(args: argparse.Namespace) -> None:
         prompt_objs.append(p)
         plens.append(n)
     for arm in todo:
-        activate_arm(llm, arm)
+        activate_arm(llm, arm, thinking=thinking)
         rows = generate(llm, tok, prompt_objs, plens, thinking=thinking, max_tokens=args.max_tokens, max_model_len=args.max_model_len, seed_base=args.seed)
         recs = []
         for it, r in zip(items, rows):
             reasoning, answer = split_think(r["text"])
             recs.append({
                 "id": it["id"], "arm": arm.tag, "mode": arm.mode, "passes": arm.passes, "ckpt": arm.ckpt,
+                "cd_omega": arm.cd_omega if thinking else 0.0, "cd_ref": arm.cd_ref if arm.loopcd else None,
                 "completion": answer, "think_chars": len(reasoning), "tokens": r["tokens"], "finish": r["finish"],
                 "thinking": thinking, "effort": args.effort if thinking else None,
             })
@@ -263,6 +264,7 @@ def cmd_grade(args: argparse.Namespace) -> None:
         write_jsonl(out / rp.name.replace(".responses.jsonl", ".grades.jsonl"), per_ex)
         summary = {
             "suite": "healthbench_professional", "arm": tag, "mode": recs[0]["mode"], "passes": recs[0]["passes"], "ckpt": recs[0]["ckpt"],
+            "cd_omega": float(recs[0].get("cd_omega", 0.0)), "cd_ref": recs[0].get("cd_ref"),
             "n": len(scores), "score_pct": round(100.0 * sum(scores) / max(1, len(scores)), 2),
             "by_axis": {ax: {k: round(100.0 * sum(v) / len(v), 2) for k, v in sorted(d.items())} for ax, d in by_axis.items()},
             "grader": grader_desc,

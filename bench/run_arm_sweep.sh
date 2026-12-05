@@ -9,6 +9,8 @@
 #            through scripts/openrouter_env.sh and piped on stdin)
 #   llmgrade bench/llm_answer_grade.py for this arm's GPQA, MMLU-Pro-500 and AIME rows (needs its gpqa + ref steps; no GPU):
 #            The LLM grader reads off each completion's final answer, the regex verdict is stored beside it
+# An arm is tag|mode|passes|ckpt, optionally |cd_omega=<w>,cd_ref=<first|prev> for inference-time LoopCD-Hidden on a
+# looped arm (bench/common.py: omega for thinking generation only, 0.0 = off = what was trained).
 # Finished steps are skipped (the harnesses also skip finished arms / suites), so the script can be re-run;
 # split the steps of one arm over two GPUs by running two instances with disjoint --steps. Instances that
 # share a GPU serialise on <locks>/gpu<N>.lock and start a step only after two idle readings of the GPU
@@ -47,8 +49,8 @@ while [[ $# -gt 0 ]]; do
 done
 [[ -n "${ARM}" && -n "${GPU}" ]] || usage
 [[ "${GPU}" =~ ^[0-9]+$ ]] || die "--gpu must be an integer"
-IFS='|' read -r TAG MODE PASSES CKPT <<< "${ARM}"
-[[ -n "${TAG}" && -n "${MODE}" && -n "${PASSES}" && -n "${CKPT}" ]] || die "arm spec must be tag|mode|passes|ckpt"
+IFS='|' read -r TAG MODE PASSES CKPT CD <<< "${ARM}"
+[[ -n "${TAG}" && -n "${MODE}" && -n "${PASSES}" && -n "${CKPT}" ]] || die "arm spec must be tag|mode|passes|ckpt[|cd_omega=<w>,cd_ref=<first|prev>]"
 [[ "${TAG}" =~ ^[A-Za-z0-9_.-]+$ ]] || die "arm tag must be [A-Za-z0-9_.-]+"
 [[ "${PASSES}" =~ ^[0-9]+$ ]] || die "passes must be an integer in '${ARM}'"
 case "${MODE}" in   # the same rules as bench/common.py ArmSpec.parse and bench/automationbench.sh
@@ -57,6 +59,14 @@ case "${MODE}" in   # the same rules as bench/common.py ArmSpec.parse and bench/
   looped) (( PASSES >= 2 && PASSES <= 8 )) || die "looped arm needs 2 <= passes <= 8 (with passes=1 the plugin loads no adapter and serves stock): '${ARM}'" ;;
   *) die "unknown mode ${MODE}" ;;
 esac
+# optional 5th field: inference-time LoopCD-Hidden for a looped arm (bench/common.py parse_loopcd_field: same rules)
+CD_OMEGA=0.0 CD_REF=""
+if [[ -n "${CD}" ]]; then
+  [[ "${CD}" =~ ^cd_omega=([0-9]*\.?[0-9]+),cd_ref=(first|prev)$ ]] || die "LoopCD field must be cd_omega=<w>,cd_ref=<first|prev>: '${CD}'"
+  CD_OMEGA="${BASH_REMATCH[1]}"; CD_REF="${BASH_REMATCH[2]}"
+  [[ "${MODE}" == looped ]] || die "LoopCD needs a looped arm: '${ARM}'"
+  awk -v w="${CD_OMEGA}" 'BEGIN{exit !(w+0 > 0)}' || die "cd_omega must be > 0 (omit the field for LoopCD off): '${ARM}'"
+fi
 for s in ${STEPS//,/ }; do
   case "${s}" in gpqa|hb|ref|ab|hbgrade|llmgrade) ;; *) die "unknown step '${s}' (gpqa|hb|ref|ab|hbgrade|llmgrade)" ;; esac
 done

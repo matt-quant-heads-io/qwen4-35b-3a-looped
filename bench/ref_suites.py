@@ -114,28 +114,43 @@ def main() -> None:
         if not todo:
             print(f"[ref] {arm.tag}: already scored", flush=True)
             continue
-        activate_arm(llm, arm)
+        # A LoopCD arm's omega applies to thinking generation only and is engine-wide, so its thinking and its
+        # direct suites are generated as two batches (the reference harness did the same, suite by suite); arms
+        # without LoopCD keep the single batch over all pending suites, exactly as before.
+        if arm.loopcd:
+            groups = [[s for s in todo if bool(suites[s]["thinking"])], [s for s in todo if not bool(suites[s]["thinking"])]]
+            groups = [g for g in groups if g]
+        else:
+            groups = [todo]
         jobs: List[Tuple[str, int]] = []
-        prompts: List[dict] = []
-        sps: List[SamplingParams] = []
-        for sname in todo:
-            cfg = suites[sname]
-            for idx, (p, plen) in enumerate(rendered[sname]):
-                req_max = max(256, min(int(cfg["max_tokens"]), max_model_len - plen - 64))
-                kw: Dict[str, Any] = {"max_tokens": req_max, "skip_special_tokens": False, "temperature": float(cfg["temp"]), "top_p": float(cfg["top_p"])}
-                if int(cfg["top_k"]) > 0:
-                    kw["top_k"] = int(cfg["top_k"])
-                if float(cfg["temp"]) > 0.0:
-                    kw["seed"] = args.seed + idx
-                jobs.append((sname, idx))
-                prompts.append(p)
-                sps.append(SamplingParams(**kw))
-        print(f"[ref] {arm.tag}: generating {len(prompts)} completions across {len(todo)} suites", flush=True)
-        t0 = time.perf_counter()
-        outs = llm.generate(prompts, sps)
-        wall = time.perf_counter() - t0
-        tot = sum(len(o.outputs[0].token_ids) for o in outs)
-        print(f"[ref] {arm.tag}: {tot:,} tokens in {wall:.0f}s ({tot / max(wall, 1e-6):,.0f} tok/s)", flush=True)
+        outs: List[Any] = []
+        for group in groups:
+            g_thinking = bool(suites[group[0]]["thinking"])
+            activate_arm(llm, arm, thinking=g_thinking)
+            g_jobs: List[Tuple[str, int]] = []
+            prompts: List[dict] = []
+            sps: List[SamplingParams] = []
+            for sname in group:
+                cfg = suites[sname]
+                for idx, (p, plen) in enumerate(rendered[sname]):
+                    req_max = max(256, min(int(cfg["max_tokens"]), max_model_len - plen - 64))
+                    kw: Dict[str, Any] = {"max_tokens": req_max, "skip_special_tokens": False, "temperature": float(cfg["temp"]), "top_p": float(cfg["top_p"])}
+                    if int(cfg["top_k"]) > 0:
+                        kw["top_k"] = int(cfg["top_k"])
+                    if float(cfg["temp"]) > 0.0:
+                        kw["seed"] = args.seed + idx
+                    g_jobs.append((sname, idx))
+                    prompts.append(p)
+                    sps.append(SamplingParams(**kw))
+            extra = f" (thinking={g_thinking}, LoopCD omega={arm.cd_omega if g_thinking else 0.0:g})" if arm.loopcd else ""
+            print(f"[ref] {arm.tag}: generating {len(prompts)} completions across {len(group)} suites{extra}", flush=True)
+            t0 = time.perf_counter()
+            g_outs = llm.generate(prompts, sps)
+            wall = time.perf_counter() - t0
+            tot = sum(len(o.outputs[0].token_ids) for o in g_outs)
+            print(f"[ref] {arm.tag}: {tot:,} tokens in {wall:.0f}s ({tot / max(wall, 1e-6):,.0f} tok/s)", flush=True)
+            jobs.extend(g_jobs)
+            outs.extend(g_outs)
 
         per_suite: Dict[str, List[dict]] = {s: [] for s in todo}
         for (sname, idx), o in zip(jobs, outs):
@@ -163,6 +178,7 @@ def main() -> None:
             write_jsonl(out / f"{sname}_{arm.tag}.jsonl", recs)
             summary = {
                 "suite": sname, "arm": arm.tag, "mode": arm.mode, "passes": arm.passes, "ckpt": arm.ckpt,
+                "cd_omega": arm.cd_omega if bool(cfg["thinking"]) else 0.0, "cd_ref": arm.cd_ref if arm.loopcd else None,
                 "n": n, "passed": n_pass, "acc_pct": round(100.0 * n_pass / max(1, n), 2),
                 "mean_tokens": round(sum(r["tokens"] for r in recs) / max(1, n), 1), "length_truncated": n_trunc,
                 "thinking": bool(cfg["thinking"]), "effort": cfg.get("effort") if cfg["thinking"] else None,
