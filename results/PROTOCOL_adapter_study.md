@@ -662,6 +662,29 @@ tokens to the right) act per token. Files: `/dev/shm/bench/parity/*.json`; the d
   it is the only profile row not measured on GPU 6. The `abl_nople` gpqa,hb,ref sweep started on GPU 4 at 18:38:58 UTC
   (log `sweep_abl_nople_gpqa_hb_ref.log`; ≈ 4 h expected); the `abl_qsa8k` sweep stays queued on GPU 2 behind the
   loopcd_t3 sweep.
+  **PLE-off arm: the lesion is behaviourally destructive (first results, 20:00 UTC).** `abl_nople` (stock weights, the
+  PLE n-gram contribution dropped at inference; the evidence line `[qwen4_ablation] PLE n-gram contribution ablated`
+  verified in both of its engines' logs) ran GPQA Diamond 18:39:18–19:51:07 UTC: the summary's extracted accuracy
+  (`acc_pct`, before the grader's read) is 30.8 % (61/198; chance 25 %) against stock's 85.9 % (170/198), with mean
+  20,366 new tokens and 100/198 responses cut at the 32,768-token thinking cap (stock: 6,635 tokens, 20 truncated).
+  Its AutomationBench run (GPU 1, since 19:12:54 UTC) stood at 54/570 groups at 19:48 UTC with reward 0.026 and pass
+  rate 0.000 (stock at 54/570: 0.812 / 0.571), after ≈ 6,300 generated tokens per finished request over its first 19
+  minutes against 550–650 for the stock, GLM-style and LoopCD servers (sum of the vLLM throughput log ÷ finished
+  requests). Diagnostic probe, outside the protocol and not a result: one AutomationBench-like request (three tools,
+  the harness's sampling: temperature 1.0, effort xhigh) sent twice to the running servers from the scratchpad script
+  `probe_ab_step.py`. The PLE-off model's reasoning is coherent in both samples (264 / 331 completion tokens; it plans
+  the three steps and the due date correctly) but its tool calls are syntactically corrupt: sample 0 named the
+  argument `{query}` instead of `query`, sample 1 called the function `{function=search_contacts` with the argument
+  `{parameter-name}` — Qwen4's tool-call syntax is `<function=NAME>` / `<parameter=NAME>`, and the chat template's
+  instructions show it with the placeholders `{function-name}` / `{parameter-name}`, which the lesioned model copies
+  literally. The same request to the GLM-style arm's server gave well-formed `{"query": ...}` in both samples (275 /
+  472 tokens). The smoke test's decoded greedy outputs are fluent for the PLE-off engine as well, so the lesion does
+  not destroy the language model: it removes exact-sequence behaviour that the n-gram table carries (closing the
+  thinking, structured tokens), and an agentic task then fails at every call. Reading: the PLE table cannot be dropped
+  at inference without retraining; that is the ablation's answer for this component. The arm is nonetheless scored
+  through the whole protocol as designed — its HealthBench generation started 19:51:27 UTC, the reference suites
+  follow, and its rows will be reported with the truncation counts beside them. Its generations are 3–10× longer than
+  stock's, so its sweep and AutomationBench run take longer (AutomationBench ETA ≈ 23:45 UTC).
 * The T=2 arm's reference-suites step was started twice; only the second start generated anything. The first (09:15 UTC)
   died while vLLM's engine core initialised, with `FileNotFoundError` on the adapter checkpoint: the trainer writes its
   checkpoints with mode 0600 and the suites run as the unprivileged grader account, so no completion was produced and no
