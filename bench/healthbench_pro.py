@@ -266,6 +266,7 @@ def cmd_grade(args: argparse.Namespace) -> None:
             "by_axis": {ax: {k: round(100.0 * sum(v) / len(v), 2) for k, v in sorted(d.items())} for ax, d in by_axis.items()},
             "grader": grader_desc,
             "rubric_calls": len(keys), "unparsed_grades": n_unparsed, "grader_retried_calls": n_retried, "grader_api": api_stats,
+            "grader_max_tokens": args.grader_max_tokens,
             "mean_tokens": round(sum(r["tokens"] for r in recs) / max(1, len(recs)), 1),
             "length_truncated": sum(1 for r in recs if r["finish"] == "length"),
             "thinking": recs[0]["thinking"], "effort": recs[0]["effort"],
@@ -296,7 +297,8 @@ def main() -> None:
     r.add_argument("--data", default=DATA)
     r.add_argument("--out", required=True)
     r.add_argument("--grader", default="llm", choices=["llm", "stock"], help="llm: Qwen3.8-Max (0902) via OpenRouter (scripts/openrouter_client.py); stock: the old in-engine stock-model grader")
-    r.add_argument("--grader-max-tokens", type=int, default=6144, help="Per-call cap (LLM: reasoning + JSON verdict)")
+    r.add_argument("--grader-max-tokens", type=int, default=16384,
+                   help="Per-call cap (LLM: reasoning + JSON verdict). 6144 left 2 of 1,135 stock calls with reasoning only and no verdict")
     r.add_argument("--judge-workers", type=int, default=48, help="Concurrent LLM grader calls")
     r.add_argument("--api-key-stdin", action="store_true", help="Read the OpenRouter key from the first stdin line")
     r.add_argument("--max-model-len", type=int, default=24576)

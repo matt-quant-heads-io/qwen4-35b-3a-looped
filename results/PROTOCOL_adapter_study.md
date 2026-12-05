@@ -181,7 +181,7 @@ Grading — no verdict comes from Qwen4:
 | code suites, LiveCodeBench, HumanEvalFix | execution against the suites' tests (grader sandbox) |
 | AutomationBench | harness assertions |
 | GPQA, MMLU-Pro, AIME | **The LLM grader reads off the final answer** (`bench/llm_answer_grade.py`: extraction only, never solving; a response whose `<think>` never closes has no answer), exact match with the gold key; the regex scorer's verdict is stored beside it and agreement is reported |
-| HealthBench Professional | **The LLM grader answers the simple-evals rubric template verbatim**, one call per rubric item, one re-sample for an unreadable verdict (`bench/healthbench_pro.py grade --grader llm`); every call's reasoning and verdict are stored |
+| HealthBench Professional | **The LLM grader answers the simple-evals rubric template verbatim**, one call per rubric item (cap 16,384 tokens for reasoning + verdict), one re-sample with a different seed for an unreadable verdict; a rubric item still without a verdict counts as *not met* and is reported as `unparsed_grades` (`bench/healthbench_pro.py grade --grader llm`); every call's reasoning and verdict are stored |
 
 The LLM grader is `qwen/qwen3.8-max-0902` via OpenRouter, provider pinned to Alibaba (`allow_fallbacks: false`),
 `reasoning_effort: max`, pinned once in `scripts/openrouter_client.py`. Smoke tests on the installed code (copies of

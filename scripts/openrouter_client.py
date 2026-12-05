@@ -318,22 +318,36 @@ class OpenRouterClient:
         usage: Dict[str, Any] = {}
         provider = model = rid = None
         done = False
-        try:
-            for raw in r.iter_lines(decode_unicode=True):
-                if not raw:
+        # Lines are split on b"\n" ONLY. requests' default iter_lines() decodes first and uses str.splitlines(), which also
+        # splits on U+2028 / U+2029 / U+0085 / form feed etc.; a JSON payload may legally contain those characters unescaped
+        # (JSON.stringify leaves them), and a split in the middle of a payload fails to parse on every retry of the same
+        # seeded request.  Per the SSE spec, consecutive `data:` lines of one event are joined with "\n" and the event
+        # ends at a blank line; comments (":") and other fields are ignored.
+        def _events(resp):
+            buf: List[str] = []
+            for raw in resp.iter_lines(delimiter=b"\n"):
+                line = raw.decode("utf-8", "replace").rstrip("\r")
+                if line == "":
+                    if buf:
+                        yield "\n".join(buf)
+                        buf = []
                     continue
-                if raw.startswith(":"):
+                if line.startswith(":"):
                     continue  # ": OPENROUTER PROCESSING" keep-alive comment
-                if not raw.startswith("data:"):
-                    continue
-                data = raw[5:].strip()
-                if data == "[DONE]":
+                if line.startswith("data:"):
+                    buf.append(line[5:].lstrip(" "))
+            if buf:
+                yield "\n".join(buf)
+
+        try:
+            for data in _events(r):
+                if data.strip() == "[DONE]":
                     done = True
                     break
                 try:
                     obj = json.loads(data)
                 except json.JSONDecodeError:
-                    raise _Retryable("malformed SSE chunk")
+                    raise _Retryable(f"malformed SSE chunk: {data[:80]!r} (len {len(data)})")
                 if obj.get("error"):
                     _raise_for_error_obj(obj["error"])
                 provider = obj.get("provider") or provider
