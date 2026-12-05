@@ -27,8 +27,8 @@ core (one per macro-block), so the previous pass is mixed in right before token 
 LoRA tensors for the core and the first 8 coda layers (rank 16, router rank 16); in Phase A they are zero and inert,
 and the plugin applies them as identities. The model geometry is Qwen4-35B-A3B's 40 layers = 10 × [3 GatedDeltaNet +
 1 QSA], 4 Hyper-Connection streams of width 2048, the PLE n-gram layer at layer 1; prelude L0..11, core L12..27,
-coda L28..39. Both adapters have the same shape ({{ADAPTER_TENSORS}} tensors, {{ADAPTER_PARAMS}} parameters in the
-`alesha_v3` export, of which {{ADAPTER_TRAINED_PARAMS}} are non-zero after training); they differ only in the depth
+coda L28..39. Both adapters have the same shape (730 tensors, 26,133,120 parameters in the
+`alesha_v3` export, of which 18,644,991 in 248 tensors (T=2) / 18,808,831 in 248 tensors (T=3) are non-zero after training); they differ only in the depth
 they were trained at.
 
 **Why stock is the control.** A zero adapter at T=1 is the stock model: the trainer's T=1 path is the unmodified base
@@ -239,9 +239,9 @@ generated code, no secrets in the environment).
 * **Direct rows**: for 35 % of the solved prompts (seeded draw), `n=2` at temperature 0.3, top-p 0.90, max 2,048
   tokens, seed 43, same verification, shortest kept.
 * Output `/dev/shm/data/self_distill/sft_verified_qwen4_35b.jsonl` (shards concatenated in order by
-  `scripts/study/finish_self_distill.sh`, duplicate `id::mode` rows dropped): **{{DISTILL_ROWS}} rows**
-  ({{DISTILL_THINK}} thinking, {{DISTILL_DIRECT}} direct; {{DISTILL_DOMAINS}}), {{DISTILL_TOKENS}} completion
-  tokens, started 2026-12-05 04:49 UTC, finished {{DISTILL_FINISHED}}; SHA-256 `{{DISTILL_SHA}}`;
+  `scripts/study/finish_self_distill.sh`, duplicate `id::mode` rows dropped): **4,309 rows**
+  (3,277 thinking, 1,032 direct; think: bugfix 233, invoice_tools 700, kodcode 1,033, leetcode 364, math_boxed 801, mbpp 146; direct: bugfix 91, invoice_tools 206, kodcode 345, leetcode 110, math_boxed 227, mbpp 53), 5,024,135 completion
+  tokens, started 2026-12-05 04:49 UTC, finished 2026-12-05 05:24:50 UTC; SHA-256 `3255af1d727aaf57a7156b01e2e50e9c455bd1a0bd7c7e097dbd0279af3b732b`;
   `manifest.json` next to it records the snapshot, script blob, engine versions and arguments.
 
 **Rows** (`third_party/loopedqwen/scripts/build_qwen4_anchor_rows.py`, defaults, run by
@@ -252,14 +252,14 @@ rest **sup** (supervised). For 20 % of the supervised thinking rows, 22 % of the
 (`encoding_qwen4.py`) as user prompt + assistant `reasoning_content` + `content`, with the reasoning-effort tag set
 from the reasoning length (< 2,048 tokens `low`, < 8,192 `high`, else `xhigh`; direct rows `off`); rows longer than
 8,192 tokens or with fewer than 8 trainable positions are dropped, and the trainable span is the contiguous assistant
-completion. Result: **{{ROWS_TOTAL}} rows** ({{ROWS_BUCKETS}}), {{ROWS_TOKENS}} tokens, {{ROWS_SUP_TOKENS}} of them
+completion. Result: **1,599 rows** (48 val, 280 ret, 1,271 sup), 2,349,157 tokens, 1,822,427 of them
 supervised; `rows_summary.json` holds the counts and the rows file's SHA-256.
 
 **Anchors** (`third_party/loopedqwen_next/scripts/produce_fp8_anchors.py --core-start 12 --max-seq-len 8192`): the
 frozen prelude L0..11 (with the PLE layer) is run once per row and the four Hyper-Connection streams at the core
 boundary are stored as `anchor_h` `[L, 8192]` bf16 (16 KB per token) with the token ids and `prompt_len`, one
-SHA-256-verified `entries/<row_id>.safetensors` per row, bucket `sup` / `ret` / `val`: **{{ANCHOR_ENTRIES}} entries,
-{{ANCHOR_BYTES}}** in `/dev/shm/data/anchors_b12`. Both arms read the same store read-only; the trainer never runs the
+SHA-256-verified `entries/<row_id>.safetensors` per row, bucket `sup` / `ret` / `val`: **1,599 entries,
+35.9 GiB** in `/dev/shm/data/anchors_b12`. Both arms read the same store read-only; the trainer never runs the
 prelude.
 
 ## 3. Training: the author's PyTorch trainer, one depth per arm
@@ -296,7 +296,7 @@ and the budget guard read `nll_t2` / `loop_gain_t2` as for the T=2 arm. Smoke, l
 * **Trained parameters**: the workspace entry (rank 128), the four cross-pass mixers (rank 128), their per-pass gates
   and norms. All LoRA parameters exist but stay frozen at zero (`set_lora_trainable_(False)`, LoRA LR multiplier 0).
 * **Steps and tokens**: 240 optimizer steps × 4 micro-batches × a 4-token-aligned pack of 8,192 tokens =
-  32,768 tokens per step, 7.86 M tokens in all ({{EPOCHS}} passes over the supervised rows); the
+  32,768 tokens per step, 7.86 M tokens in all (≈ 3.3 passes over the supervised rows); the
   `DualCursorPackedScheduler` draws 22 % of packs from the retention bucket.
 * **Loss** (`chunked_head_ce_kl_stop`): per-document cross-entropy on the supervised span + 0.18 × KL to the frozen
   base model's own coda output (the "teacher coda", computed from the same anchor at T=1) + 0.04 × a Bernoulli stop-
@@ -309,12 +309,12 @@ and the budget guard read `nll_t2` / `loop_gain_t2` as for the T=2 arm. Smoke, l
   200, 240 reports `nll_base_t1`, `nll_t2`, `nll_anchor_only_t2`, `nll_t3` (teacher-forced NLL in nats per supervised
   token) and the gains. At step 0 every adapter is an exact identity, so `nll_t2 = nll_t3 = nll_base_t1`.
   `ckpt_best` is the evaluated step with the lowest `nll_tT` *below the step-0 value*; the budget guard aborts at step
-  60 if `loop_gain_tT < 0.001` nats/token (it did not fire: {{GUARD_T2}} / {{GUARD_T3}}). Every evaluated step is also
+  60 if `loop_gain_tT < 0.001` nats/token (it did not fire: T=2: loop_gain_t2 = +0.00672 at step 60 / T=3: loop_gain_t3 = +0.00691 at step 60). Every evaluated step is also
   saved, and the served file is `ckpt_best_alesha_v3.safetensors` (+ `.json` sidecar with the loop config, the SHA-256
   of the tensors and the val block).
-* **Smoke**: a two-step run of the same command (`SMOKE=1`) on the full anchor store on {{SMOKE_DATE}}
-  ({{SMOKE_RESULT}}) preceded the arms.
-* **Results of training**: {{TRAIN_T2_SUMMARY}} {{TRAIN_T3_SUMMARY}}
+* **Smoke**: a two-step run of the same command (`SMOKE=1`) on the full anchor store on 2026-12-05 05:43 UTC
+  (see the smoke log) preceded the arms.
+* **Results of training**: **T=2 arm**: 240 steps in 2 h 32 min on GPU 0; held-out NLL (nats/token) base T=1 0.16613 → nll_t2 0.15789 at the selected step 240 (loop gain +0.00824); nll_t2 at step 240 = 0.15789. **T=3 arm**: 240 steps in 3 h 39 min on GPU 1; held-out NLL (nats/token) base T=1 0.16613 → nll_t3 0.15807 at the selected step 160 (loop gain +0.00806); nll_t3 at step 240 = 0.15828.
 
 ## 4. Serving
 
@@ -334,7 +334,7 @@ The ablation arms (§1) run the same stock classes with the plugin's env-guarded
 unchanged (`bench/common.py` clears both variables before every engine build, and every summary records `ple` /
 `qsa_budget`, `on` / `null` for the main, LoopCD and GLM-style arms).
 The released reference adapter was loaded through the same path as a serving sanity check of the moved pin
-({{REF_SERVE_CHECK}}).
+(greedy answers 'What is 17 * 23? Answer with the number only.' → "391"; 'Name the capital of Australia in one word.' → "Canberra"; plugin load line `T=3, control_t1=False, mode=gated_workspace, delta_rms=True, 342 LoRA hooks, cd_omega=0.000`; sidecar mixer_layers [15, 19, 23, 27], mixer_source core_exit).
 
 ## 5. Evaluation
 
@@ -397,21 +397,33 @@ readers), 6 / 6 agreement, $0.0021; MMLU-Pro on 6 rows: 6 / 6 agreement, $0.0013
 
 ## 6. Trainer / serving parity and causality (`bench/parity_probe_torch.py`, `bench/parity_probe_vllm.py`, `bench/parity_summary.py`)
 
-The trainer's held-out set (the anchor store's 48 `val` rows, {{PARITY_TOKENS}} supervised tokens) is scored
+The trainer's held-out set (the anchor store's 48 `val` rows, 62,780 supervised tokens) is scored
 teacher-forced three ways on identical token ids: by the trainer from the stored anchors (its own val metric, which
 reproduces `ckpt_best.json`'s `val` block), by the trainer with the prelude recomputed live (what a server computes),
 and by the serving plugin (`prompt_logprobs`), at T=1 (stock), T=2 and T=3 for each adapter:
 
-{{PARITY_TABLE}}
+Adapter `loop_t2` (SHA-256 `d7d6c2650148b4ed…`):
+
+| arm | depth | tokens | trainer anchor fwd | trainer live fwd | vLLM plugin | live − vLLM | mean abs per-item | max abs per-item |
+|---|---|---|---|---|---|---|---|---|
+| stock | 1 | 62780 | 0.16613 | 0.16613 | 0.16544 | 0.00069 | 0.0028 | 0.01729 |
+| loop_t2 | 2 | 62780 | 0.15789 | 0.15789 | 0.15747 | 0.00042 | 0.0026 | 0.00808 |
+
+Adapter `loop_t3` (SHA-256 `58752df98c739d16…`):
+
+| arm | depth | tokens | trainer anchor fwd | trainer live fwd | vLLM plugin | live − vLLM | mean abs per-item | max abs per-item |
+|---|---|---|---|---|---|---|---|---|
+| stock | 1 | 62780 | 0.16613 | 0.16613 | 0.16547 | 0.00066 | 0.00286 | 0.01729 |
+| loop_t3 | 3 | 62780 | 0.15807 | 0.15807 | 0.15717 | 0.0009 | 0.00214 | 0.00696 |
 
 Causality: replacing every token after a split position (inside the supervised span) by random ids changes
-**{{CAUSALITY_RESULT}}**, at T=1, 2 and 3 on three items. This full-model statistic cannot see a leak below the
+**the next-token log-probabilities before the split by at most 12.71 nats at a token and 0.1101 nats per token on average, against 8.71 and 0.1120 for the batch-composition control (the unchanged sequence scored as row 0 of a two-row batch); the forward is bit-deterministic for a fixed batch**, at T=1, 2 and 3 on three items. This full-model statistic cannot see a leak below the
 kernels' chaos level: the bf16 MoE forward is bit-deterministic for a given batch, but any change of batch composition
 (scoring the unchanged sequence as row 0 of a two-row batch; in vLLM, prefilling a prompt first rather than later in a
 batch) changes the grouped-GEMM tiling, and the rounding differences flip expert choices and move next-token
 log-probabilities by O(1) nats at some positions (about 0.07 nats per token mean absolute change). The perturbation
 effect is therefore reported next to that control, and a leak would make it systematically larger. Causality itself
-is established per position-mixing component in fp32, where the floor is exactly zero: **{{UNIT_TESTS}}**. The
+is established per position-mixing component in fp32, where the floor is exactly zero: **sparse attention (trainer path vs transformers reference, layers 3, 7, 11): max abs difference 7.1e-06 on outputs of mean magnitude 0.46, prefix change under suffix replacement 0 (reference 0) while the suffix changes by 5.78; gated-delta-rule kernel (fla, the trainer's path) prefix change 0, pure-torch reference 0, fla vs pure-torch reference max abs difference 9.77e-04 on outputs of mean magnitude 0.011; causal conv prefix change 0**. The
 remaining components (MoE experts and routers, hyper-connections, norms, the per-layer n-gram embedding, which shifts
 tokens to the right) act per token. Files: `/dev/shm/bench/parity/*.json`; the diagnostic logs
 `/dev/shm/logs/adapter_study/causality_*.log` and `vllm_prefix_vs_full.log`.

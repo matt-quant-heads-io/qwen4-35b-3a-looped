@@ -1,0 +1,22 @@
+{
+ "suite": "livecodebench_v6_full",
+ "arm": "loopcd_t2",
+ "mode": "looped",
+ "passes": 2,
+ "ckpt": "/dev/shm/runs/adapter_study/loop_t2/ckpt_best_alesha_v3.safetensors",
+ "cd_omega": 0.2,
+ "cd_ref": "first",
+ "n": 175,
+ "passed": 107,
+ "acc_pct": 61.14,
+ "mean_tokens": 21256.1,
+ "length_truncated": 31,
+ "thinking": true,
+ "effort": "xhigh",
+ "max_tokens": 65536,
+ "temp": 1.0,
+ "top_p": 0.95,
+ "top_k": 20,
+ "protocol": "vllm_eval_uncapped full-external",
+ "cap_tokens": 65536
+}

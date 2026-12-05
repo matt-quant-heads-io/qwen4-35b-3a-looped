@@ -1,0 +1,51 @@
+{
+ "teacher": {
+  "model": "qwen/qwen3.8-max-0902",
+  "provider": "Alibaba",
+  "reasoning_effort": "max",
+  "sampling": "endpoint default (no temperature/top_p/top_k sent); per-call seed"
+ },
+ "pool": {
+  "total_clean_prompts": 4632,
+  "scrubbed_contaminated": 111,
+  "domains": {
+   "code": 2639,
+   "bugfix": 247,
+   "math_boxed": 946,
+   "invoice_tools": 800
+  },
+  "ids_sha256": "ed7d017dc5bbefcaa90028f623c189c4cdf8a1cf8d72ddfe1d1f523b9e312a57",
+  "n_after_shard_limit": 4632,
+  "seed": 42,
+  "code_pool": "/dev/shm/data/v3_bugopt/rlvr_pool.jsonl",
+  "eval_cache": "/dev/shm/data/eval_cache",
+  "n_code": 2200,
+  "n_bugfix": 1400,
+  "n_math": 1200,
+  "n_agent": 800
+ },
+ "selection": {
+  "k_think": 3,
+  "k_direct": 2,
+  "direct_frac": 0.35,
+  "rule": "shortest execution-verified candidate (student tokens); direct subset = stable_unit(id,'direct',seed) < direct_frac",
+  "max_think_tokens": 8192,
+  "max_direct_tokens": 8192,
+  "min_think_chars": 400
+ },
+ "student_tokenizer": "/dev/shm/hf/hub/models--Qwen--Qwen4-35B-A3B/snapshots/849378c8db0d4537b7c6731738147378729d8920",
+ "argv": [
+  "--api-key-stdin",
+  "--out-dir",
+  "/dev/shm/data/teacher_traces",
+  "--workers",
+  "150",
+  "--batch-size",
+  "160",
+  "--reserve-credits",
+  "10",
+  "--effort",
+  "max"
+ ],
+ "started_utc": "2026-12-05T03:12:18Z"
+}

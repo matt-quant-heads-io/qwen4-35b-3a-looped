@@ -1,0 +1,28 @@
+{
+ "kind": "aime",
+ "rows": "/dev/shm/bench/adapter_study/loopcd_t3/ref_suites/aime_2025_official_loopcd_t3.jsonl",
+ "n": 30,
+ "llm_correct": 28,
+ "llm_acc_pct": 93.33,
+ "prog_correct": 29,
+ "prog_acc_pct": 96.67,
+ "agreement": 29,
+ "no_final_section": 1,
+ "llm_no_answer": 0,
+ "unparsed_or_failed_calls": 0,
+ "grader": {
+  "model": "deepseek/deepseek-v4.1-flash-1017",
+  "provider": "Google",
+  "effort": "max",
+  "role": "final-answer extraction only; gold comparison is exact match"
+ },
+ "api": {
+  "calls": 29,
+  "failed": 0,
+  "cost_usd": 0.0121,
+  "prompt_tokens": 31815,
+  "completion_tokens": 2106,
+  "reasoning_tokens": 1456
+ },
+ "finished_utc": "2026-12-05T20:29:56Z"
+}

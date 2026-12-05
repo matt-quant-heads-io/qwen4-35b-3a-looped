@@ -1,0 +1,22 @@
+{
+ "suite": "aime_2024_official",
+ "arm": "loopcd_t3",
+ "mode": "looped",
+ "passes": 3,
+ "ckpt": "/dev/shm/runs/adapter_study/loop_t3/ckpt_best_alesha_v3.safetensors",
+ "cd_omega": 0.15,
+ "cd_ref": "first",
+ "n": 30,
+ "passed": 29,
+ "acc_pct": 96.67,
+ "mean_tokens": 10176.5,
+ "length_truncated": 1,
+ "thinking": true,
+ "effort": "xhigh",
+ "max_tokens": 65536,
+ "temp": 1.0,
+ "top_p": 0.95,
+ "top_k": 20,
+ "protocol": "vllm_eval_uncapped full-external",
+ "cap_tokens": 65536
+}

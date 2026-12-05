@@ -1,0 +1,38 @@
+{
+ "suite": "gpqa_diamond",
+ "arm": "abl_nople",
+ "mode": "stock",
+ "passes": 1,
+ "ckpt": "none",
+ "cd_omega": 0.0,
+ "cd_ref": null,
+ "ple": "off",
+ "qsa_budget": null,
+ "n": 198,
+ "correct": 61,
+ "acc_pct": 30.81,
+ "by_domain": {
+  "Biology": {
+   "n": 19,
+   "correct": 6,
+   "acc_pct": 31.58
+  },
+  "Chemistry": {
+   "n": 93,
+   "correct": 25,
+   "acc_pct": 26.88
+  },
+  "Physics": {
+   "n": 86,
+   "correct": 30,
+   "acc_pct": 34.88
+  }
+ },
+ "mean_tokens": 20366.0,
+ "length_truncated": 100,
+ "thinking": true,
+ "effort": "xhigh",
+ "max_tokens": 32768,
+ "max_model_len": 40960,
+ "data_source": "hendrydong/gpqa_diamond_mc (ungated mirror of Idavidrein/gpqa diamond, fixed option order)"
+}

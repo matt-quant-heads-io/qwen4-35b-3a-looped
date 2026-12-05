@@ -1,0 +1,20 @@
+{
+ "suite": "mmlu_pro_500",
+ "arm": "stock",
+ "mode": "stock",
+ "passes": 1,
+ "ckpt": "none",
+ "n": 500,
+ "passed": 408,
+ "acc_pct": 81.6,
+ "mean_tokens": 2205.5,
+ "length_truncated": 9,
+ "thinking": true,
+ "effort": "xhigh",
+ "max_tokens": 32768,
+ "temp": 1.0,
+ "top_p": 0.95,
+ "top_k": 20,
+ "protocol": "vllm_eval_uncapped full-external",
+ "cap_tokens": 65536
+}

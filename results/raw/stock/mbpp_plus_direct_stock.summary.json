@@ -1,0 +1,20 @@
+{
+ "suite": "mbpp_plus_direct",
+ "arm": "stock",
+ "mode": "stock",
+ "passes": 1,
+ "ckpt": "none",
+ "n": 378,
+ "passed": 294,
+ "acc_pct": 77.78,
+ "mean_tokens": 139.6,
+ "length_truncated": 3,
+ "thinking": false,
+ "effort": null,
+ "max_tokens": 2048,
+ "temp": 0.0,
+ "top_p": 1.0,
+ "top_k": -1,
+ "protocol": "vllm_eval_uncapped full-external",
+ "cap_tokens": 65536
+}

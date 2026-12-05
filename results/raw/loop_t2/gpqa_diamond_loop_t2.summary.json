@@ -1,0 +1,33 @@
+{
+ "suite": "gpqa_diamond",
+ "arm": "loop_t2",
+ "mode": "looped",
+ "passes": 2,
+ "ckpt": "/dev/shm/runs/adapter_study/loop_t2/ckpt_best_alesha_v3.safetensors",
+ "n": 198,
+ "correct": 170,
+ "acc_pct": 85.86,
+ "by_domain": {
+  "Biology": {
+   "n": 19,
+   "correct": 13,
+   "acc_pct": 68.42
+  },
+  "Chemistry": {
+   "n": 93,
+   "correct": 74,
+   "acc_pct": 79.57
+  },
+  "Physics": {
+   "n": 86,
+   "correct": 83,
+   "acc_pct": 96.51
+  }
+ },
+ "mean_tokens": 6008.7,
+ "length_truncated": 16,
+ "thinking": true,
+ "effort": "xhigh",
+ "max_tokens": 32768,
+ "data_source": "hendrydong/gpqa_diamond_mc (ungated mirror of Idavidrein/gpqa diamond, fixed option order)"
+}

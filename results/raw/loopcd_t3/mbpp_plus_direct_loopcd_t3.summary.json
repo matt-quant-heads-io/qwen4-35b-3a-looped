@@ -1,0 +1,22 @@
+{
+ "suite": "mbpp_plus_direct",
+ "arm": "loopcd_t3",
+ "mode": "looped",
+ "passes": 3,
+ "ckpt": "/dev/shm/runs/adapter_study/loop_t3/ckpt_best_alesha_v3.safetensors",
+ "cd_omega": 0.0,
+ "cd_ref": "first",
+ "n": 378,
+ "passed": 289,
+ "acc_pct": 76.46,
+ "mean_tokens": 133.0,
+ "length_truncated": 4,
+ "thinking": false,
+ "effort": null,
+ "max_tokens": 2048,
+ "temp": 0.0,
+ "top_p": 1.0,
+ "top_k": -1,
+ "protocol": "vllm_eval_uncapped full-external",
+ "cap_tokens": 65536
+}

@@ -1,0 +1,20 @@
+{
+ "suite": "humaneval_plus_think",
+ "arm": "stock",
+ "mode": "stock",
+ "passes": 1,
+ "ckpt": "none",
+ "n": 164,
+ "passed": 129,
+ "acc_pct": 78.66,
+ "mean_tokens": 694.2,
+ "length_truncated": 0,
+ "thinking": true,
+ "effort": "xhigh",
+ "max_tokens": 32768,
+ "temp": 1.0,
+ "top_p": 0.95,
+ "top_k": 20,
+ "protocol": "vllm_eval_uncapped full-external",
+ "cap_tokens": 65536
+}

@@ -1,0 +1,25 @@
+{
+ "rows": 1599,
+ "by_bucket": {
+  "val": 48,
+  "ret": 280,
+  "sup": 1271
+ },
+ "by_bucket_effort": {
+  "ret/high": 9,
+  "ret/low": 205,
+  "ret/off": 66,
+  "sup/high": 49,
+  "sup/low": 920,
+  "sup/off": 302,
+  "val/high": 2,
+  "val/low": 34,
+  "val/off": 12
+ },
+ "tokens_total": 2349157,
+ "tokens_max": 8091,
+ "tokens_mean": 1469.1,
+ "supervised_tokens_total": 1822427,
+ "anchor_bytes_estimate_bf16": 38488588288,
+ "rows_sha256": "193002567e0e127eaace4200912b92fd3175ce6468c48f9d456974c96c82c0ab"
+}

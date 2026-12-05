@@ -1,0 +1,22 @@
+{
+ "suite": "humanevalfix_think",
+ "arm": "loopcd_t3",
+ "mode": "looped",
+ "passes": 3,
+ "ckpt": "/dev/shm/runs/adapter_study/loop_t3/ckpt_best_alesha_v3.safetensors",
+ "cd_omega": 0.15,
+ "cd_ref": "first",
+ "n": 164,
+ "passed": 160,
+ "acc_pct": 97.56,
+ "mean_tokens": 626.4,
+ "length_truncated": 0,
+ "thinking": true,
+ "effort": "xhigh",
+ "max_tokens": 32768,
+ "temp": 1.0,
+ "top_p": 0.95,
+ "top_k": 20,
+ "protocol": "vllm_eval_uncapped full-external",
+ "cap_tokens": 65536
+}

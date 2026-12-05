@@ -1,0 +1,10 @@
+{
+ "entries": 1599,
+ "by_bucket": {
+  "val": 48,
+  "ret": 280,
+  "sup": 1271
+ },
+ "bytes": 38510524488,
+ "core_start": 12
+}

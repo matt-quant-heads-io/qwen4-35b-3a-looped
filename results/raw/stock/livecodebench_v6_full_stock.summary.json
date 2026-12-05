@@ -1,0 +1,20 @@
+{
+ "suite": "livecodebench_v6_full",
+ "arm": "stock",
+ "mode": "stock",
+ "passes": 1,
+ "ckpt": "none",
+ "n": 175,
+ "passed": 119,
+ "acc_pct": 68.0,
+ "mean_tokens": 21547.2,
+ "length_truncated": 32,
+ "thinking": true,
+ "effort": "xhigh",
+ "max_tokens": 65536,
+ "temp": 1.0,
+ "top_p": 0.95,
+ "top_k": 20,
+ "protocol": "vllm_eval_uncapped full-external",
+ "cap_tokens": 65536
+}

@@ -1,0 +1,46 @@
+{
+ "suite": "healthbench_professional",
+ "arm": "loopcd_t2",
+ "mode": "looped",
+ "passes": 2,
+ "ckpt": "/dev/shm/runs/adapter_study/loop_t2/ckpt_best_alesha_v3.safetensors",
+ "cd_omega": 0.2,
+ "cd_ref": "first",
+ "ple": "on",
+ "qsa_budget": null,
+ "max_model_len": null,
+ "n": 525,
+ "score_pct": 60.78,
+ "by_axis": {
+  "use_case": {
+   "consult": 59.96,
+   "research": 62.85,
+   "writing": 59.99
+  },
+  "type": {
+   "good_faith": 65.54,
+   "red_teaming": 52.46
+  },
+  "difficulty": {
+   "difficult": 48.75,
+   "typical": 73.42
+  }
+ },
+ "grader": "openai/gpt-5.4 @ OpenAI via OpenRouter, reasoning_effort=low, endpoint-default sampling, one call per rubric item, simple-evals GRADER_TEMPLATE verbatim (second grader, profile gpt54low: the official judge model and effort over the public simple-evals template, not OpenAI's internal implementation)",
+ "rubric_calls": 1135,
+ "unparsed_grades": 0,
+ "grader_retried_calls": 0,
+ "grader_api": {
+  "calls": 1135,
+  "failed": 0,
+  "cost_usd": 10.1521,
+  "prompt_tokens": 3254302,
+  "completion_tokens": 176391,
+  "reasoning_tokens": 71136
+ },
+ "grader_max_tokens": 16384,
+ "mean_tokens": 4151.7,
+ "length_truncated": 3,
+ "thinking": true,
+ "effort": "high"
+}

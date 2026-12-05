@@ -1,0 +1,20 @@
+{
+ "suite": "mbpp_plus_think",
+ "arm": "loop_t2",
+ "mode": "looped",
+ "passes": 2,
+ "ckpt": "/dev/shm/runs/adapter_study/loop_t2/ckpt_best_alesha_v3.safetensors",
+ "n": 378,
+ "passed": 306,
+ "acc_pct": 80.95,
+ "mean_tokens": 1236.1,
+ "length_truncated": 2,
+ "thinking": true,
+ "effort": "xhigh",
+ "max_tokens": 32768,
+ "temp": 1.0,
+ "top_p": 0.95,
+ "top_k": 20,
+ "protocol": "vllm_eval_uncapped full-external",
+ "cap_tokens": 65536
+}
