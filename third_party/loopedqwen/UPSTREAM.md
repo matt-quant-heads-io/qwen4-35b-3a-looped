@@ -77,3 +77,7 @@ the indexer budget the harness set through `hf_overrides`). The general plugin i
 every vLLM process, including the workers of a stock engine, which is why the switches live here rather than in the
 benchmark harness; with no variable set the call returns before importing anything from vLLM's model code, so the
 plugin's behaviour for every existing use is unchanged. Not upstream material (it has nothing to do with looping).
+
+The same patch set adds three read-back methods to `LoopedWorkerExtension` in `worker_ext.py` -- `qwen4_ablation_state`,
+`qwen4_tensor_inventory` and `loop_cd_state` -- which the study's harness calls by name through `collective_rpc` (vLLM
+serialises RPC methods by name; pickled callables stay disabled). The three hot-swap methods are untouched.

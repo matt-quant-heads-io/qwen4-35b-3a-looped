@@ -134,3 +134,42 @@ def install_from_env(env: Mapping[str, str] = os.environ) -> Dict[str, object]:
         logger.info("[qwen4_ablation] QSA indexer budget expected %d tokens (%s; set through hf_overrides text_config.indexer_budget, "
                     "verified when the indexers are built)", expected, ENV_QSA_BUDGET)
     return done
+
+
+# ----------------------------------------------------------------------------- read-backs for the harness (string-named RPCs)
+def inspect_model(model) -> dict:
+    """What the harness reads back from every worker through the plugin's worker extension (`qwen4_ablation_state`): how many
+    `Qwen4ExpPLELayer` modules the model holds and whether each carries the knock-out patch, and the token budget / block top-k
+    of every `QSAIndexer`.  Pure inspection; the result is JSON-serialisable."""
+    model = getattr(model, "_orig_mod", model)
+    ple_layers = [m for m in model.modules() if type(m).__name__ == "Qwen4ExpPLELayer"]
+    indexers = [m for m in model.modules() if type(m).__name__ == "QSAIndexer"]
+    return {
+        "ple_layers": len(ple_layers),
+        "ple_patched": [getattr(type(m).forward, "_qwen4_ablation", None) == PLE_PATCH_MARK for m in ple_layers],
+        "indexers": len(indexers),
+        "indexer_budgets": sorted({int(m.token_topk) for m in indexers}),
+        "indexer_block_topk": sorted({int(m.block_topk) for m in indexers}),
+    }
+
+
+def tensor_inventory(model) -> dict:
+    """Every distinct parameter / buffer of the model as [name, device type, bytes, dtype], plus this worker's CUDA memory
+    counters (`qwen4_tensor_inventory`); the harness categorises the names client-side (bench/decode_profile.py)."""
+    import torch
+
+    model = getattr(model, "_orig_mod", model)
+    seen, rows = set(), []
+    for name, t in list(model.named_parameters()) + list(model.named_buffers()):
+        if id(t) in seen:
+            continue
+        seen.add(id(t))
+        rows.append([name, t.device.type, int(t.numel() * t.element_size()), str(t.dtype).replace("torch.", "")])
+    out = {"tensors": rows}
+    if torch.cuda.is_available():
+        free, total = torch.cuda.mem_get_info()
+        out.update({"device": torch.cuda.get_device_name(), "allocated_gib": round(torch.cuda.memory_allocated() / 2**30, 3),
+                    "max_allocated_gib": round(torch.cuda.max_memory_allocated() / 2**30, 3),
+                    "reserved_gib": round(torch.cuda.memory_reserved() / 2**30, 3),
+                    "free_gib": round(free / 2**30, 3), "total_gib": round(total / 2**30, 3)})
+    return out
