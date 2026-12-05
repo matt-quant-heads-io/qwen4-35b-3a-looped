@@ -35,6 +35,7 @@ set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 MODEL="${MODEL:-/dev/shm/hf/hub/models--Qwen--Qwen4-35B-A3B/snapshots/849378c8db0d4537b7c6731738147378729d8920}"
+FP8_MODEL="${FP8_MODEL:-/dev/shm/hf/hub/models--Qwen--Qwen4-35B-A3B-FP8/snapshots/4d35041fcd017a5608bd83bb65388757919d029c}"   # bench/common.py FP8_MODEL
 AB_HARNESS="${AB_HARNESS:-/tmp/AutomationBench}"
 VLLM_SERVE="${VLLM_SERVE:-/opt/vllm/bin/vllm-serve}"
 PY="${PY:-/opt/vllm/bin/python}"
@@ -82,7 +83,8 @@ esac
 #   cd_omega=<w>,cd_ref=<first|prev>  inference-time LoopCD-Hidden on a looped arm (both keys, omega > 0; omit for off)
 #   ple=off                           Rapid-MLX ablation: the PLE n-gram layer's contribution knocked out at inference
 #   qsa_budget=dense|<N>              Rapid-MLX ablation: QSA indexer budget (dense = the engine's context length; N a multiple of 4)
-CD_OMEGA=0.0 CD_REF="" PLE=on QSA_BUDGET="" SEEN_OPTS=""
+#   base=fp8                          FP8 serving pass: the arm is served from the official FP8 checkpoint (omit for the BF16 snapshot)
+CD_OMEGA=0.0 CD_REF="" PLE=on QSA_BUDGET="" BASE=bf16 SEEN_OPTS=""
 if [[ -n "${CD}" ]]; then
   IFS=',' read -ra OPTS <<< "${CD}"
   for kv in "${OPTS[@]}"; do
@@ -99,7 +101,9 @@ if [[ -n "${CD}" ]]; then
       qsa_budget=dense) QSA_BUDGET=dense ;;
       qsa_budget=*) QSA_BUDGET="${kv#*=}"
                     [[ "${QSA_BUDGET}" =~ ^[0-9]+$ ]] && (( QSA_BUDGET > 0 && QSA_BUDGET % 4 == 0 )) || die "qsa_budget must be dense or a positive multiple of 4: '${kv}'" ;;
-      *) die "unknown arm option '${kv}' (cd_omega=<w>,cd_ref=<first|prev>, ple=off, qsa_budget=dense|<N>)" ;;
+      base=fp8) BASE=fp8 ;;
+      base=*) die "base accepts only 'fp8' (omit the key for the BF16 snapshot): '${kv}'" ;;
+      *) die "unknown arm option '${kv}' (cd_omega=<w>,cd_ref=<first|prev>, ple=off, qsa_budget=dense|<N>, base=fp8)" ;;
     esac
   done
   if [[ " ${SEEN_OPTS} " == *" cd_omega "* || " ${SEEN_OPTS} " == *" cd_ref "* ]]; then
@@ -108,6 +112,8 @@ if [[ -n "${CD}" ]]; then
     awk -v w="${CD_OMEGA}" 'BEGIN{exit !(w+0 > 0)}' || die "cd_omega must be > 0 (omit the keys for LoopCD off): '${ARM}'"
   fi
 fi
+if [[ "${BASE}" == fp8 ]]; then MODEL="${FP8_MODEL}"; fi   # the FP8 serving pass: the arm names its base (bench/common.py BASES)
+[[ -f "${MODEL}/config.json" ]] || die "model directory has no config.json: ${MODEL}"
 [[ "${EFFORT}" =~ ^(low|high|xhigh)$ ]] || die "effort must be low|high|xhigh (the Qwen4 encoder's reasoning efforts; anything else is rejected per request or disables thinking)"
 
 mkdir -p "${OUT}"
@@ -185,6 +191,7 @@ summary = {
     "suite": "automationbench_public",
     "arm": tag, "mode": mode, "passes": int(passes), "ckpt": ckpt, "cd_omega": cd_omega, "cd_ref": cd_ref,
     "ple": run_meta.get("ple", "on"), "qsa_budget": run_meta.get("qsa_budget"), "max_model_len": run_meta.get("max_model_len"),
+    "base": run_meta.get("base", "bf16"), "model": run_meta.get("model"),
     "n": n, "passed": passed,
     "acc_pct": round(100.0 * passed / max(1, n), 2),
     "avg_score_pct": round(100.0 * sum(float(t.get("score", 0.0) or 0.0) for t in tasks) / max(1, n), 2),
@@ -360,6 +367,14 @@ if [[ -n "${QSA_N}" ]]; then
 else
   grep -q "qwen4_ablation\] QSA indexer budget" "${SERVE_LOG}" && die "a QSA budget override is active although the arm did not ask for it (see ${SERVE_LOG})"
 fi
+# base evidence: vLLM's engine-init line names the quantization it resolved from the checkpoint's config (fp8 for the FP8
+# checkpoint, None for the BF16 snapshot) and the served model path
+if [[ "${BASE}" == fp8 ]]; then
+  grep -q "quantization=fp8" "${SERVE_LOG}" || die "base=fp8 but the engine did not report quantization=fp8 (see ${SERVE_LOG})"
+  grep -q "model='${MODEL}'" "${SERVE_LOG}" || die "base=fp8 but the engine did not report model='${MODEL}' (see ${SERVE_LOG})"
+else
+  grep -q "quantization=fp8" "${SERVE_LOG}" && die "the engine reports quantization=fp8 although the arm serves the BF16 snapshot (see ${SERVE_LOG})"
+fi
 
 # ---- smoke: one request with a tool definition must come back with parsed tool_calls and a reasoning field ----
 "${PY}" -I - "${PORT}" "${TAG}" "${EFFORT}" <<'PY'
@@ -408,8 +423,8 @@ AB_ARGS=(--model "${TAG}" --base-url "http://127.0.0.1:${PORT}/v1" --api chat_co
   --reasoning-effort "${EFFORT}" --max-concurrent "${CONC}" --max-steps "${STEPS}" --export-json "${EXPORT}")
 if [[ "${LIMIT}" -gt 0 ]]; then AB_ARGS+=(--num-examples "${LIMIT}"); fi
 log "running auto-bench (${LIMIT:-0} = all tasks when 0) -> ${EXPORT}; log ${AB_LOG}"
-printf '{"limit": %d, "max_concurrent": %d, "max_steps": %d, "reasoning_effort": "%s", "started_utc": "%s", "in_world_openai": "%s", "cd_omega": %s, "cd_ref": "%s", "ple": "%s", "qsa_budget": %s, "max_model_len": %d}\n' \
-  "${LIMIT}" "${CONC}" "${STEPS}" "${EFFORT}" "$(date -u +%Y-%m-%dT%H:%M:%SZ)" "${IN_WORLD_OPENAI}" "${CD_OMEGA}" "${CD_REF:-none}" "${PLE}" "${QSA_N:-null}" "${MAX_MODEL_LEN}" > "${RUN_META}"
+printf '{"limit": %d, "max_concurrent": %d, "max_steps": %d, "reasoning_effort": "%s", "started_utc": "%s", "in_world_openai": "%s", "cd_omega": %s, "cd_ref": "%s", "ple": "%s", "qsa_budget": %s, "max_model_len": %d, "base": "%s", "model": "%s"}\n' \
+  "${LIMIT}" "${CONC}" "${STEPS}" "${EFFORT}" "$(date -u +%Y-%m-%dT%H:%M:%SZ)" "${IN_WORLD_OPENAI}" "${CD_OMEGA}" "${CD_REF:-none}" "${PLE}" "${QSA_N:-null}" "${MAX_MODEL_LEN}" "${BASE}" "${MODEL}" > "${RUN_META}"
 (
   cd "${AB_HARNESS}"
   # OPENAI_API_KEY (real, from scripts/openai_env.sh) stays in the environment for the in-world tools; the agent

@@ -56,6 +56,12 @@ for p in (str(VENDOR), str(VENDOR / "scripts"), str(VENDOR / "vllm_looped_qwen38
         sys.path.insert(0, p)
 
 DEFAULT_MODEL = "/dev/shm/hf/hub/models--Qwen--Qwen4-35B-A3B/snapshots/849378c8db0d4537b7c6731738147378729d8920"
+# The official FP8 checkpoint (block-wise fp8, weight_block_size [128, 128], dynamic activation scales; tokenizer, chat template and
+# generation config byte-identical to the BF16 snapshot, verified 2026-12-05): the base of the FP8 serving pass (author's
+# instructions of 2026-12-05, "run everything in fp8 to compare the results" / "you don't have to train it ... just load the
+# trained ones with fp8"): every arm is served again from this checkpoint with its adapter unchanged; nothing is retrained.
+FP8_MODEL = "/dev/shm/hf/hub/models--Qwen--Qwen4-35B-A3B-FP8/snapshots/4d35041fcd017a5608bd83bb65388757919d029c"
+BASES = {"bf16": DEFAULT_MODEL, "fp8": FP8_MODEL}
 LOOP_ARCH = "LoopedQwen4MoeForCausalLM"
 
 # Qwen4-35B-A3B model card ("Best Practices")
@@ -73,6 +79,7 @@ class ArmSpec:
     cd_ref: str = "first"  # LoopCD reference pass, "first" (m_0) | "prev" (m_{T-2}); only used when cd_omega > 0
     ple: str = "on"  # "on" | "off": Rapid-MLX ablation, PLE n-gram contribution knocked out at inference
     qsa_budget: str = ""  # "" (the checkpoint's 2048) | an integer (the kernels take 2048 / 4096 / 8192) | "dense" (= the context length; builds only up to 8192)
+    base: str = "bf16"  # "bf16" (the study's BF16 snapshot) | "fp8" (the official FP8 checkpoint: the FP8 serving pass, same adapters)
 
     @staticmethod
     def parse(spec: str) -> "ArmSpec":
@@ -94,7 +101,8 @@ class ArmSpec:
         cd_ref = str(opts.get("cd_ref", "first"))
         if cd_omega > 0.0 and mode != "looped":
             raise ValueError(f"LoopCD needs a looped arm (two or more passes): {spec!r}")
-        return ArmSpec(tag, mode, passes_i, ckpt, cd_omega, cd_ref, str(opts.get("ple", "on")), str(opts.get("qsa_budget", "")))
+        return ArmSpec(tag, mode, passes_i, ckpt, cd_omega, cd_ref, str(opts.get("ple", "on")), str(opts.get("qsa_budget", "")),
+                       str(opts.get("base", "bf16")))
 
     @property
     def loopcd(self) -> bool:
@@ -104,6 +112,16 @@ class ArmSpec:
     def ablated(self) -> bool:
         """Any Rapid-MLX ablation switch on (PLE knocked out and/or a non-default QSA budget)."""
         return self.ple == "off" or bool(self.qsa_budget)
+
+    @property
+    def model_dir(self) -> str:
+        """The checkpoint directory this arm is served from (BASES)."""
+        return BASES[self.base]
+
+    @property
+    def base_desc(self) -> str:
+        return ("FP8 checkpoint Qwen/Qwen4-35B-A3B-FP8 (block-wise fp8 [128, 128], dynamic activation scales)" if self.base == "fp8"
+                else "BF16 snapshot Qwen/Qwen4-35B-A3B")
 
     def qsa_budget_for(self, max_model_len: int, compress_ratio: int = 4) -> Optional[int]:
         """The indexer budget (tokens) this arm asks for at a given context length; None = the checkpoint's own."""
@@ -124,7 +142,7 @@ class ArmSpec:
         else:
             base = f"T{self.passes}" + (f"+loopcd({self.cd_omega:g},{self.cd_ref})" if self.loopcd else "")
         abl = [x for x in (("ple=off" if self.ple == "off" else ""), (f"qsa_budget={self.qsa_budget}" if self.qsa_budget else "")) if x]
-        return base + (f"[{','.join(abl)}]" if abl else "")
+        return base + (f"[{','.join(abl)}]" if abl else "") + ("@fp8" if self.base == "fp8" else "")
 
     @property
     def loopcd_desc(self) -> str:
@@ -143,7 +161,7 @@ class ArmSpec:
         return "; ".join(parts)
 
 
-ARM_OPTION_KEYS = ("cd_omega", "cd_ref", "ple", "qsa_budget")
+ARM_OPTION_KEYS = ("cd_omega", "cd_ref", "ple", "qsa_budget", "base")
 
 
 def parse_arm_options(field: str, spec: str = "") -> Dict[str, Any]:
@@ -151,6 +169,7 @@ def parse_arm_options(field: str, spec: str = "") -> Dict[str, Any]:
       cd_omega=<w>,cd_ref=<first|prev>   both or neither; omega a finite number > 0 (omit both for LoopCD off)
       ple=off                            the only accepted value (omit the key for the stock PLE layer)
       qsa_budget=<N>|dense               N a positive multiple of the indexer compress ratio (4); the kernels take 2048 / 4096 / 8192
+      base=fp8                           the only accepted value: serve the arm from the official FP8 checkpoint (omit for the BF16 snapshot)
     bench/run_arm_sweep.sh and bench/automationbench.sh apply the same rules in bash."""
     kv: Dict[str, str] = {}
     for part in field.split(","):
@@ -183,6 +202,10 @@ def parse_arm_options(field: str, spec: str = "") -> Dict[str, Any]:
                 raise ValueError(f"qsa_budget must be 'dense' or a positive multiple of 4: {spec or field!r}")
             v = str(int(v))
         out["qsa_budget"] = v
+    if "base" in kv:
+        if kv["base"] != "fp8":
+            raise ValueError(f"base accepts only 'fp8' (omit the key for the BF16 snapshot): {spec or field!r}")
+        out["base"] = "fp8"
     return out
 
 
@@ -226,6 +249,12 @@ def build_engine(
     """Create the vLLM engine for the arms' (single) topology; returns (llm, tokenizer).  `extra_llm_kw` adds / overrides
     LLM keyword arguments (bench/decode_profile.py: profiler_config, speculative_config); the benchmarks pass none."""
     first = arms[0]
+    if first.base != "bf16":
+        # the FP8 serving pass: the arm names its base; the caller's --model (the BF16 default) is replaced, anything else is a mistake
+        if Path(model_dir).resolve() not in (Path(DEFAULT_MODEL).resolve(), Path(first.model_dir).resolve()):
+            raise ValueError(f"arm base={first.base} is served from {first.model_dir}, but the caller passed model {model_dir}")
+        model_dir = first.model_dir
+        print(f"[bench] base {first.base}: serving {model_dir} ({first.base_desc})", flush=True)
     os.environ.setdefault("HF_HUB_OFFLINE", "1")
     os.environ.setdefault("VLLM_WORKER_MULTIPROC_METHOD", "spawn")
     os.environ["VLLM_USE_BREAKABLE_CUDAGRAPH"] = "0"
@@ -299,9 +328,23 @@ def build_engine(
     t0 = time.time()
     llm = LLM(**llm_kw)
     print(f"[bench] engine ready for topology {first.topology} in {time.time() - t0:.0f}s", flush=True)
+    check_base(llm, first, model_dir)
     if first.ablated:
         check_ablation(llm, first, max_model_len=max_model_len, expected_budget=qsa_budget)
     return llm, tok
+
+
+def check_base(llm, arm: ArmSpec, model_dir: str) -> None:
+    """Read back which checkpoint and quantization the engine runs (printed: evidence in the step log) and refuse a mismatch:
+    base=fp8 must resolve to quantization fp8 from the FP8 checkpoint's config, the BF16 snapshot to no quantization."""
+    mc = getattr(llm.llm_engine, "model_config", None) or llm.llm_engine.vllm_config.model_config
+    q = getattr(mc, "quantization", None)
+    want = "fp8" if arm.base == "fp8" else None
+    print(f"[bench] base {arm.base} verified: engine model {mc.model}; quantization={q}; dtype={getattr(mc, 'dtype', None)}", flush=True)
+    if Path(str(mc.model)).resolve() != Path(model_dir).resolve():
+        raise RuntimeError(f"engine model {mc.model} is not the arm's base {model_dir}")
+    if (q or None) != want:
+        raise RuntimeError(f"engine quantization {q!r} does not match the arm's base {arm.base} (expected {want!r})")
 
 
 def check_ablation(llm, arm: ArmSpec, *, max_model_len: int, expected_budget: Optional[int]) -> Dict[str, Any]:

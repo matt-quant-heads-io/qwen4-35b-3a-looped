@@ -64,7 +64,8 @@ esac
 #   cd_omega=<w>,cd_ref=<first|prev>  inference-time LoopCD-Hidden on a looped arm (both keys, omega > 0; omit for off)
 #   ple=off                           Rapid-MLX ablation: the PLE n-gram layer's contribution knocked out at inference
 #   qsa_budget=dense|<N>              Rapid-MLX ablation: QSA indexer budget (dense = the engine's context length; N a multiple of 4)
-CD_OMEGA=0.0 CD_REF="" PLE=on QSA_BUDGET="" SEEN_OPTS=""
+#   base=fp8                          FP8 serving pass: the arm is served from the official FP8 checkpoint (omit for the BF16 snapshot)
+CD_OMEGA=0.0 CD_REF="" PLE=on QSA_BUDGET="" BASE=bf16 SEEN_OPTS=""
 if [[ -n "${CD}" ]]; then
   IFS=',' read -ra OPTS <<< "${CD}"
   for kv in "${OPTS[@]}"; do
@@ -81,7 +82,9 @@ if [[ -n "${CD}" ]]; then
       qsa_budget=dense) QSA_BUDGET=dense ;;
       qsa_budget=*) QSA_BUDGET="${kv#*=}"
                     [[ "${QSA_BUDGET}" =~ ^[0-9]+$ ]] && (( QSA_BUDGET > 0 && QSA_BUDGET % 4 == 0 )) || die "qsa_budget must be dense or a positive multiple of 4: '${kv}'" ;;
-      *) die "unknown arm option '${kv}' (cd_omega=<w>,cd_ref=<first|prev>, ple=off, qsa_budget=dense|<N>)" ;;
+      base=fp8) BASE=fp8 ;;
+      base=*) die "base accepts only 'fp8' (omit the key for the BF16 snapshot): '${kv}'" ;;
+      *) die "unknown arm option '${kv}' (cd_omega=<w>,cd_ref=<first|prev>, ple=off, qsa_budget=dense|<N>, base=fp8)" ;;
     esac
   done
   if [[ " ${SEEN_OPTS} " == *" cd_omega "* || " ${SEEN_OPTS} " == *" cd_ref "* ]]; then

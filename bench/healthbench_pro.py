@@ -166,6 +166,7 @@ def cmd_generate(args: argparse.Namespace) -> None:
                 "id": it["id"], "arm": arm.tag, "mode": arm.mode, "passes": arm.passes, "ckpt": arm.ckpt,
                 "cd_omega": arm.cd_omega if thinking else 0.0, "cd_ref": arm.cd_ref if arm.loopcd else None,
                 "ple": arm.ple, "qsa_budget": arm.qsa_budget_for(args.max_model_len), "max_model_len": args.max_model_len,
+                "base": arm.base, "model_dir": arm.model_dir,
                 "completion": answer, "think_chars": len(reasoning), "tokens": r["tokens"], "finish": r["finish"],
                 "thinking": thinking, "effort": args.effort if thinking else None,
             })
@@ -267,6 +268,7 @@ def cmd_grade(args: argparse.Namespace) -> None:
             "suite": "healthbench_professional", "arm": tag, "mode": recs[0]["mode"], "passes": recs[0]["passes"], "ckpt": recs[0]["ckpt"],
             "cd_omega": float(recs[0].get("cd_omega", 0.0)), "cd_ref": recs[0].get("cd_ref"),
             "ple": recs[0].get("ple", "on"), "qsa_budget": recs[0].get("qsa_budget"), "max_model_len": recs[0].get("max_model_len"),
+            "base": recs[0].get("base", "bf16"), "model_dir": recs[0].get("model_dir"),
             "n": len(scores), "score_pct": round(100.0 * sum(scores) / max(1, len(scores)), 2),
             "by_axis": {ax: {k: round(100.0 * sum(v) / len(v), 2) for k, v in sorted(d.items())} for ax, d in by_axis.items()},
             "grader": grader_desc,
