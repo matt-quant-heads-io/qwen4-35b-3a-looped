@@ -179,7 +179,7 @@ Grading — no verdict comes from Qwen4:
 | suite | verdict |
 |---|---|
 | code suites, LiveCodeBench, HumanEvalFix | execution against the suites' tests (grader sandbox) |
-| AutomationBench | harness assertions |
+| AutomationBench | harness assertions over the simulated tool world's end state (no LLM verdict). The world's own ChatGPT tool and the Salesforce SOQL/SOSL fallbacks call the real OpenAI API (`gpt-5-mini` / `gpt-4o-mini` defaults; the agent may name the model), as the upstream README assumes; see §7 |
 | GPQA, MMLU-Pro, AIME | **The LLM grader reads off the final answer** (`bench/llm_answer_grade.py`: extraction only, never solving; a response whose `<think>` never closes has no answer), exact match with the gold key; the regex scorer's verdict is stored beside it and agreement is reported |
 | HealthBench Professional | **The LLM grader answers the simple-evals rubric template verbatim**, one call per rubric item (cap 16,384 tokens for reasoning + verdict), one re-sample with a different seed for an unreadable verdict; a rubric item still without a verdict counts as *not met* and is reported as `unparsed_grades` (`bench/healthbench_pro.py grade --grader llm`); every call's reasoning and verdict are stored |
 
@@ -236,8 +236,26 @@ tokens to the right) act per token. Files: `/dev/shm/bench/parity/*.json`; the d
   with the same settings; `bench/run_arm_sweep.sh` now checks the adapter's readability before the step. The failed
   attempt's logs are kept beside the sweep logs as `*_loop_t2*.failed_0916_adapter_unreadable.log`, and the appended
   `bench_ref_loop_t2.log` holds both attempts.
+* AutomationBench was run twice for every arm. The first runs (2026-12-05: stock from 01:36 UTC, loop_t2 from 09:36 UTC
+  and loop_t3 from 10:58 UTC) launched the harness with `OPENAI_API_KEY=dummy`, a placeholder meant only for
+  the agent client's connection to the local vLLM server. The harness's in-world ChatGPT tool and its Salesforce LLM
+  fallbacks read the same variable, so they called api.openai.com with the placeholder and the agent received
+  `401 Incorrect API key` instead of a completion. In the stock run this touched 7 of 600 tasks (29 tool results, all
+  ChatGPT-tool calls; ids 136, 140, 144, 146, 147, 242, 247): 4 of them failed, with 7 `chatgpt_*` assertions that cannot
+  pass without a recorded completion, and 3 passed anyway (pass rate 49.33 % overall, 49.49 % on the other 594 tasks).
+  The handicap was identical for every arm. On the author's instruction (11:55 UTC) the OpenAI key in `.env` was made
+  available to the harness process and all three arms were rerun from scratch on idle GPUs: `bench/automationbench.sh`
+  now gives the agent client a placeholder under `AB_MODEL_API_KEY` (`--api-key-var`) and leaves the real
+  `OPENAI_API_KEY` to the in-world tools, as the upstream README assumes; every summary records `in_world_openai_calls`
+  and `in_world_openai_key_errors`, and a real-key run with key errors is refused. The first runs are kept under
+  `<arm>/_superseded_dummykey_401/automationbench/` with their summaries rebuilt to show the error counts; the first
+  loop-arm runs were left to finish (nothing running was stopped) and are superseded whatever their outcome.
 * Keys: `OPENROUTER_API_KEY` is read only by `scripts/openrouter_env.sh` and handed to processes on stdin; `HF_TOKEN`
-  only by `scripts/hf_env.sh`; neither enters the grader sandbox environment, argv or any log.
+  only by `scripts/hf_env.sh`; `OPENAI_API_KEY` only by `scripts/openai_env.sh`, into the AutomationBench harness process
+  for its in-world tools (the model under test receives a placeholder; no grader uses it). None enters the grader sandbox
+  environment (`scripts/as_grader.sh` starts from `env -i`), argv or any log. The agent's own shell inherited the `.env`
+  variables from the session process that launched it, so processes started from that shell carried them in their
+  environment; nothing read or printed them outside the wrappers above.
 * **Discarded first segment (Kimi K3.1 Pro).** The study first ran with `moonshotai/kimi-k3.1-pro` (provider Moonshot
   AI, `reasoning_effort: max`) as SFT teacher, RL judge and grader, from 2026-12-05 00:29 UTC to 02:36 UTC (first to
   last API call). On the author's instruction that model was replaced everywhere by Qwen3.8-Max before any adapter was

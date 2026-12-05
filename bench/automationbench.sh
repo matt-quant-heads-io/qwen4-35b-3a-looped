@@ -22,6 +22,12 @@
 # card's thinking-mode settings; the harness sends no sampling overrides), 65,536-token context, no per-turn
 # max_tokens (harness default).  This is the PUBLIC set, not the AutomationBench-AA private variant on the
 # published chart -- label it as such.
+#
+# In-world LLM tools: the harness's simulated ChatGPT tool and its Salesforce SOQL/SOSL fallbacks call the real
+# OpenAI API (the upstream README assumes `export OPENAI_API_KEY=sk-...`). scripts/openai_env.sh reads that key
+# from the repo .env into this process only; the agent client authenticates to the local vLLM server with a
+# placeholder (AB_MODEL_API_KEY), so the real key is never sent to the model under test, never printed and never
+# on argv. A run with a placeholder in OPENAI_API_KEY instead shows 401s in `in_world_openai_key_errors`.
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
@@ -34,7 +40,7 @@ export HF_HOME="${HF_HOME:-/dev/shm/hf}" HF_HUB_OFFLINE=1
 export UV_CACHE_DIR="${UV_CACHE_DIR:-/dev/shm/uv_cache}" UV_LINK_MODE=copy UV_PYTHON_INSTALL_DIR="${UV_PYTHON_INSTALL_DIR:-/opt/uv_python}"
 
 ARM="" OUT="" GPU="" PORT="" LIMIT=0 CONC=24 STEPS=50 EFFORT=xhigh READY_TIMEOUT=2400 SUMMARY_ONLY=0
-usage() { sed -n '2,25p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'; exit 2; }
+usage() { sed -n '2,/^set -euo pipefail/p' "${BASH_SOURCE[0]}" | sed '$d' | sed 's/^# \{0,1\}//'; exit 2; }
 die() { echo "[automationbench] ERROR: $*" >&2; exit 1; }
 log() { echo "[automationbench] $(date -u +%H:%M:%S) $*"; }
 
@@ -94,11 +100,35 @@ run_meta = json.load(open(run_meta_path)) if os.path.isfile(run_meta_path) else 
 # A run whose model side failed still exports with rc=0 (such tasks only show as zero output tokens, score 0),
 # so refuse to summarise an incomplete or failure-ridden export instead of publishing it as a result.
 zero_out = sum(1 for t in tasks if int(t.get("output_tokens", 0) or 0) == 0)
+# In-world OpenAI usage: api_fetch calls the agent made to api.openai.com (the harness's ChatGPT tool) and tool results
+# carrying an OpenAI authentication error. A run with a placeholder key shows 401s here; one with the real key must show 0.
+import re
+ERR = re.compile(r"Incorrect API key|Error code: 401|invalid_api_key|OPENAI_API_KEY environment variable")
+openai_calls = key_errors = 0
+for t in tasks:
+    for m in t.get("messages") or []:
+        if not isinstance(m, dict):
+            continue
+        for tc in m.get("tool_calls") or []:
+            if isinstance(tc, str):
+                try:
+                    tc = json.loads(tc)
+                except Exception:
+                    tc = {}
+            args = (tc.get("arguments") if isinstance(tc, dict) else "") or ""
+            if isinstance(args, dict):
+                args = json.dumps(args)
+            if "api.openai.com" in str(args):
+                openai_calls += 1
+        if m.get("role") == "tool" and ERR.search(str(m.get("content", ""))):
+            key_errors += 1
+in_world = run_meta.get("in_world_openai", "placeholder key (OPENAI_API_KEY=dummy): in-world ChatGPT calls fail with 401")
 want = int(run_meta.get("limit", limit) or 0) or 600          # the public set: 6 domains x 100 tasks
 problems = []
 if n != want: problems.append(f"{n} tasks exported, expected {want}")
 if int(summ.get("total_tasks", n) or n) != n: problems.append("summary.total_tasks != len(tasks)")
 if zero_out > max(1, n // 33): problems.append(f"{zero_out} tasks produced no output tokens (model-side failures)")
+if key_errors and in_world.startswith("real"): problems.append(f"{key_errors} in-world OpenAI key errors although the real key was configured")
 if problems and allow_incomplete != "1":
     sys.exit("[automationbench] REFUSING to write a summary: " + "; ".join(problems) + " (AB_ALLOW_INCOMPLETE=1 overrides)")
 passed = sum(1 for t in tasks if t.get("passed"))
@@ -132,6 +162,9 @@ summary = {
     "mean_steps": round(sum(steps) / max(1, n), 2),
     "hit_step_cap": sum(1 for s in steps if s >= int(meta.get("max_steps", 50) or 50)),
     "total_tool_calls": sum(int(t.get("num_tool_calls", 0) or 0) for t in tasks),   # per task: the heal pass does not refresh the aggregate
+    "in_world_openai": in_world,
+    "in_world_openai_calls": openai_calls,
+    "in_world_openai_key_errors": key_errors,
     "reasoning_effort": meta.get("reasoning_effort"),
     "max_steps": meta.get("max_steps"),
     "toolset": meta.get("toolset"),
@@ -141,7 +174,8 @@ summary = {
     "harness": f"UpstageShareSpace/AutomationBench @ {harness_rev} (benchmark_version {meta.get('benchmark_version')})",
     "protocol": ("public Zapier set, 6 domains x 100 tasks, simulated in-process tool world, OpenAI chat-completions "
                  "API with function calling; sampling = model generation_config (temp 1.0 / top_p 0.95 / top_k 20); "
-                 "NOT comparable with the AutomationBench-AA private variant on the published chart"),
+                 "NOT comparable with the AutomationBench-AA private variant on the published chart; the in-world "
+                 "ChatGPT / Salesforce-LLM tools are described by the in_world_openai field"),
     "export": export,
 }
 json.dump(summary, open(out, "w"), indent=1)
@@ -159,6 +193,11 @@ if [[ "${SUMMARY_ONLY}" == 1 ]]; then write_summary; exit 0; fi
 [[ -x "${VLLM_SERVE}" && -x "${PY}" && -x "${UV}" ]] || die "missing ${VLLM_SERVE} / ${PY} / ${UV}"
 [[ -d "${AB_HARNESS}/.venv" ]] || die "${AB_HARNESS}/.venv missing -- run: cd ${AB_HARNESS} && uv sync"
 [[ -f "${HF_HOME}/hub/version.txt" || -d "${HF_HOME}/hub" ]] || die "HF_HOME=${HF_HOME} has no hub/ (export HF_HOME=/dev/shm/hf)"
+
+# ---- in-world OpenAI key: the harness's ChatGPT tool and Salesforce LLM fallbacks call api.openai.com for real ----
+. "${ROOT}/scripts/openai_env.sh"      # exports only OPENAI_API_KEY from the repo .env (never printed, never on argv)
+[[ -n "${OPENAI_API_KEY:-}" ]] || die "OPENAI_API_KEY is not set: put it in ${ROOT}/.env (scripts/openai_env.sh reads only that line); the harness's in-world tools need it"
+IN_WORLD_OPENAI="real OPENAI_API_KEY from .env for the in-world ChatGPT / Salesforce-LLM tools (upstream default); agent client uses a placeholder via --api-key-var AB_MODEL_API_KEY"
 
 # ---- pre-flight: the GPU must be idle (orphan EngineCore processes keep memory) and the port free ----
 gpu_used_mib() { nvidia-smi --query-gpu=memory.used --format=csv,noheader,nounits -i "${GPU}" | tr -d ' '; }
@@ -305,11 +344,13 @@ AB_ARGS=(--model "${TAG}" --base-url "http://127.0.0.1:${PORT}/v1" --api chat_co
   --reasoning-effort "${EFFORT}" --max-concurrent "${CONC}" --max-steps "${STEPS}" --export-json "${EXPORT}")
 if [[ "${LIMIT}" -gt 0 ]]; then AB_ARGS+=(--num-examples "${LIMIT}"); fi
 log "running auto-bench (${LIMIT:-0} = all tasks when 0) -> ${EXPORT}; log ${AB_LOG}"
-printf '{"limit": %d, "max_concurrent": %d, "max_steps": %d, "reasoning_effort": "%s", "started_utc": "%s"}\n' \
-  "${LIMIT}" "${CONC}" "${STEPS}" "${EFFORT}" "$(date -u +%Y-%m-%dT%H:%M:%SZ)" > "${RUN_META}"
+printf '{"limit": %d, "max_concurrent": %d, "max_steps": %d, "reasoning_effort": "%s", "started_utc": "%s", "in_world_openai": "%s"}\n' \
+  "${LIMIT}" "${CONC}" "${STEPS}" "${EFFORT}" "$(date -u +%Y-%m-%dT%H:%M:%SZ)" "${IN_WORLD_OPENAI}" > "${RUN_META}"
 (
   cd "${AB_HARNESS}"
-  OPENAI_API_KEY=dummy exec "${UV}" run --no-sync auto-bench "${AB_ARGS[@]}"
+  # OPENAI_API_KEY (real, from scripts/openai_env.sh) stays in the environment for the in-world tools; the agent
+  # client reads its placeholder from AB_MODEL_API_KEY, so the real key is never sent to the local vLLM server.
+  AB_MODEL_API_KEY=dummy exec "${UV}" run --no-sync auto-bench "${AB_ARGS[@]}" --api-key-var AB_MODEL_API_KEY
 ) > "${AB_LOG}" 2>&1 &
 AB_PID=$!
 ab_rc=0; wait "${AB_PID}" || ab_rc=$?
