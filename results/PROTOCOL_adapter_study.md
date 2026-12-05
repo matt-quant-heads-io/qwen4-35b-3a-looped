@@ -855,6 +855,27 @@ tokens to the right) act per token. Files: `/dev/shm/bench/parity/*.json`; the d
   / glm_t2 / reference parities, the decode-profile rows (stock, both lesions, loop_t2, loop_t3, glm_t2, stock with
   its MTP head), then AutomationBench for the eight arms (ports 8016–8023; abl_nople last, its BF16 result being ≈ 0).
   No running job is stopped for it; expected grader spend ≈ $20–30 per arm.
+* **glm_t2 reference suites and grading (22:40–22:42 UTC).** The GLM-style arm's gpqa,hb,ref sweep on GPU 7 finished
+  at 22:40:02 UTC (reference suites: HumanEval+ direct 77.44 %, MBPP+ direct 76.98 %, HumanEval+ think 78.66 %, MBPP+
+  think 82.01 %, HumanEvalFix 95.73 %, MMLU-Pro-500 82.4 % regex, LiveCodeBench 66.86 % with 37 of 175 cut at the cap,
+  AIME 2024 93.33 % (2 cut), AIME 2025 93.33 % (1 cut)); the GPU-7 chain ended ("GLM CHAIN DONE"). Its finisher graded
+  under the lock: pinned grader GPQA 81.82 % LLM-read (regex 84.34 %; 193/198 agree, the 5 disagreements all regex-
+  correct / LLM-incorrect, 17 completions without a final section, 1 read as no answer), MMLU-Pro-500 81.8 % (regex
+  82.4 %; 497/500), AIME 2024 93.33 % and AIME 2025 93.33 % (30/30 each), HealthBench 61.3 %; second grader
+  HealthBench 60.57 % and the same four extraction figures as the pinned grader; "GLM ARM FINISHED glm_t2 rc=0" at
+  22:42:11 UTC. Its AutomationBench run continues on GPU 6 (port 8012). The LLM-read GPQA figure below the regex
+  figure is the pattern of every arm (stock 82.32 vs 85.86, 191/198; 2x 84.34 vs 85.86; 3x 85.35 vs 88.38; LoopCD 2x
+  83.84 vs 85.86; LoopCD 3x 84.34 vs 84.34): the reader takes only a final answer, the regex also matches a letter
+  named elsewhere.
+* **FP8 smoke passed (22:41:08–22:42:39 UTC, GPU 7).** `fp8_arm.sh parity loop_t2`: the stock engine and the looped
+  engine both built from the FP8 checkpoint with the PLE table host-offloaded (vLLM resolved `quantization=fp8`;
+  `check_base` passed in both processes; the plugin loaded the T=2 adapter on the FP8 weights). Token-weighted NLL
+  over the trainer's 48 held-out rows (62,780 tokens): stock 0.16859 on FP8 against 0.16544 on BF16 (trainer 0.16613),
+  the T=2 adapter 0.16064 on FP8 against 0.15747 on BF16 (trainer 0.15789) -- FP8 serving costs ≈ 0.0032 nats/token on
+  both, the adapter's gain over stock is 0.00795 on FP8 against 0.00797 on BF16 (the train/serve mismatch leaves the
+  loop gain intact on this probe), largest per-item deviation from the trainer 0.025 (stock) / 0.019 (adapter) against
+  0.017 / 0.008 on BF16. Summary `summary_loop_t2_fp8.json`; the chain then started the queue: `stock_fp8` gpqa,hb,ref
+  sweep on GPU 7 (port 8016) at 22:42:39 UTC.
 
 ## 8. Limitations to state with the results
 
