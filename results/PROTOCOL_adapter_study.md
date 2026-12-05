@@ -199,9 +199,17 @@ and by the serving plugin (`prompt_logprobs`), at T=1 (stock), T=2 and T=3 for e
 
 {{PARITY_TABLE}}
 
-Causality: replacing every token after a split position by random ids changes **{{CAUSALITY_RESULT}}** at or before
-the split at T=1, 2 and 3 on three items, so the teacher-forced loop never sees future tokens. Files:
-`/dev/shm/bench/parity/*.json`.
+Causality: replacing every token after a split position (inside the supervised span) by random ids changes
+**{{CAUSALITY_RESULT}}**, at T=1, 2 and 3 on three items. This full-model statistic cannot see a leak below the
+kernels' chaos level: the bf16 MoE forward is bit-deterministic for a given batch, but any change of batch composition
+(scoring the unchanged sequence as row 0 of a two-row batch; in vLLM, prefilling a prompt first rather than later in a
+batch) changes the grouped-GEMM tiling, and the rounding differences flip expert choices and move next-token
+log-probabilities by O(1) nats at some positions (about 0.07 nats per token mean absolute change). The perturbation
+effect is therefore reported next to that control, and a leak would make it systematically larger. Causality itself
+is established per position-mixing component in fp32, where the floor is exactly zero: **{{UNIT_TESTS}}**. The
+remaining components (MoE experts and routers, hyper-connections, norms, the per-layer n-gram embedding, which shifts
+tokens to the right) act per token. Files: `/dev/shm/bench/parity/*.json`; the diagnostic logs
+`/dev/shm/logs/adapter_study/causality_*.log` and `vllm_prefix_vs_full.log`.
 
 ## 7. Determinism, provenance, costs
 

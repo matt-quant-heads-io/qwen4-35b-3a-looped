@@ -62,19 +62,42 @@ def main() -> None:
     caus_summary = {}
     for rec in caus:
         for k, v in rec.items():
-            if k.startswith("t") and isinstance(v, dict):
-                c = caus_summary.setdefault(k, {"max_prefix_abs_diff": 0.0, "min_after_split_abs_diff": float("inf"), "items": 0})
-                c["max_prefix_abs_diff"] = max(c["max_prefix_abs_diff"], v["max_abs_diff_at_or_before_split"])
-                c["min_after_split_abs_diff"] = min(c["min_after_split_abs_diff"], v["max_abs_diff_after_split"])
-                c["items"] += 1
+            if not (k.startswith("t") and isinstance(v, dict)):
+                continue
+            c = caus_summary.setdefault(k, {"items": 0, "prefix_tokens": 0, "control_tokens": 0, "deterministic": True,
+                                             "logprob_prefix_perturbed_max": 0.0, "logprob_prefix_perturbed_mean_abs": 0.0,
+                                             "logprob_prefix_control_max": 0.0, "logprob_prefix_control_mean_abs": 0.0,
+                                             "hidden_prefix_perturbed_max": 0.0, "hidden_prefix_control_max": 0.0,
+                                             "hidden_after_split_perturbed_min": float("inf"), "hidden_abs_max": 0.0})
+            n = int(v["prefix_tokens"])
+            c["items"] += 1
+            c["prefix_tokens"] += n
+            c["deterministic"] = c["deterministic"] and bool(v.get("deterministic", True))
+            c["logprob_prefix_perturbed_max"] = max(c["logprob_prefix_perturbed_max"], float(v["logprob_prefix_perturbed_max"]))
+            c["logprob_prefix_perturbed_mean_abs"] += float(v["logprob_prefix_perturbed_mean_abs"]) * n
+            c["hidden_prefix_perturbed_max"] = max(c["hidden_prefix_perturbed_max"], float(v["hidden_prefix_perturbed"]))
+            c["hidden_after_split_perturbed_min"] = min(c["hidden_after_split_perturbed_min"], float(v["hidden_after_split_perturbed"]))
+            c["hidden_abs_max"] = max(c["hidden_abs_max"], float(v["hidden_abs_max"]))
+            if "logprob_prefix_control_max" in v:
+                c["control_tokens"] += n
+                c["logprob_prefix_control_max"] = max(c["logprob_prefix_control_max"], float(v["logprob_prefix_control_max"]))
+                c["logprob_prefix_control_mean_abs"] += float(v["logprob_prefix_control_mean_abs"]) * n
+                c["hidden_prefix_control_max"] = max(c["hidden_prefix_control_max"], float(v["hidden_prefix_control"]))
+    for c in caus_summary.values():
+        c["logprob_prefix_perturbed_mean_abs"] = round(c["logprob_prefix_perturbed_mean_abs"] / max(1, c["prefix_tokens"]), 5)
+        c["logprob_prefix_control_mean_abs"] = round(c["logprob_prefix_control_mean_abs"] / max(1, c["control_tokens"]), 5)
+        # the perturbation effect against the batch-composition control: a leak would make this ratio large
+        c["perturbed_over_control_mean_abs"] = (round(c["logprob_prefix_perturbed_mean_abs"] / c["logprob_prefix_control_mean_abs"], 3)
+                                                if c["logprob_prefix_control_mean_abs"] > 0 else None)
     out = {
         "torch_file": args.torch, "vllm_files": args.vllm, "ckpt": tj["ckpt"], "ckpt_sha256": tj["ckpt_sha256"],
-        "trainer_summary": tj["summary"], "rows": rows, "causality": caus_summary, "markdown": "\n".join(lines),
+        "trainer_summary": tj["summary"], "rows": rows, "causality": caus_summary, "unit_tests": tj.get("unit_tests"), "markdown": "\n".join(lines),
     }
     Path(args.out).parent.mkdir(parents=True, exist_ok=True)
     Path(args.out).write_text(json.dumps(out, indent=1) + "\n")
     print("\n".join(lines))
     print("causality:", json.dumps(caus_summary))
+    print("unit tests:", json.dumps(tj.get("unit_tests")))
     print(f"[parity-summary] wrote {args.out}")
 
 

@@ -136,9 +136,15 @@ def main() -> None:
 
     sc = LOGS / "ref_adapter_serve_check.log"
     if sc.is_file():
-        ans = re.findall(r"\[serve-check\] Q: (.*?) \| A: (\".*?\") \| tokens (\d+)", sc.read_text(errors="replace"))
+        txt = sc.read_text(errors="replace")
+        ans = re.findall(r"\[serve-check\] Q: (.*?) \| A: (\".*?\") \| tokens (\d+)", txt)
+        load = re.search(r"Loaded \S+ adapters from \S+ \((T=\d+, [^)]*)\)", txt)
+        side = rj(Path("/dev/shm/hf/ref_adapter/ckpt_best_alesha_v3.json")) or {}
+        lc = side.get("loop_config") or {}
         if ans:
-            vals["REF_SERVE_CHECK"] = "greedy answers " + "; ".join(f"{q!r} → {a}" for q, a, _ in ans) + ", adapter loaded with mixers on L15/19/23/27 only"
+            vals["REF_SERVE_CHECK"] = ("greedy answers " + "; ".join(f"{q!r} → {a}" for q, a, _ in ans)
+                                       + (f"; plugin load line `{load.group(1)}`" if load else "")
+                                       + (f"; sidecar mixer_layers {lc.get('mixer_layers')}, mixer_source {lc.get('mixer_source')}" if lc else ""))
 
     sums = [rj(p) for p in sorted(PARITY.glob("summary_loop_t*.json"))]
     sums = [s for s in sums if s]
@@ -148,8 +154,25 @@ def main() -> None:
             tables.append(f"Adapter `{Path(s['ckpt']).parent.name}` (SHA-256 `{s['ckpt_sha256'][:16]}…`):\n\n" + s["markdown"])
         vals["PARITY_TABLE"] = "\n\n".join(tables)
         vals["PARITY_TOKENS"] = f"{sums[0]['trainer_summary']['tokens']:,}"
-        mx = max(c["max_prefix_abs_diff"] for s in sums for c in s["causality"].values())
-        vals["CAUSALITY_RESULT"] = f"no hidden state (maximum absolute difference {mx:g})" if mx == 0 else f"hidden states by at most {mx:.3g} (kernel-noise level to be judged against the after-split differences in the files)"
+        cs = [c for s in sums for c in s["causality"].values()]
+        lp_p = max(c["logprob_prefix_perturbed_max"] for c in cs); lp_pm = max(c["logprob_prefix_perturbed_mean_abs"] for c in cs)
+        lp_c = max(c["logprob_prefix_control_max"] for c in cs); lp_cm = max(c["logprob_prefix_control_mean_abs"] for c in cs)
+        det = all(c["deterministic"] for c in cs)
+        vals["CAUSALITY_RESULT"] = (f"the next-token log-probabilities before the split by at most {lp_p:.2f} nats at a token and {lp_pm:.4f} nats per token on "
+                                    f"average, against {lp_c:.2f} and {lp_cm:.4f} for the batch-composition control (the unchanged sequence scored as row 0 of a "
+                                    f"two-row batch); the forward is {'bit-deterministic' if det else 'NOT deterministic'} for a fixed batch")
+        us = [s.get("unit_tests") for s in sums if s.get("unit_tests")]
+        if us:
+            u = us[0]
+            qsa = u.get("qsa") or []; gk = u.get("gdn_kernel") or {}; cv = u.get("conv") or {}
+            vals["UNIT_TESTS"] = ("sparse attention (trainer path vs transformers reference, layers " + ", ".join(str(q["layer"]) for q in qsa)
+                                  + f"): max abs difference {max(q['patched_vs_reference_max_abs_diff'] for q in qsa):.1e} on outputs of mean magnitude "
+                                  f"{min(q['output_mean_abs'] for q in qsa):.2f}, prefix change under suffix replacement {max(q['patched_prefix_change_max'] for q in qsa):g} "
+                                  f"(reference {max(q['reference_prefix_change_max'] for q in qsa):g}) while the suffix changes by {min(q['after_split_change'] for q in qsa):.3g}; "
+                                  f"gated-delta-rule kernel (fla, the trainer's path) prefix change {gk.get('prefix_change_max', float('nan')):g}, pure-torch reference "
+                                  f"{gk.get('reference_prefix_change_max', float('nan')):g}, fla vs {'pure-torch' if gk.get('reference_is_pure_torch') else 'DISPATCHED (not pure-torch)'} "
+                                  f"reference max abs difference {gk.get('fla_vs_torch_reference_max_abs_diff', float('nan')):.2e} on outputs of mean magnitude "
+                                  f"{gk.get('output_mean_abs', float('nan')):.3g}; causal conv prefix change {cv.get('prefix_change_max', float('nan')):g}")
 
     p = Path(args.protocol)
     text = p.read_text()

@@ -421,8 +421,27 @@ def parity_section(bench: Path, parity: Path, runs: Path, summaries: Dict[Tuple[
             c = x.get("causality") or {}
             if c:
                 lines.append("")
-                lines.append("Causality (every token after a split replaced by random ids; max absolute hidden-state change at or before the split / smallest max-change after it): "
-                             + ", ".join(f"{k}: {v['max_prefix_abs_diff']:g} / {v['min_after_split_abs_diff']:.3g}" for k, v in sorted(c.items())) + ".")
+                lines.append("Causality (every token after a split inside the supervised span replaced by random ids; change of the prefix next-token "
+                             "log-probabilities, max / mean abs nats per token, next to the batch-composition control, the unchanged sequence scored as row 0 "
+                             "of a two-row batch, which is what kernel numerics alone do to this MoE's bf16 forward; a leak would make the perturbation "
+                             "effect systematically larger): "
+                             + "; ".join(f"{k}: perturbed {v['logprob_prefix_perturbed_max']:.2f} / {v['logprob_prefix_perturbed_mean_abs']:.4f} vs control "
+                                         f"{v['logprob_prefix_control_max']:.2f} / {v['logprob_prefix_control_mean_abs']:.4f} ({v['items']} items, "
+                                         f"{v['prefix_tokens']:,} prefix tokens, deterministic {v['deterministic']})" for k, v in sorted(c.items())) + ".")
+            u = x.get("unit_tests") or {}
+            if u:
+                qsa = u.get("qsa") or []
+                gk = u.get("gdn_kernel") or {}
+                cv = u.get("conv") or {}
+                lines.append("")
+                lines.append("Component causality in fp32 (floor exactly zero): sparse attention, trainer path vs transformers reference, max abs diff "
+                             + ", ".join(f"{q['patched_vs_reference_max_abs_diff']:.1e} (layer {q['layer']})" for q in qsa)
+                             + "; prefix change under suffix replacement " + ", ".join(f"{q['patched_prefix_change_max']:g} / {q['reference_prefix_change_max']:g}" for q in qsa)
+                             + f" (patched / reference, after the split {max((q['after_split_change'] for q in qsa), default=0):.3g}); GDN kernel prefix change "
+                             + (f"{gk.get('prefix_change_max'):g} (pure-torch reference {gk.get('reference_prefix_change_max', float('nan')):g}; fla vs "
+                                f"{'pure-torch' if gk.get('reference_is_pure_torch') else 'DISPATCHED (not pure-torch)'} reference max abs diff "
+                                f"{gk.get('fla_vs_torch_reference_max_abs_diff'):.2e}, after the split {gk.get('after_split_change', float('nan')):.3g})" if "prefix_change_max" in gk else str(gk))
+                             + f"; causal conv prefix change {cv.get('prefix_change_max', float('nan')):g}.")
     else:
         lines.append("(Parity probe summaries not available at render time.)")
     # 2. which adapter each arm served
