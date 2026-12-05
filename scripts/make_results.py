@@ -87,6 +87,24 @@ PROFILE_CATEGORIES: List[Tuple[str, str]] = [
     ("ple_ngram", "PLE n-gram layer"), ("norms", "norms"), ("dense_gemm", "dense GEMMs (projections, lm head)"), ("sampling", "sampling"),
     ("copies_memops", "copies / memsets"), ("rotary_embedding", "rotary"), ("other", "other (unattributed)"),
 ]
+# FP8 serving pass (author's instruction 2026-12-05 ~21:40 UTC: "Can you run everything in fp8 to compare the results", then "You don't
+# have to train it can you just load the trained ones with fp8?").  Every arm is served a second time from the official FP8 checkpoint
+# Qwen/Qwen4-35B-A3B-FP8 (block-quantized FP8 weights with dynamic FP8 activations, the PLE table stored in FP8; embeddings, lm_head, the
+# Hyper-Connection mixers, the GDN projections, shared experts, routers and QSA projections unquantized) with the SAME adapters, prompts,
+# seeds, caps, sampling, engine settings and graders -- nothing is retrained (arm option base=fp8, bench/common.py BASES; tags <arm>_fp8).
+# The adapters were trained against the BF16 base's activations, so an adapter arm on FP8 is a train/serve mismatch, quantified by the
+# parity probe (scripts/study/parity.sh BASE=fp8) before the benchmarks.  Reported in a section of its own, each FP8 arm beside its BF16
+# run; the chart and the headline table carry the BF16 main arms.  (fp8 tag, label, the BF16 arm it pairs with)
+FP8_SNAPSHOT = "4d35041fcd017a5608bd83bb65388757919d029c"   # Qwen/Qwen4-35B-A3B-FP8
+FP8_ARMS: List[Tuple[str, str, str]] = [
+    ("stock_fp8", "stock (1x)", "stock"), ("loop_t2_fp8", "2x", "loop_t2"), ("loop_t3_fp8", "3x", "loop_t3"),
+    ("glm_t2_fp8", "2x GLM-style", "glm_t2"), ("loopcd_t2_fp8", "2x + LoopCD", "loopcd_t2"), ("loopcd_t3_fp8", "3x + LoopCD", "loopcd_t3"),
+    ("abl_nople_fp8", "stock − PLE", "abl_nople"), ("abl_qsa8k_fp8", "stock, QSA 8,192", "abl_qsa8k"),
+]
+FP8_PROFILE_ROWS: List[Tuple[str, str]] = [(f"{t}_fp8", lab) for t, lab in PROFILE_ROWS]   # decode_profile_<tag>_fp8.json
+# parity summaries of the FP8 pass: /dev/shm/bench/parity/summary_<adapter>_fp8.json beside the BF16 summary_<adapter>.json
+FP8_PARITY_ADAPTERS: List[Tuple[str, str]] = [("loop_t2", "looped T=2 (`loop_t2`)"), ("loop_t3", "looped T=3 (`loop_t3`)"),
+                                              ("glm_t2", "GLM-style T=2 (`glm_t2`)"), ("ref", "released reference adapter")]
 # benchmark arm tag -> training directory name under --runs
 ARM_ADAPTER = {"loop_t2": "loop_t2", "loop_t3": "loop_t3"}
 ADAPTERS: List[Tuple[str, str]] = [("loop_t2", "looped T=2"), ("loop_t3", "looped T=3")]
@@ -1065,18 +1083,18 @@ def check_ablation_summaries(summaries: Dict[Tuple[str, str], dict], ab: Dict[Tu
     return problems
 
 
-def decode_profile_section(bench: Path) -> Tuple[str, List[str]]:
+def decode_profile_section(bench: Path, spec: Sequence[Tuple[str, str]] = PROFILE_ROWS, launcher: str = "scripts/study/ablation_arm.sh profile") -> Tuple[str, List[str]]:
     """RESULTS.md sub-section: bench/decode_profile.py's rows (batch-1 decode speed, memory, kernel-time share by component)."""
     d = bench / "decode_profile"
     found: Dict[str, dict] = {}
-    for tag, _lab in PROFILE_ROWS:
+    for tag, _lab in spec:
         p = d / f"decode_profile_{tag}.json"
         if p.is_file():
             r = read_json(p)
             if r is not None:
                 found[tag] = r
     if not found:
-        return f"Not run yet: no `decode_profile_*.json` under `{d}` (`scripts/study/ablation_arm.sh profile`).", []
+        return f"Not run yet: no `decode_profile_*.json` of these rows under `{d}` (`{launcher}`).", []
     problems: List[str] = []
     lines: List[str] = []
     r0 = next(iter(found.values()))
@@ -1090,7 +1108,7 @@ def decode_profile_section(bench: Path) -> Tuple[str, List[str]]:
                  f"disk ({ple_disk.get('ple_tensors', '?')} tensors, {', '.join(f'{k} {v} GiB' for k, v in (ple_disk.get('ple_dtypes_gib') or {}).items())}) of a "
                  f"{ple_disk.get('checkpoint_gib', '?')} GiB checkpoint.\n")
     rows = []
-    for tag, lab in PROFILE_ROWS:
+    for tag, lab in spec:
         r = found.get(tag)
         if not r:
             continue
@@ -1102,7 +1120,7 @@ def decode_profile_section(bench: Path) -> Tuple[str, List[str]]:
     lines.append(f"Decode speed at batch 1 (D = {', '.join(str(d) for d in ds) or '?'} generated tokens per run):\n")
     lines.append(md_table(["row", "prompt tokens", "decode ms/token (median)", "min–max", "tok/s", "prefill + first token (s)", "repeats"], rows, ["---"] + ["---:"] * 6))
     rows = []
-    for tag, lab in PROFILE_ROWS:
+    for tag, lab in spec:
         r = found.get(tag)
         if not r:
             continue
@@ -1115,7 +1133,7 @@ def decode_profile_section(bench: Path) -> Tuple[str, List[str]]:
     lines.append("\nMemory (GiB) after the engine start (`allocated` includes the KV cache vLLM pre-allocates to its 0.90 utilisation target):\n")
     lines.append(md_table(["row", "model tensors on GPU", "model tensors on host", "PLE / n-gram tensors GPU / host", "Hyper-Connection tensors (GPU)",
                            "allocated after start", "GPU total", "engine build (s)"], rows, ["---"] + ["---:"] * 7))
-    labs = [(tag, lab) for tag, lab in PROFILE_ROWS if tag in found]
+    labs = [(tag, lab) for tag, lab in spec if tag in found]
     rows = []
     for cat, clab in PROFILE_CATEGORIES:
         cells = [clab]
@@ -1148,7 +1166,7 @@ def decode_profile_section(bench: Path) -> Tuple[str, List[str]]:
             notes.append(f"`{tag}`: " + "; ".join(f"`{k['name'][:50]}` {k['pct']}%" for k in prof["other_top"][:3]))
     if notes:
         lines.append("\nLargest unattributed kernels per row: " + " · ".join(notes) + "\n")
-    missing = [lab for tag, lab in PROFILE_ROWS if tag not in found]
+    missing = [lab for tag, lab in spec if tag not in found]
     if missing:
         lines.append(f"\nRows not profiled (yet): {', '.join(missing)}.\n")
     return "\n".join(lines), problems
@@ -1256,6 +1274,248 @@ def ablation_section(summaries: Dict[Tuple[str, str], dict], ab: Dict[Tuple[str,
     if ab_problems:
         lines.append("\n### Ablation completeness and protocol checks\n")
         lines.extend(f"* {p}" for p in ab_problems)
+    return "\n".join(lines)
+
+
+# ----------------------------------------------------------------------------- FP8 serving pass
+def engine_base_lines(logs: Path, bench: Path, tag: str) -> Dict[str, List[str]]:
+    """step -> the base evidence an FP8 arm's logs carry: bench/common.py's in-process check (`[bench] base fp8 verified: engine model
+    <path>; quantization=fp8`) in the step logs (`bench_<step>_<tag>*.log`) and vLLM's engine-init line in the AutomationBench serve log."""
+    out: Dict[str, List[str]] = {}
+    files = [(p.name[len("bench_"):].split(f"_{tag}", 1)[0], p) for p in sorted(logs.glob("bench_*.log")) if f"_{tag}" in p.name]
+    serve = bench / tag / "automationbench" / f"serve_{tag}.log"
+    if serve.is_file():
+        files.append(("ab (serve log)", serve))
+    for step, p in files:
+        txt = p.read_text(errors="replace")
+        vals = set()
+        for m in re.finditer(r"\[bench\] base (\w+) verified: engine model (\S+); quantization=(\w+)", txt):
+            vals.add(f"base {m.group(1)} verified: quantization={m.group(3)}, " + ("FP8 snapshot" if FP8_SNAPSHOT in m.group(2) else f"OTHER PATH {m.group(2)}"))
+        if step == "ab (serve log)":
+            if "quantization=fp8" in txt:
+                vals.add("server quantization=fp8")
+            if FP8_SNAPSHOT in txt:
+                vals.add("server model = FP8 snapshot")
+        if vals:
+            out[step] = sorted(vals)
+    return out
+
+
+def _opt(v) -> str:
+    return "" if v in (None, "", "none", "None") else str(v)
+
+
+def check_fp8_summaries(fp8: Dict[Tuple[str, str], dict], bf16: Dict[Tuple[str, str], dict]) -> List[str]:
+    """Protocol checks: every FP8 summary records base fp8 and the FP8 snapshot, and the same adapter / topology / switches / caps as
+    its BF16 arm's summary of the same suite; no BF16 summary records another base."""
+    problems: List[str] = []
+    partner = {tag: b for tag, _lab, b in FP8_ARMS}
+    for (suite, arm), s in sorted(fp8.items()):
+        if s.get("base") != "fp8":
+            problems.append(f"`{suite}` / `{arm}`: summary records base={s.get('base')!r}; the arm is served from the FP8 checkpoint")
+        md = str(s.get("model_dir") or s.get("model") or "")
+        if FP8_SNAPSHOT not in md:
+            problems.append(f"`{suite}` / `{arm}`: summary records model `{md or '—'}`, not the FP8 snapshot `{FP8_SNAPSHOT[:8]}…`")
+        b = bf16.get((suite, partner.get(arm, "")))
+        if b is None:
+            problems.append(f"`{suite}` / `{arm}`: no BF16 counterpart summary (`{partner.get(arm)}`) to pair with")
+            continue
+        for key in ("mode", "passes", "ckpt", "ple", "qsa_budget", "cd_ref", "max_tokens", "n"):
+            if _opt(s.get(key, "on" if key == "ple" else None)) != _opt(b.get(key, "on" if key == "ple" else None)):
+                problems.append(f"`{suite}` / `{arm}`: {key}={s.get(key)!r} differs from its BF16 arm's {b.get(key)!r}")
+        if float(s.get("cd_omega") or 0.0) != float(b.get("cd_omega") or 0.0):
+            problems.append(f"`{suite}` / `{arm}`: cd_omega={s.get('cd_omega')} differs from its BF16 arm's {b.get('cd_omega')}")
+    for (suite, arm), s in sorted(bf16.items()):
+        if s.get("base", "bf16") != "bf16":
+            problems.append(f"`{suite}` / `{arm}`: a BF16 arm's summary records base={s.get('base')!r}")
+    return problems
+
+
+def fp8_parity_rows(parity: Path) -> Tuple[List[List[str]], List[str]]:
+    """One row per adapter: the trainer's BF16 NLL beside vLLM's NLL on the BF16 and on the FP8 checkpoint, for the stock engine and
+    the adapter at its depth (summary_<adapter>.json and summary_<adapter>_fp8.json of bench/parity_summary.py)."""
+    def f5(v) -> str:
+        return "—" if v is None else f"{float(v):.5f}"
+
+    def dd(a: Optional[dict], b: Optional[dict], key: str = "vllm_nll") -> str:
+        va, vb = (a or {}).get(key), (b or {}).get(key)
+        return "—" if va is None or vb is None else f"{float(vb) - float(va):+.5f}"
+
+    def pick(x: Optional[dict], stock: bool) -> dict:
+        rows = [r for r in ((x or {}).get("rows") or []) if (str(r.get("mode")) == "stock") == stock]
+        return rows[0] if rows else {}
+
+    rows, missing = [], []
+    for adapter, alab in FP8_PARITY_ADAPTERS:
+        pb, pf = parity / f"summary_{adapter}.json", parity / f"summary_{adapter}_fp8.json"
+        xb, xf = (read_json(pb) if pb.is_file() else None), (read_json(pf) if pf.is_file() else None)
+        if not xf:
+            missing.append(alab)
+            continue
+        sb, ab_, sf, af = pick(xb, True), pick(xb, False), pick(xf, True), pick(xf, False)
+        rows.append([alab, str(af.get("depth", ab_.get("depth", "—"))), f"{af.get('tokens', '—'):,}" if isinstance(af.get("tokens"), int) else "—",
+                     f5(af.get("trainer_live_nll", ab_.get("trainer_live_nll"))), f5(sb.get("vllm_nll")), f5(sf.get("vllm_nll")), dd(sb, sf),
+                     f5(ab_.get("vllm_nll")), f5(af.get("vllm_nll")), dd(ab_, af), dd(ab_, sb), dd(af, sf),
+                     f5(ab_.get("per_item_max_abs_diff")), f5(af.get("per_item_max_abs_diff"))])
+    return rows, missing
+
+
+def fp8_section(bf16: Dict[Tuple[str, str], dict], fp8: Dict[Tuple[str, str], dict], second: Dict[Tuple[str, str], dict],
+                fp8_second: Dict[Tuple[str, str], dict], all_rows: Sequence[Tuple[str, str, str]], logs: Path, bench: Path, parity: Path,
+                fp8_problems: List[str]) -> str:
+    """RESULTS.md section: every arm served from the official FP8 checkpoint beside its BF16 run."""
+    lines: List[str] = []
+    lines.append("Author's instruction of 2026-12-05 (≈ 21:40 UTC): \"Can you run everything in fp8 to compare the results\" -- \"You don't have to train it "
+                 "can you just load the trained ones with fp8?\". Every arm of this report is served a second time from the official FP8 checkpoint "
+                 f"`Qwen/Qwen4-35B-A3B-FP8` (snapshot `{FP8_SNAPSHOT[:8]}…`: FP8 block-quantized weights in 128 × 128 blocks with dynamic FP8 activations and "
+                 "the PLE n-gram table stored in FP8; the embeddings, `lm_head`, the Hyper-Connection mixers, the GatedDeltaNet projections, the shared experts, "
+                 "the routers and the QSA projections stay unquantized) with the **same adapters, prompts, seeds, caps, sampling, engine settings and graders** -- "
+                 "nothing is retrained. The base is the arm option `base=fp8` (tags `<arm>_fp8`), recorded in every summary as `base` / `model_dir` and verified "
+                 "in process (`bench/common.py check_base`: vLLM must have resolved quantization `fp8` from the checkpoint's config and serve that path) and in "
+                 "the AutomationBench serve log (vLLM's engine-init `quantization=fp8`); the PLE table is host-offloaded for both bases. Two readings: the "
+                 "**stock pair** is the quantization's own effect under this protocol; an **adapter pair** is the same adapter under a train/serve mismatch -- "
+                 "every adapter was trained against the BF16 base's activations -- which the parity table below quantifies before the benchmarks. The article's "
+                 "published numbers come from the FP8 repo, so the FP8 stock row is their closest in-protocol counterpart, still with this study's harnesses, "
+                 "prompts, caps and graders (not a reproduction). Each FP8 arm is one generation run per benchmark like every other arm, and AutomationBench's "
+                 "sampling is unpaired. Protocol §1 (FP8 serving pass), §7, §8.\n")
+    rows = []
+    for tag, lab, partner in FP8_ARMS:
+        specs = sorted({(str(s.get("mode")), str(s.get("passes")), Path(str(s.get("ckpt"))).name) for (su, a), s in fp8.items() if a == tag})
+        opts = sorted({f"cd_omega={float(s.get('cd_omega') or 0):g}, ple={s.get('ple', 'on')}, qsa_budget={_opt(s.get('qsa_budget')) or '—'}" for (su, a), s in fp8.items() if a == tag})
+        bases = sorted({f"{s.get('base')} / " + ("FP8 snapshot" if FP8_SNAPSHOT in str(s.get("model_dir") or s.get("model") or "") else "OTHER") for (su, a), s in fp8.items() if a == tag})
+        n_sum, n_b = sum(1 for (su, a) in fp8 if a == tag), sum(1 for (su, a) in bf16 if a == partner)
+        eng = engine_base_lines(logs, bench, tag)
+        if len(specs) > 1:
+            fp8_problems.append(f"arm `{tag}` mixes several topologies across its summaries: " + "; ".join("/".join(sp) for sp in specs))
+        rows.append([f"`{tag}`", lab, f"`{partner}`", "; ".join("/".join(sp) for sp in specs) or "—", "; ".join(opts) or "—", "; ".join(bases) or "—",
+                     "; ".join(f"{k}: {', '.join(v)}" for k, v in eng.items()) or "—", f"{n_sum} / {n_b}"])
+    lines.append(md_table(["FP8 arm", "label", "BF16 arm", "mode / passes / adapter recorded", "switches recorded", "base / model recorded",
+                           "engine evidence (in-process check, serve log)", "summaries FP8 / BF16"], rows, ["---"] * 7 + ["---:"]))
+
+    def cell(s: Optional[dict], suite: str) -> str:
+        v = score_of(s)
+        if v is None:
+            return "—"
+        flag = ("" if s.get("_complete", True) else " ⚠") + (" (regex)" if (suite in LLM_READ_SUITES and s.get("_llm") is None) else "")
+        return f"{v:.1f}{flag}"
+
+    def delta(a: Optional[dict], b: Optional[dict]) -> str:
+        va, vb = score_of(a), score_of(b)
+        return "—" if va is None or vb is None else f"{vb - va:+.1f}"
+
+    def pair_table(group: Sequence[Tuple[str, str, str]]) -> str:
+        head = ["benchmark"]
+        for _t, lab, _p in group:
+            head += [f"{lab} BF16", f"{lab} FP8", "Δ FP8−BF16"]
+        trows = []
+        for suite, label, _note in all_rows:
+            cells = [label]
+            for tag, _lab, partner in group:
+                b, f = bf16.get((suite, partner)), fp8.get((suite, tag))
+                cells += [cell(b, suite), cell(f, suite), delta(b, f)]
+            trows.append(cells)
+        return md_table(head, trows, ["---"] + ["---:"] * (len(head) - 1))
+
+    lines.append("\nAccuracy / score (%), pinned grader where one is involved, each arm on the BF16 snapshot and on the FP8 checkpoint; flags as in the headline table.\n")
+    lines.append("Main arms:\n")
+    lines.append(pair_table(FP8_ARMS[:3]))
+    lines.append("\nGLM-style and LoopCD arms:\n")
+    lines.append(pair_table(FP8_ARMS[3:6]))
+    lines.append("\nRapid-MLX lesions:\n")
+    lines.append(pair_table(FP8_ARMS[6:]))
+    means = []
+    for tag, lab, partner in FP8_ARMS:
+        ds = [score_of(fp8[(su, tag)]) - score_of(bf16[(su, partner)]) for su, _l, _n in all_rows
+              if (su, tag) in fp8 and (su, partner) in bf16 and score_of(fp8[(su, tag)]) is not None and score_of(bf16[(su, partner)]) is not None]
+        if ds:
+            means.append(f"{lab}: {sum(ds) / len(ds):+.2f} over {len(ds)} benchmarks (range {min(ds):+.1f} … {max(ds):+.1f})")
+    if means:
+        lines.append("\nMean Δ FP8−BF16 per arm (percentage points, benchmarks with both runs): " + "; ".join(means) + ".\n")
+    pairs = [("loop_t2", "loop_t2_fp8", "2x−stock"), ("loop_t3", "loop_t3_fp8", "3x−stock"), ("glm_t2", "glm_t2_fp8", "GLM−stock"),
+             ("loopcd_t2", "loopcd_t2_fp8", "2x+CD−stock"), ("loopcd_t3", "loopcd_t3_fp8", "3x+CD−stock")]
+    head = ["benchmark"]
+    for _b, _f, lab in pairs:
+        head += [f"Δ {lab} BF16", "FP8"]
+    rows = []
+    for suite, label, _note in all_rows:
+        cells = [label]
+        for b, f, _lab in pairs:
+            cells += [delta(bf16.get((suite, "stock")), bf16.get((suite, b))), delta(fp8.get((suite, "stock_fp8")), fp8.get((suite, f)))]
+        rows.append(cells)
+    lines.append("\nThe question the pass answers for the adapters -- does each arm's gain over stock hold when both are served in FP8 (percentage points, each base's own stock as the reference):\n")
+    lines.append(md_table(head, rows, ["---"] + ["---:"] * (len(head) - 1)))
+    rows = []
+    for suite, label, _note in all_rows:
+        cells = [label]
+        for tag, _lab, partner in FP8_ARMS[:3]:
+            cells += [len_cell(bf16.get((suite, partner)), suite), len_cell(fp8.get((suite, tag)), suite)]
+        rows.append(cells)
+    lines.append("\nMean new tokens per item / answers cut by the length cap (AutomationBench: tasks aborted), main arms, BF16 and FP8:\n")
+    lines.append(md_table(["benchmark", "stock BF16", "stock FP8", "2x BF16", "2x FP8", "3x BF16", "3x FP8"], rows, ["---"] + ["---:"] * 6))
+    rows = []
+    for tag, lab, partner in FP8_ARMS:
+        b, f = bf16.get(("healthbench_professional", partner)), fp8.get(("healthbench_professional", tag))
+        b2, f2 = second.get(("healthbench_professional", partner)), fp8_second.get(("healthbench_professional", tag))
+        if b is None and f is None and b2 is None and f2 is None:
+            continue
+        rows.append([lab, fmt(score_of(b)), fmt(score_of(f)), delta(b, f), fmt(score_of(b2)), fmt(score_of(f2)), delta(b2, f2)])
+    if rows:
+        lines.append("\nHealthBench Professional (%) under both graders, BF16 → FP8:\n")
+        lines.append(md_table(["arm", f"{JUDGE_SHORT}: BF16", f"{JUDGE_SHORT}: FP8", "Δ", f"{SG['short']}: BF16", f"{SG['short']}: FP8", "Δ"], rows, ["---"] + ["---:"] * 6))
+    rows = []
+    for suite in LLM_READ_SUITES:
+        for tag, lab, _partner in FP8_ARMS:
+            s = fp8.get((suite, tag))
+            if not s:
+                continue
+            k1, k2 = s.get("_llm"), fp8_second.get((suite, tag))
+            rows.append([suite, lab, fmt((k1 or {}).get("llm_acc_pct")), fmt((k2 or {}).get("llm_acc_pct")), fmt(s.get("acc_pct_regex", s.get("acc_pct") if k1 is None else None)),
+                         "—" if not k1 else f"{k1.get('agreement')}/{k1.get('n')}"])
+    if rows:
+        lines.append("\nFinal-answer extraction for the FP8 arms (accuracy %, both readers and the regex scorer):\n")
+        lines.append(md_table(["suite", "arm", f"{JUDGE_SHORT} acc", f"{SG['short']} acc", "regex acc", "primary vs regex"], rows, ["---", "---"] + ["---:"] * 4))
+    lines.append("\n### Parity under FP8: the BF16-trained adapters on FP8 weights\n")
+    prows, pmissing = fp8_parity_rows(parity)
+    if prows:
+        lines.append("Teacher-forced NLL (nats/token) of the trainer's 48 held-out `val` rows (`scripts/study/parity.sh BASE=fp8`: the trainer's own BF16 "
+                     "figure, then vLLM on the BF16 snapshot and on the FP8 checkpoint, for the stock engine and for the adapter at its depth). The adapter's "
+                     "FP8 column against the trainer column is the train/serve mismatch; the loop gain is stock minus adapter under each base (positive = the "
+                     "adapter lowers the NLL); the last two columns are the largest per-item deviation from the trainer's figure.\n")
+        lines.append(md_table(["adapter", "depth", "tokens", "trainer (BF16)", "stock vLLM BF16", "stock vLLM FP8", "Δ stock", "adapter vLLM BF16", "adapter vLLM FP8",
+                               "Δ adapter", "loop gain BF16", "loop gain FP8", "max |Δ| item BF16", "max |Δ| item FP8"], prows, ["---"] + ["---:"] * 13))
+    else:
+        lines.append(f"Not run yet: no `summary_<adapter>_fp8.json` under `{parity}` (`scripts/study/fp8_arm.sh parity <adapter>`).")
+    if pmissing and prows:
+        lines.append(f"\nFP8 parity not run (yet) for: {', '.join(pmissing)}.")
+    lines.append("\n### Decode cost at batch 1 on the FP8 checkpoint\n")
+    d = bench / "decode_profile"
+    rows, mrows = [], []
+    for tag, lab in PROFILE_ROWS:
+        pb, pf = d / f"decode_profile_{tag}.json", d / f"decode_profile_{tag}_fp8.json"
+        rb, rf = (read_json(pb) if pb.is_file() else None), (read_json(pf) if pf.is_file() else None)
+        if not rf:
+            continue
+        tb = {t.get("prompt_tokens"): t for t in ((rb or {}).get("timing") or [])}
+        for tf in rf.get("timing") or []:
+            b = tb.get(tf.get("prompt_tokens")) or {}
+            mb, mf = (b.get("decode_ms_per_token") or {}).get("median"), (tf.get("decode_ms_per_token") or {}).get("median")
+            rows.append([lab, f"{tf['prompt_tokens']:,}", "—" if mb is None else f"{mb:.2f}", "—" if mf is None else f"{mf:.2f}",
+                         "—" if mb is None or mf is None or not mb else f"{mf / mb:.3f}"])
+        mb_, mf_ = (rb or {}).get("memory") or {}, rf.get("memory") or {}
+        mrows.append([lab, f"{mb_.get('model_tensors_cuda_gib', '—')}", f"{mf_.get('model_tensors_cuda_gib', '—')}", f"{mb_.get('model_tensors_host_gib', '—')}",
+                      f"{mf_.get('model_tensors_host_gib', '—')}", f"{mb_.get('allocated_gib', '—')}", f"{mf_.get('allocated_gib', '—')}"])
+    if rows:
+        lines.append("Decode ms/token (median) of each profiled row on the BF16 snapshot and on the FP8 checkpoint, same settings (one GPU, batch 1, PLE table on host):\n")
+        lines.append(md_table(["row", "prompt tokens", "BF16 ms/token", "FP8 ms/token", "FP8 / BF16"], rows, ["---"] + ["---:"] * 4))
+        lines.append("\nMemory (GiB) after the engine start, BF16 → FP8:\n")
+        lines.append(md_table(["row", "model tensors on GPU BF16", "FP8", "model tensors on host BF16", "FP8", "allocated after start BF16", "FP8"], mrows, ["---"] + ["---:"] * 6))
+        lines.append("")
+    prof_text, prof_problems = decode_profile_section(bench, FP8_PROFILE_ROWS, "scripts/study/fp8_arm.sh profile")
+    fp8_problems.extend(prof_problems)
+    lines.append(prof_text)
+    if fp8_problems:
+        lines.append("\n### FP8 pass completeness and protocol checks\n")
+        lines.extend(f"* {p}" for p in fp8_problems)
     return "\n".join(lines)
 
 
@@ -1464,24 +1724,31 @@ def main() -> None:
     loopcd_arms = [t for t, *_ in LOOPCD_ARMS]
     glm_arms = [t for t, *_ in GLM_ARMS]
     abl_arms = [t for t, *_ in ABLATION_ARMS]
-    summaries, problems = load_summaries(bench, arms, quiet_skip=loopcd_arms + glm_arms + abl_arms)
+    fp8_arms = [t for t, *_ in FP8_ARMS]
+    summaries, problems = load_summaries(bench, arms, quiet_skip=loopcd_arms + glm_arms + abl_arms + fp8_arms)
     second, second_problems = load_second_grader(bench, arms)
     problems.extend(second_problems)
     for (suite, arm), s in sorted(summaries.items()):   # the three main arms always run with LoopCD off
         if float(s.get("cd_omega") or 0.0) != 0.0:
             problems.append(f"`{suite}` / `{arm}`: summary records cd_omega={s.get('cd_omega')} (the main arms run with LoopCD off)")
-    lc, lc_problems = load_summaries(bench, loopcd_arms, quiet_skip=arms + glm_arms + abl_arms)
+    lc, lc_problems = load_summaries(bench, loopcd_arms, quiet_skip=arms + glm_arms + abl_arms + fp8_arms)
     lc_second, lc_second_problems = load_second_grader(bench, loopcd_arms)
     lc_problems.extend(lc_second_problems)
     lc_problems.extend(check_loopcd_summaries(summaries, lc))
-    glm, glm_problems = load_summaries(bench, glm_arms, quiet_skip=arms + loopcd_arms + abl_arms)
+    glm, glm_problems = load_summaries(bench, glm_arms, quiet_skip=arms + loopcd_arms + abl_arms + fp8_arms)
     glm_second, glm_second_problems = load_second_grader(bench, glm_arms)
     glm_problems.extend(glm_second_problems)
     glm_problems.extend(check_glm_summaries(glm, runs))
-    abl, abl_problems = load_summaries(bench, abl_arms, quiet_skip=arms + loopcd_arms + glm_arms)
+    abl, abl_problems = load_summaries(bench, abl_arms, quiet_skip=arms + loopcd_arms + glm_arms + fp8_arms)
     abl_second, abl_second_problems = load_second_grader(bench, abl_arms)
     abl_problems.extend(abl_second_problems)
     abl_problems.extend(check_ablation_summaries(summaries, abl))
+    fp8, fp8_problems = load_summaries(bench, fp8_arms, quiet_skip=arms + loopcd_arms + glm_arms + abl_arms)
+    fp8_second, fp8_second_problems = load_second_grader(bench, fp8_arms)
+    fp8_problems.extend(fp8_second_problems)
+    bf16_all = {**summaries, **lc, **glm, **abl}            # every BF16 arm, the FP8 arms' counterparts
+    bf16_second_all = {**second, **lc_second, **glm_second, **abl_second}
+    fp8_problems.extend(check_fp8_summaries(fp8, bf16_all))
     chart_rows, ref_rows = benchmark_rows(summaries)
     all_rows = chart_rows + ref_rows
 
@@ -1541,6 +1808,16 @@ def main() -> None:
         dst = raw / arm / f"second_grader_{SECOND_GRADER}" / Path(s["_path"]).name
         dst.parent.mkdir(parents=True, exist_ok=True)
         shutil.copy2(s["_path"], dst)
+    for (suite, arm), s in sorted(fp8.items()):
+        dst = raw / arm / Path(s["_path"]).name
+        dst.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copy2(s["_path"], dst)
+        if s.get("_llm_path"):
+            shutil.copy2(s["_llm_path"], dst.parent / Path(s["_llm_path"]).name)
+    for (suite, arm), s in sorted(fp8_second.items()):
+        dst = raw / arm / f"second_grader_{SECOND_GRADER}" / Path(s["_path"]).name
+        dst.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copy2(s["_path"], dst)
     for src in sorted((bench / "decode_profile").glob("decode_profile_*.json")) + [bench / "_smoke_ablation" / "ablation_smoke.json"]:
         if src.is_file():
             (raw / "decode_profile").mkdir(parents=True, exist_ok=True)
@@ -1579,7 +1856,8 @@ def main() -> None:
     md: List[str] = []
     md.append("# Looped Qwen4-35B-A3B: stock / 2x / 3x open-channel loop adapters — results\n")
     md.append(f"Generated {now} by `scripts/make_results.py` at commit `{git_rev()}` from the summaries under `{bench}` (copies in `results/raw/`). "
-              f"Model: `Qwen/Qwen4-35B-A3B` (BF16, 40 layers; prelude 0-11 once, core 12-27 looped T times, coda 28-39 once). "
+              f"Model: `Qwen/Qwen4-35B-A3B` (BF16, 40 layers; prelude 0-11 once, core 12-27 looped T times, coda 28-39 once); the FP8 serving pass section "
+              "serves every arm from `Qwen/Qwen4-35B-A3B-FP8` with the same adapters. "
               "Protocol: `results/PROTOCOL_adapter_study.md`.\n")
     md.append("![results chart](chart.png)\n")
 
@@ -1610,7 +1888,8 @@ def main() -> None:
               "refinement, what was trained); the LoopCD arms, the same adapters with inference-time LoopCD-Hidden on, have a section of their own below, "
               "and so does the GLM-5.4-style arm, a separately trained adapter of a different recurrence (plain recurrence with damp gates and trained LoRA, "
               "the plugin's `residual_refine` mode). The Rapid-MLX ablation section runs two inference-time lesions of the stock model (PLE table knocked out; "
-              "QSA budget raised to 8,192 tokens) and a batch-1 decode profile of every topology.\n")
+              "QSA budget raised to 8,192 tokens) and a batch-1 decode profile of every topology. The FP8 serving pass section repeats every arm on the official "
+              "FP8 checkpoint with the same adapters (nothing retrained) beside its BF16 run.\n")
 
     md.append("## Headline table (accuracy / score, %)\n")
     head = ["benchmark", "protocol"] + [lab for _a, lab in ARMS] + ["Δ 2x−stock", "Δ 3x−stock", "Δ 3x−2x"]
@@ -1718,12 +1997,15 @@ def main() -> None:
     md.append("## Rapid-MLX ablation (PLE table knocked out, QSA budget 8,192; batch-1 decode profile)\n")
     md.append(ablation_section(summaries, abl, second, abl_second, all_rows, logs, bench, abl_problems))
     md.append("")
+    md.append("## FP8 serving pass (every arm served from the official FP8 checkpoint with the same adapters)\n")
+    md.append(fp8_section(bf16_all, fp8, bf16_second_all, fp8_second, all_rows, logs, bench, parity, fp8_problems))
+    md.append("")
     md.append("## Protocol\n")
     md.append("* Sampling follows the Qwen4-35B-A3B model card: thinking mode temperature 1.0 / top_p 0.95 / top_k 20; direct (non-thinking) mode "
               "temperature 0.7 / top_p 0.80 / top_k 20 / presence 1.5; reference suites use the vendored suite's own temperature (greedy for direct suites). "
               "Caps: GPQA 32,768 new tokens; HealthBench 16,384; reference thinking suites 32,768 (HumanEval+/MBPP+ think, HumanEvalFix, MMLU-Pro) or "
               "65,536 (LiveCodeBench, AIME); direct suites 2,048; AutomationBench 65,536-token context, no per-turn cap.")
-    md.append("* Engine (identical for every arm): vLLM `qwen4` build, BF16 weights, one GPU, `compilation_config={mode:0, cudagraph_mode:FULL_DECODE_ONLY}`, "
+    md.append("* Engine (identical for every arm): vLLM `qwen4` build, BF16 weights (the FP8 serving pass: the official FP8 checkpoint, every other setting identical), one GPU, `compilation_config={mode:0, cudagraph_mode:FULL_DECODE_ONLY}`, "
               "`gdn_prefill_backend=triton`, FP8 indexer KV, PLE n-gram table on host/disk, no prefix caching, seed 0; the OpenAI server runs with "
               "`--tokenizer-mode qwen4` for every arm. The loop arms load the vendored `LoopedQwen4MoeForCausalLM` plugin (upstream 33bc0da) "
               "(`VLLM_LOOPED_CKPT`, `VLLM_LOOPED_NUM_PASSES`, `VLLM_LOOPED_CD_OMEGA=0.0`; the LoopCD arms start with the arm's omega and "
@@ -1750,7 +2032,7 @@ def main() -> None:
     print(f"[results] wrote {out / 'RESULTS.md'}, {out / 'chart.png'}, {len(list(raw.rglob('*')))} raw files; {len(summaries)} (suite, arm) summaries "
           f"over {len(all_rows)} benchmarks x {len(ARMS)} arms; {len(problems)} completeness / protocol problem(s); LoopCD arms: {len(lc)} summaries, "
           f"{len(lc_problems)} problem(s); GLM-style arm: {len(glm)} summaries, {len(glm_problems)} problem(s); ablation arms: {len(abl)} summaries, "
-          f"{len(abl_problems)} problem(s)")
+          f"{len(abl_problems)} problem(s); FP8 pass: {len(fp8)} summaries, {len(fp8_problems)} problem(s)")
 
 
 if __name__ == "__main__":

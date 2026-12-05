@@ -28,6 +28,7 @@ copies were byte-identical to tracked launchers (`build_rows_and_anchors.sh`, `f
 | `ds_effort_probe.py` | Probe which reasoning_effort values the pinned DeepSeek endpoint accepts and how much it reasons at each. |
 | `finish_stock_sweeps.sh` | Wait for the two stock-arm sweeps started under the old study paths (bench/run_arm_sweep.sh pids below) to |
 | `fla_causality_unit.py` | Unit test: is fla's chunk_gated_delta_rule causal on this GPU / triton? Perturb the suffix after position j of random |
+| `fp8_chain.sh` | FP8 serving pass (author's order of 2026-12-05 ~21:40 UTC): the smoke (FP8 parity of loop_t2 on GPU 7 after the glm_t2 sweep), then every FP8 job on the next free GPU: sweeps + grading of the 8 arms, parities, profile rows, AutomationBench (abl_nople last). Running copy: the scratchpad; pid in fp8_chain.pid. |
 | `glm_arm_when_free.sh` | Scratchpad helper (not in git). Runs the GLM-5.4-style arm (glm_t2) on the first GPU that frees among GPU 0 (stock real-key |
 | `glm_chain_gpu7.sh` | Scratchpad helper (not in git). Runs the GLM-5.4-style arm (glm_t2) on GPU 7, freed on the author's order of 2026-12-05 ~14:40 UTC |
 | `gpt54_probe.py` | Probe of the GPT-5.4 (low) grader profile through scripts/openrouter_client.py (key on stdin). |
