@@ -61,7 +61,8 @@ section 3). Deviations, all stated so an auditor can weigh them:
    `runpod_qwen4_35b_smart.py` defaults) rather than the distillation script's own larger defaults.
 6. **No RL stage, no stop-guard, no LLM judge.** The article's adapter is SFT-only; the earlier plan's RL stage,
    stop-guard and LLM judge were dropped with the redesign. An LLM remains only as the *grader* of the suites that
-   need one (section 5): Qwen3.8-Max 0902 until 2026-12-05 12:20 UTC, DeepSeek V4.1 Flash (1017) from then on (§7).
+   need one (section 5): Qwen3.8-Max 0902 until the author's instruction of 2026-12-05 11:55 UTC, DeepSeek V4.1 Flash
+   (1017) from then on (pin installed 12:06 UTC, commit 1d85976; §7).
 
 Hyperparameters are never changed between arms. The second adapter pair the author asked for ("6-mixer") is not part
 of this document until its mixer set is confirmed.
@@ -220,7 +221,7 @@ tokens to the right) act per token. Files: `/dev/shm/bench/parity/*.json`; the d
 * Every grader call carries a stable seed derived from its purpose and inputs; OpenRouter and the host do not promise
   bit-exact determinism, so every call is logged (ledgers: model, provider, response id, usage, cost, latency, request
   hash) and verdict texts are stored with the graded rows. Grader costs measured on the DeepSeek smokes: HealthBench
-  ≈ $0.001 per rubric call; answer extraction ≈ $0.0003 per row. Self-distillation, anchors and training cost GPU time only.
+  ≈ $0.0017 per rubric call (≈ $1.97 per arm); answer extraction ≈ $0.00027 per row ($0.20 for the stock arm's 758 rows). Self-distillation, anchors and training cost GPU time only.
 * HealthBench grading of the stock arm ran twice, and only the second pass is used. The first pass (06:43–07:05 UTC,
   per-call cap 6,144 tokens) scored 60.53 % with 9 of 1,135 rubric items unparsed: seven calls failed on all eight
   retries with `malformed SSE chunk` because the stream reader split decoded text with Python's line splitter, which
@@ -231,9 +232,10 @@ tokens to the right) act per token. Files: `/dev/shm/bench/parity/*.json`; the d
   under `/dev/shm/bench/adapter_study/healthbench/_superseded_grader_qwen3.8max/_superseded_cap6144_streambug/` (summary,
   grades, grader calls, log). Both Qwen3.8-Max passes were superseded by the grader change below; the loop arms were never
   graded by Qwen3.8-Max. All three arms are graded once by the final grader with the fixed reader and the 16,384 cap.
-* **Grader replaced (2026-12-05 12:20 UTC, author's instruction: "Use deepseek 4.1 flash via open router key as the
-  grader").** The LLM grader changed from Qwen3.8-Max 0902 (Alibaba) to DeepSeek V4.1 Flash, snapshot 2026-10-17
-  (`deepseek/deepseek-v4.1-flash-1017`, the dated id rather than the movable undated one). DeepSeek's own endpoint is
+* **Grader replaced (author's instruction of 2026-12-05 11:55 UTC: "Use deepseek 4.1 flash via open router key as the
+  grader"; pin installed 12:06 UTC, commit 1d85976).** The LLM grader changed from Qwen3.8-Max 0902 (Alibaba) to
+  DeepSeek V4.1 Flash, snapshot 2026-10-17 (`deepseek/deepseek-v4.1-flash-1017`, the dated id rather than the movable
+  undated one). DeepSeek's own endpoint is
   excluded by the OpenRouter account's guardrail against providers that may train on paid inputs ("Paid model training
   violation (account settings)" in the routing error), so the pin is the Google (Vertex AI, global) host of the same
   snapshot with `allow_fallbacks: false`; OpenRouter reports no quantisation for it, and it accepts `seed`,
@@ -243,7 +245,17 @@ tokens to the right) act per token. Files: `/dev/shm/bench/parity/*.json`; the d
   fixed one, $5.78 for the second) under `healthbench/_superseded_grader_qwen3.8max/`, and the stock extraction summaries
   (GPQA 82.32 %, MMLU-Pro 81.2 %, AIME 2024 / 2025 93.33 / 96.67 %, 191 / 498 / 30 / 30 agreements with the regex
   scorer, $1.39) under `stock/_superseded_grader_qwen3.8max/`. All three arms are graded by the new grader with the
-  same seeds, template and caps, so every reported LLM-graded number comes from one grader.
+  same seeds, template and caps, so every reported LLM-graded number comes from one grader. The re-grade ran on
+  2026-12-05 12:17–12:27 UTC from the study tree: the stock extraction verdicts came out identical to the superseded
+  Qwen3.8-Max ones row for row (same accuracies, the same 191 / 498 / 30 / 30 agreements; $0.20 for the four files),
+  and the three arms' HealthBench responses were graded in one pass (1,135 rubric calls per arm; $1.98 / $1.97 / $1.96
+  for stock / loop_t2 / loop_t3, $5.91 in all; one loop_t3 call hit the 16,384-token grader cap on both of its samples,
+  so that criterion counts as not met). On the same stock responses the score moved from 61.2 % (Qwen3.8-Max) to
+  61.32 % (DeepSeek). The `grader_api` block of a HealthBench summary is the grading process's cumulative counter, so
+  the stock summary, written last, shows the whole three-arm pass; per-arm costs come from the ledger. A first launch
+  of the re-grade without the study's output-directory exports graded a stock HealthBench file from an earlier,
+  non-study run ($1.94, 1,135 calls); it is quarantined under `/dev/shm/bench/_misdirected_hbgrade_20261205/` and
+  nothing from it is used.
 * The T=2 arm's reference-suites step was started twice; only the second start generated anything. The first (09:15 UTC)
   died while vLLM's engine core initialised, with `FileNotFoundError` on the adapter checkpoint: the trainer writes its
   checkpoints with mode 0600 and the suites run as the unprivileged grader account, so no completion was produced and no
@@ -258,7 +270,7 @@ tokens to the right) act per token. Files: `/dev/shm/bench/parity/*.json`; the d
   `401 Incorrect API key` instead of a completion. In the stock run this touched 7 of 600 tasks (29 tool results, all
   ChatGPT-tool calls; ids 136, 140, 144, 146, 147, 242, 247): 4 of them failed, with 7 `chatgpt_*` assertions that cannot
   pass without a recorded completion, and 3 passed anyway (pass rate 49.33 % overall, 49.49 % on the other 594 tasks).
-  The handicap was identical for every arm. On the author's instruction (11:55 UTC) the OpenAI key in `.env` was made
+  The handicap was identical for every arm. On the author's instruction (11:39 UTC) the OpenAI key in `.env` was made
   available to the harness process and all three arms were rerun from scratch on idle GPUs: `bench/automationbench.sh`
   now gives the agent client a placeholder under `AB_MODEL_API_KEY` (`--api-key-var`) and leaves the real
   `OPENAI_API_KEY` to the in-world tools, as the upstream README assumes; every summary records `in_world_openai_calls`
@@ -282,7 +294,10 @@ tokens to the right) act per token. Files: `/dev/shm/bench/parity/*.json`; the d
   output stays at `/dev/shm/data/teacher_traces` for cost provenance only; no row of it enters the SFT data. The RL
   judge smokes of that segment (205 / 205 verdicts agreeing with execution per arm, a 160-prompt rollout at 790 / 800)
   are superseded by the removal of the RL stage.
-* OpenRouter spend to date ≈ $110 of the ≈ $1,000 approved; the grading of this study is the only further spend.
+* OpenRouter spend to date ≈ $131 of the ≈ $1,000 approved: the sum of every ledgered teacher, grader, smoke and probe
+  call, the deleted Kimi teacher segment ($35.52, recorded before deletion) and the misdirected re-grade ($1.94). The
+  account's weekly usage counter reads $294; the difference is not attributable from inside this study. The loop arms'
+  extraction grading (≈ $0.40) is the only further spend.
 
 ## 8. Limitations to state with the results
 
