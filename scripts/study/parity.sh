@@ -6,10 +6,10 @@
 #   2. bench/parity_probe_vllm.py    stock topology  -> $P/vllm_stock_<adapter>.json   (plugin-free engine, T=1)
 #   3. bench/parity_probe_vllm.py    looped topology -> $P/vllm_<adapter>.json         (plugin, adapter at its depth)
 #   4. bench/parity_summary.py                        -> $P/summary_<adapter>.json     (table read by the results)
-# Runs from the MAIN checkout.   Usage: GPU=<i> ADAPTER=<ref|loop_t2|loop_t3> scripts/study/parity.sh
+# Runs from the MAIN checkout.   Usage: GPU=<i> ADAPTER=<ref|loop_t2|loop_t3|glm_t2> scripts/study/parity.sh
 set -euo pipefail
 cd /workspace/qwen4-35b-3a-looped || exit 2
-GPU=${GPU:?set GPU=<index>}; ADAPTER=${ADAPTER:?set ADAPTER=ref|loop_t2|loop_t3}
+GPU=${GPU:?set GPU=<index>}; ADAPTER=${ADAPTER:?set ADAPTER=ref|loop_t2|loop_t3|glm_t2}
 P=/dev/shm/bench/parity; L=/dev/shm/logs/adapter_study; A=/dev/shm/data/anchors_b12
 PY_TRAIN=/dev/shm/venv/looptrain/bin/python; PY_VLLM=/opt/vllm/bin/python
 export PYTHONPATH=/workspace/qwen4-35b-3a-looped/third_party/loopedqwen_next/src HF_HOME=/dev/shm/hf HF_HUB_OFFLINE=1
@@ -17,6 +17,7 @@ case "$ADAPTER" in
   ref)     CK=/dev/shm/hf/ref_adapter/ckpt_best_alesha_v3.safetensors; T=3; TAG=ref_t3 ;;
   loop_t2) CK=/dev/shm/runs/adapter_study/loop_t2/ckpt_best_alesha_v3.safetensors; T=2; TAG=loop_t2 ;;
   loop_t3) CK=/dev/shm/runs/adapter_study/loop_t3/ckpt_best_alesha_v3.safetensors; T=3; TAG=loop_t3 ;;
+  glm_t2)  CK=/dev/shm/runs/adapter_study/glm_t2/ckpt_best_alesha_v3.safetensors; T=2; TAG=glm_t2 ;;   # GLM-style residual_refine arm
   *) echo "unknown ADAPTER $ADAPTER"; exit 2 ;;
 esac
 [[ -f "$CK" && -f "${CK%.safetensors}.json" ]] || { echo "adapter + sidecar missing: $CK"; exit 3; }

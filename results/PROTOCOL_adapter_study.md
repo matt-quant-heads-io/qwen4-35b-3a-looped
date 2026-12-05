@@ -66,8 +66,33 @@ section 3). Deviations, all stated so an auditor can weigh them:
    grader, GPT-5.4 at low reasoning effort (the judge model and effort behind the official HealthBench Professional
    numbers), grades the same suites and is reported beside the pinned one (§7).
 
-Hyperparameters are never changed between arms. The second adapter pair the author asked for ("6-mixer") is not part
-of this document until its mixer set is confirmed.
+Hyperparameters are never changed between arms. There is no second adapter design: the author confirmed (2026-12-05
+11:27 UTC) that the 4-mixer adapter above is the study's only adapter.
+
+**LoopCD arms (author's instruction of 2026-12-05 12:56 UTC: "test adding in one loopCD like the pasted reference had
+to see what diff that makes on the results").** Two further arms serve the *same* trained adapters at the *same* depth
+with inference-time LoopCD-Hidden (arXiv:2610.02185, as implemented in the serving plugin) switched on at the reference
+write-up's setting for that depth (`docs/SCORECARD_QWEN4_35B.md` §2 and `scripts/vllm_eval_v4_six_arm.py` at upstream
+`33bc0da`): reference pass "first", ω = 0.20 at T=2, ω = 0.15 at T=3, RMS matching on, thinking-mode generation only.
+Nothing else changes (adapter, prompts, seeds, caps, sampling, graders), so each LoopCD arm differs from its plain arm
+in exactly one inference-time setting:
+
+| arm | what is served | passes | LoopCD |
+|---|---|---|---|
+| **loopcd T=2** | base model + the T=2 adapter | 2 | ω 0.20, reference pass "first" |
+| **loopcd T=3** | base model + the T=3 adapter | 3 | ω 0.15, reference pass "first" |
+
+LoopCD-Hidden as the plugin computes it, once per token before the coda: with m_T the core output after the last pass
+and m_ref the output after the first pass (`first`; `prev` would take the penultimate pass), h = m_T + ω (m_T − m_ref),
+then the per-token RMS of h is matched to that of m_T over the flattened 4 × 2048 Hyper-Connection stream. That is the
+plugin's only RMS mode (one ratio across the four streams, `outlier_guarded_loopcd_hidden` → `rms_match_fp32`); the
+scorecard's label "per_stream RMS" names a trainer-side metadata field the plugin does not read, so these arms run
+exactly what the reference's own vLLM harness ran. ω = 0 is an exact early return, so the plain arms are untouched.
+"Thinking-mode generation only" mirrors the reference harness (`eff_omega = omega if thinking else 0.0`): the direct-answer
+suites (HumanEval+ direct, MBPP+ direct) run with ω = 0, and within a thinking-mode generation the extrapolation applies
+to every token, prefill and final answer included, because no think-token mask is set (none was in the reference either).
+The adapters were trained without LoopCD; the arms measure its inference-time effect on adapters trained for plain
+refinement, which is also how the reference reports it.
 
 ## 2. Data: self-distillation (the article's recipe)
 
@@ -163,7 +188,9 @@ mixers sit on a subset of the core layers: `has_mixer_slot`, identity staging fo
 Hyper-Connection combine), installed editable into `/opt/vllm` (vLLM `0.1.dev26393+gf247de72b`). `bench/common.py`
 builds every engine the same way: `compilation_config {"mode": 0, "cudagraph_mode": "FULL_DECODE_ONLY"}`, Triton GDN
 prefill, fp8 indexer KV, PLE table offloaded, `enable_prefix_caching False`, `VLLM_LOOPED_CD_OMEGA=0.0` (plain T-pass
-refinement, no LoopCD), `VLLM_LOOPED_NUM_PASSES=T`, adapter hot-swapped per arm through `reload_loop_adapters`. The
+refinement, no LoopCD; the LoopCD arms of §1 start their engine with the arm's ω and `VLLM_LOOPED_CD_REF=first` instead
+and set ω per batch through the plugin's `set_loop_cd_omega` / `set_loop_cd_thinking` RPCs, §5), `VLLM_LOOPED_NUM_PASSES=T`,
+adapter hot-swapped per arm through `reload_loop_adapters`. The
 stock arm runs vLLM's own `Qwen4ExpForCausalLM` without the plugin; section 6 shows the plugin's T=1 path equals it.
 The released reference adapter was loaded through the same path as a serving sanity check of the moved pin
 ({{REF_SERVE_CHECK}}).
@@ -174,6 +201,11 @@ Benchmarks: GPQA Diamond (198), HealthBench Professional (525 conversations, non
 public, and nine reference suites (HumanEval+ direct/think, MBPP+ direct/think, HumanEvalFix, MMLU-Pro-500,
 LiveCodeBench v6, AIME 2024, AIME 2025). Generation: `bench/run_arm_sweep.sh` (one engine = one topology; stock
 and adapters use identical prompts, seeds, caps and `VLLM_LOOPED_CD_OMEGA=0.0`). Every row stores the full completion.
+The LoopCD arms (§1) run through the same harness with a fifth arm field (`|cd_omega=<ω>,cd_ref=first`; `bench/common.py`
+`ArmSpec` / `activate_arm`): the engine starts with the arm's ω and reference pass, `activate_arm` sets ω for thinking-mode
+batches and 0 for the direct-answer suites (the reference suites run as two batches per LoopCD arm), and every summary and
+HealthBench row records `cd_omega` / `cd_ref`; AutomationBench's server is started with the same two variables, so the arm's
+ω applies to every generation it serves, and the run is refused unless the serve log shows the adapter loaded with that ω.
 The stock arm's generation runs (started 2026-12-05 in the earlier segment, no LLM involved) are kept and moved under
 `/dev/shm/bench/adapter_study/stock`; the loop arms are generated with the same harness after training. Every
 LLM-graded number is produced twice, by the pinned grader and by the second grader (GPT-5.4 low, §7), from the same
@@ -280,6 +312,22 @@ tokens to the right) act per token. Files: `/dev/shm/bench/parity/*.json`; the d
   (198 / 500 / 30 / 30), $1.50. The loop arms' extraction follows as soon as their reference rows are graded by the
   pinned grader. `scripts/make_results.py` reports the second grader in a section of its own; the chart and the
   headline table carry the pinned grader.
+* **LoopCD arms added (author's instruction of 2026-12-05 12:56 UTC: "I also want to test adding in one loopCD like the
+  pasted reference had to see what diff that makes on the results").** Design in §1. Implementation: an optional fifth
+  arm field `cd_omega=<ω>,cd_ref=<first|prev>` in `bench/common.py` (`ArmSpec.parse`, `activate_arm`), honoured by the
+  GPQA, HealthBench and reference-suite harnesses and by `bench/automationbench.sh` (commit 9e68191), and the launcher
+  `scripts/study/loopcd_arm.sh` (`sweep <T>` / `finish <T>`; commits 9e68191 and 14ebe3b). The plain arms' code path is
+  unchanged (ω 0.0 in the engine environment, `set_loop_cd_omega(0.0)`, no `VLLM_LOOPED_CD_REF`). The engine's effective
+  setting cannot be read back through vLLM's RPC (it serialises only the plugin's named worker methods), so the evidence is
+  the plugin's load line (`... cd_omega=0.150` / `0.200`), the harness's own `LoopCD omega=… for thinking=…` lines and the
+  `cd_omega` / `cd_ref` fields of every summary and response row. Smoke on GPU 2, 13:21–13:23 UTC, with the T=3 adapter
+  (outputs under `/dev/shm/bench/_smoke_loopcd/`, never read by `make_results.py`): GPQA on 2 items with `cd_omega=0.150`
+  in the load line and in the summary; reference suites as two batches, AIME 2025 (thinking, ω 0.15) and HumanEval+ direct
+  (ω 0; its summary records `cd_omega 0.0`). Arms launched from the main checkout at 13:31:23 UTC: `loopcd_t3` (ω 0.15) on
+  GPU 2 and `loopcd_t2` (ω 0.20) on GPU 4, steps GPQA → HealthBench → reference suites, each followed by `loopcd_arm.sh
+  finish` (pinned grader under the shared lock, then the second grader); their AutomationBench runs were queued at 13:32:50
+  UTC behind the jobs occupying GPU 0 (the stock real-key run) and GPU 5 (the superseded placeholder-key T=2 run). The
+  arm tags are `loopcd_t<T>` because the study's finishers identify the plain arms by `--arm loop_t<T>` in the process list.
 * The T=2 arm's reference-suites step was started twice; only the second start generated anything. The first (09:15 UTC)
   died while vLLM's engine core initialised, with `FileNotFoundError` on the adapter checkpoint: the trainer writes its
   checkpoints with mode 0600 and the suites run as the unprivileged grader account, so no completion was produced and no
@@ -332,7 +380,10 @@ so absolute numbers are not comparable with the article's. HealthBench and the a
 non-official LLM grader (DeepSeek V4.1 Flash 1017) rather than the benchmarks' reference graders; agreement with the
 programmatic scorers is reported where one exists, and the grader's own reasoning is sampled, so verdicts are
 reproducible in distribution, not bit for bit. The distillation prompt pool does not overlap the benchmarks
-(89 contaminated prompts were scrubbed by the pool assembler) and no benchmark text is used in training.
+(89 contaminated prompts were scrubbed by the pool assembler) and no benchmark text is used in training. The LoopCD arms
+apply the reference write-up's ω (0.20 / 0.15) and reference pass without any tuning on this instance's adapters, at
+inference time on adapters trained without LoopCD; a tuned ω could move the result in either direction, and like every
+other arm each LoopCD arm is one generation run per benchmark (no seed replication).
 
 ## 9. Results
 

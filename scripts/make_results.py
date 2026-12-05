@@ -40,7 +40,17 @@ ARMS: List[Tuple[str, str]] = [
     ("loop_t2", "2x"),
     ("loop_t3", "3x"),
 ]
-ARM_SPEC = {"stock": ("stock", 1), "loop_t2": ("looped", 2), "loop_t3": ("looped", 3)}
+ARM_SPEC = {"stock": ("stock", 1), "loop_t2": ("looped", 2), "loop_t3": ("looped", 3), "loopcd_t2": ("looped", 2), "loopcd_t3": ("looped", 3)}
+# LoopCD arms (author's instruction 2026-12-05 12:56 UTC): the trained adapters served at their own depth with the serving plugin's
+# inference-time LoopCD-Hidden at the reference write-up's per-depth setting (docs/SCORECARD_QWEN4_35B.md §2: T=2 omega 0.20,
+# T=3 omega 0.15, reference pass "first"; thinking-mode generation only, the direct-answer suites run with omega 0).  Reported in
+# a section of their own beside the plain arm each differs from in exactly that one setting; the chart and the headline table
+# carry the three main arms.  (tag, label, the plain arm it is paired with, omega)
+LOOPCD_ARMS: List[Tuple[str, str, str, float]] = [
+    ("loopcd_t2", "2x + LoopCD", "loop_t2", 0.20),
+    ("loopcd_t3", "3x + LoopCD", "loop_t3", 0.15),
+]
+LOOPCD_REF = "first"
 # benchmark arm tag -> training directory name under --runs
 ARM_ADAPTER = {"loop_t2": "loop_t2", "loop_t3": "loop_t3"}
 ADAPTERS: List[Tuple[str, str]] = [("loop_t2", "looped T=2"), ("loop_t3", "looped T=3")]
@@ -151,10 +161,11 @@ def sha256_of(path: Path) -> str:
 
 
 # ----------------------------------------------------------------------------- summaries
-def load_summaries(bench: Path, arms: Sequence[str]) -> Tuple[Dict[Tuple[str, str], dict], List[str]]:
+def load_summaries(bench: Path, arms: Sequence[str], quiet_skip: Sequence[str] = ()) -> Tuple[Dict[Tuple[str, str], dict], List[str]]:
     """(suite, arm) -> summary.  For the answer-matched suites the sibling `.llm_summary.json` replaces the regex
     accuracy (kept as `acc_pct_regex`).  Duplicates: complete beats incomplete, then newest.  Returns the summaries
-    and the completeness / protocol problems for the report."""
+    and the completeness / protocol problems for the report.  Summaries of the arms in `quiet_skip` are skipped
+    without a note (they belong to another arm set that is loaded separately)."""
     found: Dict[Tuple[str, str], dict] = {}
     problems: List[str] = []
     if not bench.is_dir():
@@ -170,7 +181,8 @@ def load_summaries(bench: Path, arms: Sequence[str]) -> Tuple[Dict[Tuple[str, st
         stem = p.name[: -len(".summary.json")]
         arm = s.get("arm") or next((a for a in arms if stem.endswith("_" + a)), None)
         if arm not in arms:
-            print(f"[results] skipping {p} (arm {arm!r} not in {list(arms)})")
+            if arm not in quiet_skip:
+                print(f"[results] skipping {p} (arm {arm!r} not in {list(arms)})")
             continue
         suite = s.get("suite") or stem[: -(len(arm) + 1)]
         if s.get("acc_pct") is None and s.get("score_pct") is None:
@@ -619,6 +631,133 @@ def second_grader_section(summaries: Dict[Tuple[str, str], dict], second: Dict[T
     return "\n".join(lines)
 
 
+# ----------------------------------------------------------------------------- LoopCD arms
+def engine_cd_omegas(logs: Path, tag: str) -> Dict[str, List[str]]:
+    """step -> the distinct `cd_omega=` values in the serving plugin's adapter-load lines of that arm's step logs
+    (`bench_<step>_<tag>*.log`): the only readback of the engine's effective LoopCD weight (vLLM serialises no config getter)."""
+    out: Dict[str, List[str]] = {}
+    for p in sorted(logs.glob("bench_*.log")):
+        if f"_{tag}" not in p.name:
+            continue
+        step = p.name[len("bench_"):].split(f"_{tag}", 1)[0]
+        vals = sorted(set(re.findall(r"Loaded \S+ adapters from \S+ \(T=\d+,[^)]*cd_omega=([\d.]+)\)", p.read_text(errors="replace"))))
+        if vals:
+            out[step] = vals
+    return out
+
+
+def check_loopcd_summaries(summaries: Dict[Tuple[str, str], dict], lc: Dict[Tuple[str, str], dict]) -> List[str]:
+    """Protocol checks of the LoopCD arms' summaries: the recorded omega is the protocol's for thinking-mode suites and 0 for the
+    direct-answer suites, the reference pass is the protocol's, and the adapter and depth are the paired plain arm's."""
+    problems: List[str] = []
+    for tag, _lab, plain, omega in LOOPCD_ARMS:
+        for (suite, arm), s in sorted(lc.items()):
+            if arm != tag:
+                continue
+            thinking = bool(s.get("thinking", True))
+            want = omega if thinking else 0.0
+            got = s.get("cd_omega")
+            if got is None or abs(float(got) - want) > 1e-9:
+                problems.append(f"`{suite}` / `{arm}`: summary records cd_omega={got!r}, the protocol is {want:g} ({'thinking' if thinking else 'direct'} suite)")
+            if want > 0 and s.get("cd_ref") != LOOPCD_REF:
+                problems.append(f"`{suite}` / `{arm}`: summary records cd_ref={s.get('cd_ref')!r}, the protocol is {LOOPCD_REF!r}")
+            ps = summaries.get((suite, plain))
+            if ps is not None:
+                if str(ps.get("ckpt")) != str(s.get("ckpt")):
+                    problems.append(f"`{suite}` / `{arm}`: adapter `{s.get('ckpt')}` differs from `{plain}`'s `{ps.get('ckpt')}`")
+                if str(ps.get("passes")) != str(s.get("passes")):
+                    problems.append(f"`{suite}` / `{arm}`: passes={s.get('passes')} differs from `{plain}`'s {ps.get('passes')}")
+    return problems
+
+
+def loopcd_section(summaries: Dict[Tuple[str, str], dict], lc: Dict[Tuple[str, str], dict], second: Dict[Tuple[str, str], dict],
+                   lc_second: Dict[Tuple[str, str], dict], all_rows: Sequence[Tuple[str, str, str]], logs: Path, lc_problems: List[str]) -> str:
+    """RESULTS.md section: each LoopCD arm beside the plain arm it is paired with (same adapter, same depth; LoopCD on vs off)."""
+    lines: List[str] = []
+    lines.append("The **same** trained adapter at the **same** depth as the plain arm, with the serving plugin's inference-time LoopCD-Hidden "
+                 "(arXiv:2610.02185) switched on at the reference write-up's setting for that depth (`third_party/loopedqwen/docs/SCORECARD_QWEN4_35B.md` §2: "
+                 "T=2 ω 0.20, T=3 ω 0.15, reference pass \"first\", RMS matching on). Thinking-mode generation only, as in the reference harness: the "
+                 "direct-answer suites (HumanEval+ / MBPP+ direct) run with ω 0. Nothing else changes (adapter, prompts, seeds, caps, sampling, graders), so "
+                 "every Δ below is the effect of exactly one inference-time setting. The adapters were trained without LoopCD. Protocol §1, §5, §7.\n")
+    rows = []
+    for tag, lab, plain, omega in LOOPCD_ARMS:
+        specs = sorted({(str(s.get("mode")), str(s.get("passes")), str(s.get("ckpt"))) for (su, a), s in lc.items() if a == tag})
+        n_sum = sum(1 for (su, a) in lc if a == tag)
+        omegas = sorted({float(s.get("cd_omega") or 0.0) for (su, a), s in lc.items() if a == tag})
+        refs = sorted({str(s.get("cd_ref")) for (su, a), s in lc.items() if a == tag and float(s.get("cd_omega") or 0.0) > 0})
+        eng = engine_cd_omegas(logs, tag)
+        if len(specs) > 1:
+            lc_problems.append(f"arm `{tag}` mixes several adapters / topologies across its summaries: " + "; ".join("/".join(sp) for sp in specs))
+        ck = "—" if not specs else ("**MIXED**" if len(specs) > 1 else f"`{specs[0][2]}`")
+        rows.append([f"`{tag}`", lab, f"`{plain}`", f"{omega:g} / {LOOPCD_REF}", "/".join(f"{o:g}" for o in omegas) or "—", "/".join(refs) or "—",
+                     "; ".join(f"{k}: {','.join(v)}" for k, v in eng.items()) or "—", ck, str(n_sum)])
+    lines.append(md_table(["arm", "label", "plain arm (same adapter, depth)", "ω / reference pass (protocol)", "ω recorded in summaries", "reference pass recorded",
+                           "cd_omega in the plugin's load lines (step log)", "adapter checkpoint", "summaries found"], rows, ["---"] * 8 + ["---:"]))
+    lines.append("\nThe summaries record two ω values per arm by design: the protocol's for thinking-mode suites and 0 for the direct-answer suites.\n")
+
+    def cell(s: Optional[dict], suite: str) -> str:
+        v = score_of(s)
+        if v is None:
+            return "—"
+        flag = ("" if s.get("_complete", True) else " ⚠") + (" (regex)" if (suite in LLM_READ_SUITES and s.get("_llm") is None) else "")
+        return f"{v:.1f}{flag}"
+
+    def delta(a: Optional[dict], b: Optional[dict]) -> str:
+        va, vb = score_of(a), score_of(b)
+        return "—" if va is None or vb is None else f"{vb - va:+.1f}"
+
+    head = ["benchmark"]
+    for tag, lab, plain, omega in LOOPCD_ARMS:
+        plab = dict(ARMS)[plain]
+        head += [plab, f"{lab} (ω {omega:g})", f"Δ LoopCD − {plab}"]
+    rows = []
+    for suite, label, _note in all_rows:
+        cells = [label]
+        for tag, _lab, plain, _omega in LOOPCD_ARMS:
+            a, b = summaries.get((suite, plain)), lc.get((suite, tag))
+            cells += [cell(a, suite), cell(b, suite), delta(a, b)]
+        rows.append(cells)
+    lines.append("Accuracy / score (%), pinned grader where one is involved; flags as in the headline table:\n")
+    lines.append(md_table(head, rows, ["---"] + ["---:"] * (len(head) - 1)))
+    rows = []
+    for suite, label, _note in all_rows:
+        cells = [label]
+        for tag, _lab, plain, _omega in LOOPCD_ARMS:
+            for s in (summaries.get((suite, plain)), lc.get((suite, tag))):
+                mt = None if s is None else s.get("mean_tokens")
+                cells.append("—" if mt is None else f"{mt:,.0f}")
+        rows.append(cells)
+    head2 = ["benchmark"]
+    for tag, lab, plain, omega in LOOPCD_ARMS:
+        head2 += [dict(ARMS)[plain], f"{lab}"]
+    lines.append("\nMean new tokens per item (LoopCD-Hidden changes output length, so lengths are reported beside the scores):\n")
+    lines.append(md_table(head2, rows, ["---"] + ["---:"] * (len(head2) - 1)))
+    rows = []
+    for tag, lab, plain, _omega in LOOPCD_ARMS:
+        a, b = summaries.get(("healthbench_professional", plain)), lc.get(("healthbench_professional", tag))
+        a2, b2 = second.get(("healthbench_professional", plain)), lc_second.get(("healthbench_professional", tag))
+        rows.append([lab, fmt(score_of(a)), fmt(score_of(b)), delta(a, b), fmt(score_of(a2)), fmt(score_of(b2)), delta(a2, b2)])
+    lines.append("\nHealthBench Professional (%) under both graders, LoopCD off → on:\n")
+    lines.append(md_table(["pair", f"{JUDGE_SHORT}: off", f"{JUDGE_SHORT}: on", "Δ", f"{SG['short']}: off", f"{SG['short']}: on", "Δ"], rows, ["---"] + ["---:"] * 6))
+    rows = []
+    for suite in LLM_READ_SUITES:
+        for tag, lab, _plain, _omega in LOOPCD_ARMS:
+            s = lc.get((suite, tag))
+            k1 = (s or {}).get("_llm")
+            k2 = lc_second.get((suite, tag))
+            if not s:
+                continue
+            rows.append([suite, lab, fmt((k1 or {}).get("llm_acc_pct")), fmt((k2 or {}).get("llm_acc_pct")), fmt(s.get("acc_pct_regex", s.get("acc_pct") if k1 is None else None)),
+                         "—" if not k1 else f"{k1.get('agreement')}/{k1.get('n')}"])
+    if rows:
+        lines.append("\nFinal-answer extraction for the LoopCD arms (accuracy %, both readers and the regex scorer):\n")
+        lines.append(md_table(["suite", "arm", f"{JUDGE_SHORT} acc", f"{SG['short']} acc", "regex acc", "primary vs regex"], rows, ["---", "---"] + ["---:"] * 4))
+    if lc_problems:
+        lines.append("\n### LoopCD completeness and protocol checks\n")
+        lines.extend(f"* {p}" for p in lc_problems)
+    return "\n".join(lines)
+
+
 # ----------------------------------------------------------------------------- chart
 SVG_W = 1060
 BG_PANEL, BG_PANEL_ALT, BORDER, GRIDC = "#111A2E", "#16223B", "#28395E", "#1E2D4D"
@@ -821,9 +960,17 @@ def main() -> None:
     bench, runs, data, logs, parity, out = Path(args.bench), Path(args.runs), Path(args.data), Path(args.logs), Path(args.parity), Path(args.out)
     out.mkdir(parents=True, exist_ok=True)
     arms = [a for a, _ in ARMS]
-    summaries, problems = load_summaries(bench, arms)
+    loopcd_arms = [t for t, *_ in LOOPCD_ARMS]
+    summaries, problems = load_summaries(bench, arms, quiet_skip=loopcd_arms)
     second, second_problems = load_second_grader(bench, arms)
     problems.extend(second_problems)
+    for (suite, arm), s in sorted(summaries.items()):   # the three main arms always run with LoopCD off
+        if float(s.get("cd_omega") or 0.0) != 0.0:
+            problems.append(f"`{suite}` / `{arm}`: summary records cd_omega={s.get('cd_omega')} (the main arms run with LoopCD off)")
+    lc, lc_problems = load_summaries(bench, loopcd_arms, quiet_skip=arms)
+    lc_second, lc_second_problems = load_second_grader(bench, loopcd_arms)
+    lc_problems.extend(lc_second_problems)
+    lc_problems.extend(check_loopcd_summaries(summaries, lc))
     chart_rows, ref_rows = benchmark_rows(summaries)
     all_rows = chart_rows + ref_rows
 
@@ -850,6 +997,16 @@ def main() -> None:
         if s.get("_llm_path"):
             shutil.copy2(s["_llm_path"], dst.parent / Path(s["_llm_path"]).name)
     for (suite, arm), s in sorted(second.items()):
+        dst = raw / arm / f"second_grader_{SECOND_GRADER}" / Path(s["_path"]).name
+        dst.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copy2(s["_path"], dst)
+    for (suite, arm), s in sorted(lc.items()):
+        dst = raw / arm / Path(s["_path"]).name
+        dst.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copy2(s["_path"], dst)
+        if s.get("_llm_path"):
+            shutil.copy2(s["_llm_path"], dst.parent / Path(s["_llm_path"]).name)
+    for (suite, arm), s in sorted(lc_second.items()):
         dst = raw / arm / f"second_grader_{SECOND_GRADER}" / Path(s["_path"]).name
         dst.parent.mkdir(parents=True, exist_ok=True)
         shutil.copy2(s["_path"], dst)
@@ -906,7 +1063,8 @@ def main() -> None:
               "checks the plugin's T=1 path against it). `loop_t2` and `loop_t3` are **separate adapters**, each trained at a single depth (every step at "
               "T=2, respectively T=3) with the released adapter's recipe on the same self-distilled data and served at that depth. The base weights are "
               "untouched and no LoRA is trained, so every arm-vs-stock difference is the effect of the trained recurrence (workspace entry + four "
-              "cross-pass mixers at L15/19/23/27) at that depth. One vLLM engine per topology; LoopCD omega 0.0 (plain T-pass refinement, what was trained).\n")
+              "cross-pass mixers at L15/19/23/27) at that depth. One vLLM engine per topology; LoopCD omega 0.0 for these three arms (plain T-pass "
+              "refinement, what was trained); the LoopCD arms, the same adapters with inference-time LoopCD-Hidden on, have a section of their own below.\n")
 
     md.append("## Headline table (accuracy / score, %)\n")
     head = ["benchmark", "protocol"] + [lab for _a, lab in ARMS] + ["Δ 2x−stock", "Δ 3x−stock", "Δ 3x−2x"]
@@ -1005,6 +1163,9 @@ def main() -> None:
     md.append(f"## Second grader ({SG['label']})\n")
     md.append(second_grader_section(summaries, second, bench, arms))
     md.append("")
+    md.append("## LoopCD arms (inference-time LoopCD-Hidden on the trained adapters)\n")
+    md.append(loopcd_section(summaries, lc, second, lc_second, all_rows, logs, lc_problems))
+    md.append("")
     md.append("## Protocol\n")
     md.append("* Sampling follows the Qwen4-35B-A3B model card: thinking mode temperature 1.0 / top_p 0.95 / top_k 20; direct (non-thinking) mode "
               "temperature 0.7 / top_p 0.80 / top_k 20 / presence 1.5; reference suites use the vendored suite's own temperature (greedy for direct suites). "
@@ -1013,7 +1174,8 @@ def main() -> None:
     md.append("* Engine (identical for every arm): vLLM `qwen4` build, BF16 weights, one GPU, `compilation_config={mode:0, cudagraph_mode:FULL_DECODE_ONLY}`, "
               "`gdn_prefill_backend=triton`, FP8 indexer KV, PLE n-gram table on host/disk, no prefix caching, seed 0; the OpenAI server runs with "
               "`--tokenizer-mode qwen4` for every arm. The loop arms load the vendored `LoopedQwen4MoeForCausalLM` plugin (upstream 33bc0da) "
-              "(`VLLM_LOOPED_CKPT`, `VLLM_LOOPED_NUM_PASSES`, `VLLM_LOOPED_CD_OMEGA=0.0`); the stock arm runs vLLM's own Qwen4 classes.")
+              "(`VLLM_LOOPED_CKPT`, `VLLM_LOOPED_NUM_PASSES`, `VLLM_LOOPED_CD_OMEGA=0.0`; the LoopCD arms start with the arm's omega and "
+              "`VLLM_LOOPED_CD_REF=first` and set omega per batch, thinking-mode generation only); the stock arm runs vLLM's own Qwen4 classes.")
     md.append(f"* LLM grading: `{JUDGE_MODEL}` via OpenRouter, provider pinned to {JUDGE_PROVIDER}, `reasoning_effort={JUDGE_EFFORT}` (the highest level), "
               "endpoint-default sampling, a deterministic seed per call, every call logged with response id, usage and cost; the key is handed to processes on "
               "stdin and never enters the grader sandbox. No verdict anywhere in this study comes from Qwen4, and no model other than the stock Qwen4-35B-A3B "
@@ -1031,7 +1193,8 @@ def main() -> None:
         md.append("")
     (out / "RESULTS.md").write_text("\n".join(md) + "\n", encoding="utf-8")
     print(f"[results] wrote {out / 'RESULTS.md'}, {out / 'chart.png'}, {len(list(raw.rglob('*')))} raw files; {len(summaries)} (suite, arm) summaries "
-          f"over {len(all_rows)} benchmarks x {len(ARMS)} arms; {len(problems)} completeness / protocol problem(s)")
+          f"over {len(all_rows)} benchmarks x {len(ARMS)} arms; {len(problems)} completeness / protocol problem(s); LoopCD arms: {len(lc)} summaries, "
+          f"{len(lc_problems)} problem(s)")
 
 
 if __name__ == "__main__":
