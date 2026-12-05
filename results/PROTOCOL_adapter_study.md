@@ -225,8 +225,8 @@ tokens to the right) act per token. Files: `/dev/shm/bench/parity/*.json`; the d
 * Every grader call carries a stable seed derived from its purpose and inputs; OpenRouter and the host do not promise
   bit-exact determinism, so every call is logged (ledgers: model, provider, response id, usage, cost, latency, request
   hash) and verdict texts are stored with the graded rows. Grader costs, pinned grader, from the full runs: HealthBench
-  ≈ $0.0017 per rubric call (≈ $1.97 per arm); answer extraction ≈ $0.00027 per row ($0.20 for the stock arm's 758 rows); second grader (GPT-5.4 low, from its smokes):
-  ≈ $0.0067 per rubric call (≈ $7.6 per arm), extraction ≈ $0.002 per row (≈ $1.6 per arm). Self-distillation, anchors and training cost GPU time only.
+  ≈ $0.0017 per rubric call (≈ $1.97 per arm); answer extraction ≈ $0.00027 per row ($0.20 for the stock arm's 758 rows); second grader (GPT-5.4 low, full runs):
+  ≈ $0.0086 per rubric call (≈ $9.75 per arm), extraction ≈ $0.002 per row ($1.50 for the stock arm's 758 rows). Self-distillation, anchors and training cost GPU time only.
 * HealthBench grading of the stock arm ran twice, and only the second pass is used. The first pass (06:43–07:05 UTC,
   per-call cap 6,144 tokens) scored 60.53 % with 9 of 1,135 rubric items unparsed: seven calls failed on all eight
   retries with `malformed SSE chunk` because the stream reader split decoded text with Python's line splitter, which
@@ -274,6 +274,12 @@ tokens to the right) act per token. Files: `/dev/shm/bench/parity/*.json`; the d
   template, not an official score. Probe: three calls, OpenAI host confirmed, identical seeds gave identical text, JSON
   mode accepted, cost at the list price ($2.50 / $15 per M tokens). Smokes: HealthBench 2 examples / 7 calls, all
   verdicts parsed, $0.047; GPQA 6 / 6 agreement, $0.013; MMLU-Pro 6 / 6, $0.010; AIME 2024 6 / 6 (5 calls), $0.016.
+  Full runs (12:50–12:55 UTC): HealthBench stock 60.45 % / loop_t2 59.54 % / loop_t3 61.35 % under GPT-5.4 low against
+  61.32 / 61.38 / 62.31 % under the pinned grader on the same responses, every verdict parsed, no re-sample, $9.55 /
+  $10.21 / $9.49 per arm ($29.25); the stock extraction read exactly the same answer as the pinned grader on every row
+  (198 / 500 / 30 / 30), $1.50. The loop arms' extraction follows as soon as their reference rows are graded by the
+  pinned grader. `scripts/make_results.py` reports the second grader in a section of its own; the chart and the
+  headline table carry the pinned grader.
 * The T=2 arm's reference-suites step was started twice; only the second start generated anything. The first (09:15 UTC)
   died while vLLM's engine core initialised, with `FileNotFoundError` on the adapter checkpoint: the trainer writes its
   checkpoints with mode 0600 and the suites run as the unprivileged grader account, so no completion was produced and no
@@ -312,11 +318,11 @@ tokens to the right) act per token. Files: `/dev/shm/bench/parity/*.json`; the d
   output stays at `/dev/shm/data/teacher_traces` for cost provenance only; no row of it enters the SFT data. The RL
   judge smokes of that segment (205 / 205 verdicts agreeing with execution per arm, a 160-prompt rollout at 790 / 800)
   are superseded by the removal of the RL stage.
-* OpenRouter spend to date ≈ $131 of the ≈ $1,000 approved: the sum of every ledgered teacher, grader, smoke and probe
-  call, the deleted Kimi teacher segment ($35.52, recorded before deletion) and the misdirected re-grade ($1.94). The
-  account's weekly usage counter reads $294; the difference is not attributable from inside this study. The loop arms'
-  extraction grading (≈ $0.40) and the second grader (≈ $28 in all: HealthBench ≈ $7.6 and extraction ≈ $1.6 per arm) are
-  the only further spend.
+* OpenRouter spend to date ≈ $162 of the ≈ $1,000 approved: the sum of every ledgered teacher, grader, smoke and probe
+  call, the deleted Kimi teacher segment ($35.52, recorded before deletion), the misdirected re-grade ($1.94) and the
+  second grader so far ($29.25 HealthBench, $1.50 stock extraction). The account's weekly usage counter read $294 before
+  the second grader; the difference is not attributable from inside this study. The loop arms' extraction grading
+  (≈ $0.40 pinned, ≈ $3 second grader) is the only further spend.
 
 ## 8. Limitations to state with the results
 

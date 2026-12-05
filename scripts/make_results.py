@@ -49,7 +49,13 @@ OWN_DEPTH_LABEL = {"loop_t2": "T=2", "loop_t3": "T=3"}
 SERVED_CKPT = "ckpt_best_alesha_v3.safetensors"
 LLM_READ_SUITES = ("gpqa_diamond", "mmlu_pro_500", "aime_2024_official", "aime_2025_official")
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from openrouter_client import JUDGE_EFFORT, JUDGE_LABEL, JUDGE_MODEL, JUDGE_PROVIDER, JUDGE_SHORT  # noqa: E402  (the pinned LLM grader)
+from openrouter_client import GRADER_PROFILES, JUDGE_EFFORT, JUDGE_LABEL, JUDGE_MODEL, JUDGE_PROVIDER, JUDGE_SHORT  # noqa: E402  (the pinned LLM grader)
+
+# The second grader (author's instruction 2026-12-05 12:44 UTC): profile `gpt54low` of scripts/openrouter_client.py, run by
+# scripts/study/grade_second_judge.sh into directories of its own (suffix `_gpt54low`).  Reported beside the primary, never
+# instead of it: the chart and the headline table carry the pinned grader; the second grader gets its own section.
+SECOND_GRADER = "gpt54low"
+SG = GRADER_PROFILES[SECOND_GRADER]
 
 # (suite key, short label, protocol note).  Keys are the `suite` strings the harnesses write.
 CHART_BENCHMARKS: List[Tuple[str, str, str]] = [
@@ -156,8 +162,8 @@ def load_summaries(bench: Path, arms: Sequence[str]) -> Tuple[Dict[Tuple[str, st
         return found, problems
     for p in sorted(bench.rglob("*.summary.json")):
         rel = p.relative_to(bench).parts
-        if any(part.startswith(SKIP_DIR_PREFIXES) for part in rel[:-1]):
-            continue
+        if any(part.startswith(SKIP_DIR_PREFIXES) or part.endswith("_" + SECOND_GRADER) for part in rel[:-1]):
+            continue   # smoke / superseded / cache directories, and the second grader's own directories (load_second_grader)
         s = read_json(p)
         if s is None:
             continue
@@ -509,6 +515,110 @@ def parity_section(bench: Path, parity: Path, runs: Path, summaries: Dict[Tuple[
     return "\n".join(lines)
 
 
+def ledger_cost_by_arm(path: Path) -> Dict[str, float]:
+    """Per-arm cost from a grader ledger (its `tag` is `<arm>::<id>::<rubric index>`); a summary's `grader_api` block is the
+    grading process's cumulative counter, so a multi-arm pass leaves the per-arm figure only in the ledger."""
+    out: Dict[str, float] = {}
+    if not path.is_file():
+        return out
+    for r in read_jsonl(path):
+        arm = str(r.get("tag") or "").split("::")[0]
+        out[arm] = out.get(arm, 0.0) + float(r.get("cost") or 0.0)
+    return out
+
+
+def load_second_grader(bench: Path, arms: Sequence[str]) -> Tuple[Dict[Tuple[str, str], dict], List[str]]:
+    """(suite, arm) -> summary written by the second grader: HealthBench under `healthbench_<profile>/`, the answer
+    extraction under `<arm>/gpqa_diamond_<profile>/` and `<arm>/ref_suites_<profile>/`.  Every summary must record the
+    profile's model, host and effort.  Missing files are reported as problems (the second grading covers every arm or none)."""
+    found: Dict[Tuple[str, str], dict] = {}
+    problems: List[str] = []
+    hb_dir = bench / f"healthbench_{SECOND_GRADER}"
+    for arm in arms:
+        p = hb_dir / f"healthbench_pro_{arm}.summary.json"
+        s = read_json(p) if p.is_file() else None
+        if s is None:
+            problems.append(f"second grader ({SG['label']}): HealthBench summary for `{arm}` missing (`{p}`)")
+        else:
+            if SG["model"] not in str(s.get("grader") or "") or f"reasoning_effort={SG['effort']}" not in str(s.get("grader") or ""):
+                problems.append(f"second grader: `{p}` was graded by `{str(s.get('grader'))[:80]}`, not {SG['model']} at {SG['effort']}")
+            if int(s.get("n") or 0) != EXPECTED_N["healthbench_professional"]:
+                problems.append(f"second grader: HealthBench `{arm}` covers {s.get('n')} examples, the suite has {EXPECTED_N['healthbench_professional']}")
+            s["_path"] = str(p)
+            found[("healthbench_professional", arm)] = s
+        for suite in LLM_READ_SUITES:
+            sub = "gpqa_diamond" if suite == "gpqa_diamond" else "ref_suites"
+            kp = bench / arm / f"{sub}_{SECOND_GRADER}" / f"{suite}_{arm}.llm_summary.json"
+            k = read_json(kp) if kp.is_file() else None
+            if k is None:
+                problems.append(f"second grader ({SG['label']}): `{suite}` / `{arm}` extraction summary missing (`{kp}`)")
+                continue
+            g = k.get("grader") or {}
+            if (g.get("model"), g.get("provider"), g.get("effort")) != (SG["model"], SG["provider"], SG["effort"]):
+                problems.append(f"second grader: `{kp}` was graded with {g}, not {SG['model']} @ {SG['provider']} at {SG['effort']}")
+            k["_path"] = str(kp)
+            k["_grades_path"] = str(kp.with_name(kp.name.replace(".llm_summary.json", ".llm_grades.jsonl")))
+            found[(suite, arm)] = k
+    return found, problems
+
+
+def _row_verdicts(path: Optional[str]) -> Dict[Any, Optional[str]]:
+    """row key -> the answer the grader read off (None = no answer), from a `*.llm_grades.jsonl`."""
+    out: Dict[Any, Optional[str]] = {}
+    if not path or not Path(path).is_file():
+        return out
+    for r in read_jsonl(Path(path)):
+        key = r.get("id") if r.get("id") is not None else r.get("i")
+        out[key] = r.get("llm_extracted")
+    return out
+
+
+def second_grader_section(summaries: Dict[Tuple[str, str], dict], second: Dict[Tuple[str, str], dict], bench: Path, arms: Sequence[str]) -> str:
+    """RESULTS.md section: the second grader's HealthBench scores beside the primary's, and its answer extraction beside the
+    primary's and the regex scorer's, with row-level agreement between the two readers."""
+    lines: List[str] = []
+    lines.append(f"Second grader: `{SG['model']}` via OpenRouter, provider pinned to {SG['provider']}, `reasoning_effort={SG['effort']}` -- the judge model and "
+                 f"effort behind the official HealthBench Professional numbers, over the public simple-evals template (OpenAI's official implementation is "
+                 f"internal, so this is still not an official score). Same responses, template, seeds and caps as the primary grader ({JUDGE_LABEL}); "
+                 f"files under `*_{SECOND_GRADER}/`. The headline table and the chart carry the primary grader.\n")
+    hb_rows = []
+    hb_cost = ledger_cost_by_arm(bench / f"healthbench_{SECOND_GRADER}" / "healthbench_llm_grader_ledger.jsonl")
+    pr_cost = ledger_cost_by_arm(bench / "healthbench" / "healthbench_llm_grader_ledger.jsonl")
+    for arm, lab in ARMS:
+        if arm not in arms:
+            continue
+        a = summaries.get(("healthbench_professional", arm))
+        b = second.get(("healthbench_professional", arm))
+        pa, pb = score_of(a), score_of(b)
+        hb_rows.append([lab, fmt(pa), fmt(pb), "—" if pa is None or pb is None else f"{pb - pa:+.1f}",
+                        "—" if not b else f"{b.get('rubric_calls')}/{b.get('unparsed_grades')}/{b.get('grader_retried_calls', '—')}",
+                        "—" if arm not in pr_cost else f"${pr_cost[arm]:.2f}", "—" if arm not in hb_cost else f"${hb_cost[arm]:.2f}"])
+    lines.append("HealthBench Professional (%), both graders on the same responses:\n")
+    lines.append(md_table(["arm", JUDGE_SHORT + " (primary)", SG["short"], "Δ second − primary", "second: calls/unparsed/re-sampled", "cost primary (ledger)", "cost second (ledger)"],
+                          hb_rows, ["---"] + ["---:"] * 6))
+    ex_rows = []
+    for suite in LLM_READ_SUITES:
+        for arm in arms:
+            s = summaries.get((suite, arm))
+            k1 = (s or {}).get("_llm")
+            k2 = second.get((suite, arm))
+            if not k1 and not k2:
+                continue
+            v1 = _row_verdicts((s or {}).get("_llm_path", "").replace(".llm_summary.json", ".llm_grades.jsonl") if s else None)
+            v2 = _row_verdicts((k2 or {}).get("_grades_path"))
+            both = [key for key in v1 if key in v2]
+            same = sum(1 for key in both if v1[key] == v2[key])
+            ex_rows.append([suite, arm, fmt((k2 or {}).get("llm_acc_pct")), fmt((k1 or {}).get("llm_acc_pct")), fmt((k1 or k2 or {}).get("prog_acc_pct")),
+                            "—" if not k2 else f"{k2.get('agreement')}/{k2.get('n')}", "—" if not both else f"{same}/{len(both)}",
+                            "—" if not k2 else str(k2.get("unparsed_or_failed_calls")), "—" if not k2 else f"${float((k2.get('api') or {}).get('cost_usd', 0)):.2f}"])
+    if ex_rows:
+        lines.append("")
+        lines.append("Final-answer extraction (accuracy %, exact match with the gold key after the reader extracts the answer):\n")
+        lines.append(md_table(["suite", "arm", SG["short"] + " acc", JUDGE_SHORT + " acc", "regex acc", "second vs regex", "same answer read (second vs primary)", "failed calls", "cost"],
+                              ex_rows, ["---", "---"] + ["---:"] * 7))
+    return "\n".join(lines)
+
+
 # ----------------------------------------------------------------------------- chart
 SVG_W = 1060
 BG_PANEL, BG_PANEL_ALT, BORDER, GRIDC = "#111A2E", "#16223B", "#28395E", "#1E2D4D"
@@ -712,6 +822,8 @@ def main() -> None:
     out.mkdir(parents=True, exist_ok=True)
     arms = [a for a, _ in ARMS]
     summaries, problems = load_summaries(bench, arms)
+    second, second_problems = load_second_grader(bench, arms)
+    problems.extend(second_problems)
     chart_rows, ref_rows = benchmark_rows(summaries)
     all_rows = chart_rows + ref_rows
 
@@ -737,6 +849,10 @@ def main() -> None:
         shutil.copy2(s["_path"], dst)
         if s.get("_llm_path"):
             shutil.copy2(s["_llm_path"], dst.parent / Path(s["_llm_path"]).name)
+    for (suite, arm), s in sorted(second.items()):
+        dst = raw / arm / f"second_grader_{SECOND_GRADER}" / Path(s["_path"]).name
+        dst.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copy2(s["_path"], dst)
     for adapter, _lab in ADAPTERS:
         sd = runs / adapter
         if not sd.is_dir():
@@ -885,6 +1001,9 @@ def main() -> None:
     md.append("")
     md.append("## Like-for-like evidence\n")
     md.append(parity_section(bench, parity, runs, summaries, arms))
+    md.append("")
+    md.append(f"## Second grader ({SG['label']})\n")
+    md.append(second_grader_section(summaries, second, bench, arms))
     md.append("")
     md.append("## Protocol\n")
     md.append("* Sampling follows the Qwen4-35B-A3B model card: thinking mode temperature 1.0 / top_p 0.95 / top_k 20; direct (non-thinking) mode "
