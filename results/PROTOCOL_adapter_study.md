@@ -48,7 +48,9 @@ section 3). Deviations, all stated so an auditor can weigh them:
 
 1. **BF16 base instead of FP8.** The article distils and trains from `Qwen/Qwen4-35B-A3B-FP8`; this instance holds
    the BF16 snapshot `849378c8db0d4537b7c6731738147378729d8920` and uses it for distillation, anchors, training and
-   serving alike (the reference loader supports BF16 experts; the FP8 repo was not downloaded).
+   serving alike (the reference loader supports BF16 experts). The official FP8 checkpoint (snapshot
+   `4d35041fcd017a5608bd83bb65388757919d029c`, 56 GiB) was downloaded on 2026-12-05 for the FP8 serving pass described
+   at the end of this section; the study's data, anchors, training and BF16 serving are unchanged by it.
 2. **One trained depth per arm** (above) and **`--select-depth T`**: `ckpt_best` and the step-60 budget guard read the
    arm's own depth (`nll_tT`, `loop_gain_tT`) instead of upstream's `nll_t3` / `loop_gain_t2` (local trainer patch,
    `third_party/loopedqwen_next/UPSTREAM.md`).
@@ -192,6 +194,29 @@ the earlier segment's MLX scripts (`scripts/setup_env.sh`, `scripts/run_v3_recip
 not called, and neither interpreter the study uses (`/opt/vllm`, `/dev/shm/venv/looptrain`; both torch 2.14.0+cu132)
 has MLX installed. The post's MLX numbers are quoted only as the claim under examination (author's reaffirmation of
 2026-12-05 ≈ 15:43 UTC: "No mlx only pytorch for everything").
+
+**FP8 serving pass (author's order of 2026-12-05 ≈ 21:40 UTC: "Can you run everything in fp8 to compare the results",
+then "You don't have to train it can you just load the trained ones with fp8?").** Every arm of the study -- stock,
+the T=2 / T=3 open-channel arms, the GLM-style arm, both LoopCD arms and both Rapid-MLX lesions -- is served a second
+time from the official FP8 checkpoint `Qwen/Qwen4-35B-A3B-FP8` (snapshot `4d35041fcd017a5608bd83bb65388757919d029c`:
+FP8 block-quantized weights in 128 × 128 blocks with dynamic FP8 activations, the PLE n-gram table stored in FP8 (19
+GiB against the BF16 snapshot's 38 GiB); the embeddings, `lm_head`, the Hyper-Connection mixers, the GatedDeltaNet
+projections, the shared experts, the MoE routers and the QSA projections stay unquantized per its
+`modules_to_not_convert`) with the SAME adapters, prompts, seeds, caps, sampling, engine settings and graders; nothing
+is retrained. Arm grammar: the fifth field's `base=fp8` (`bench/common.py` `BASES`; tags `<arm>_fp8`; the base is part
+of the topology string, so one engine never mixes bases); every summary records `base` and `model_dir`; the in-process
+engine check (`check_base`: vLLM must have resolved quantization `fp8` from the FP8 checkpoint's config and serve that
+path, none for the BF16 snapshot) and the AutomationBench serve-log gate (vLLM's engine-init line, `quantization=fp8`
+and the served path) refuse a mismatch, and the BF16 arms' gate refuses a server that reports `quantization=fp8`. The
+PLE table is host-offloaded for both bases (the FP8 table's rows are fetched as bytes and dequantized by the layer),
+so the decode-profile rows compare weight precision and nothing else. What the pass measures: (a) stock on FP8 against
+stock on BF16 -- the quantization's own effect under this protocol; (b) each adapter arm on FP8 against the same arm
+on BF16 -- the same adapters under a train/serve mismatch, since every adapter was trained against the BF16 base's
+activations, which the parity probe quantifies first (`scripts/study/parity.sh` with `BASE=fp8`: vLLM-FP8 token-
+weighted NLL of the loop_t2 / loop_t3 / glm_t2 / reference adapters at their depth against the trainer's BF16 probe,
+beside the BF16 vLLM figure already recorded in §6). The article's numbers come from the FP8 repo, so the FP8 stock
+row is also the closest in-protocol counterpart of the published chart (§8 states why it is still not a reproduction).
+Launcher `scripts/study/fp8_arm.sh parity <adapter> | sweep <arm> | finish <arm> | profile` (run record in §7).
 
 ## 2. Data: self-distillation (the article's recipe)
 
@@ -789,6 +814,35 @@ tokens to the right) act per token. Files: `/dev/shm/bench/parity/*.json`; the d
   effect is the committed diff), nor were copies identical to tracked launchers or earlier drafts of tracked files. A
   file-mode drift in the main checkout (`scripts/make_results.py` installed as 755 against the index's 644) was
   corrected before the push.
+* **Real-key rerun, T=3 (read 22:07 UTC).** The loop_t3 real-key run (GPU 3, port 8006, 11:46:36–22:07:17 UTC, 9.61 h)
+  scored 303/600 = 50.5 % (mean task score 82.81 %; 22 in-world OpenAI calls, 0 key errors, 1 task still aborted after
+  the retry pass, mean 8,934 output tokens and 15.07 steps per task). `loop_t3/automationbench.realkey/` was moved to
+  `loop_t3/automationbench/` at 22:09 UTC (no process held it open; the placeholder-key run stays under
+  `loop_t3/_superseded_dummykey_401/`). The three main arms' AutomationBench rows are complete and all from real-key
+  runs: stock 318/600 = 53.0 % (84.12 %), T=2 307/600 = 51.2 % (84.60 %), T=3 303/600 = 50.5 % (82.81 %). The
+  abl_qsa8k AutomationBench run queued behind it started on GPU 3 (port 8015) at 22:08:14 UTC; its serve log carries
+  the budget evidence (`QSA indexer budget 8192 tokens in effect`, 22:08:28 UTC) and the smoke request parsed a tool
+  call.
+* **loopcd_t3 fully graded (21:54:19 UTC).** The second grader finished the T=3 LoopCD arm: HealthBench 59.75 %
+  against the pinned grader's 60.79 %; extraction GPQA 84.34 %, MMLU-Pro-500 81.8 %, AIME 2024 96.67 %, AIME 2025
+  93.33 % -- the same four figures as the pinned grader's extraction ("LOOPCD ARM FINISHED loopcd_t3 rc=0"). The
+  finisher's hbgrade pass also graded the PLE-off arm's HealthBench responses with the pinned grader (summary written
+  21:46:59 UTC): 11.01 % over the 525 prompts, against stock's 61.3 % -- the same collapse as its GPQA and
+  AutomationBench rows.
+* **FP8 serving pass (order of ≈ 21:40 UTC; design at the end of §1).** Implementation commits e72aa71 (the `base=fp8`
+  arm option, evidence gates, provenance fields, `parity.sh BASE=fp8`, `scripts/study/fp8_arm.sh`,
+  `tests/test_fp8_cpu.py`), 4d2b44d (the parity probe records the served checkpoint) and fd182f2 (the PLE table host-
+  offloaded for both bases; the earlier rule kept it on the GPU for a checkpoint with a `quantization_config`, written
+  on 2026-12-04 before any quantized checkpoint was on the instance -- no arm ran that path), all installed in the
+  main checkout and pushed; the CPU tests pass. The FP8 checkpoint was verified complete against the Hub metadata (55
+  files, 56.0 GiB, 0 problems) before any job. Chain (scratchpad `fp8_chain.sh`, started 22:13:47 UTC; log
+  `fp8_chain.log`): on GPU 7 after the glm_t2 reference sweep, the smoke = `fp8_arm.sh parity loop_t2` (the stock and
+  the looped engine on the FP8 checkpoint; nothing is queued if it fails); then a queue over free GPUs (memory < 1 GB
+  and not held by a chain job), one job per GPU, in the order gpqa,hb,ref sweeps of stock, loop_t2, loop_t3, glm_t2,
+  loopcd_t2, loopcd_t3, abl_nople, abl_qsa8k (each followed by its grading, which releases the GPU first), the loop_t3
+  / glm_t2 / reference parities, the decode-profile rows (stock, both lesions, loop_t2, loop_t3, glm_t2, stock with
+  its MTP head), then AutomationBench for the eight arms (ports 8016–8023; abl_nople last, its BF16 result being ≈ 0).
+  No running job is stopped for it; expected grader spend ≈ $20–30 per arm.
 
 ## 8. Limitations to state with the results
 
@@ -812,7 +866,10 @@ trained without them would score, the QSA arm keeps the indexer's cost, and the 
 The decode profile is one GPU and one serving stack (vLLM with CUDA graphs) at batch size 1, so its absolute numbers
 are not comparable with the post's Apple-silicon / MLX figures; the kernel-time attribution by kernel name leaves an
 unattributed remainder that is reported; and each lesion arm is, like every other arm, one generation run per
-benchmark.
+benchmark. The FP8 serving pass serves adapters trained against the BF16 base on FP8 weights -- a train/serve mismatch
+that the parity probe quantifies, not an adapter trained on the FP8 base -- and its stock row, though it serves the
+article's checkpoint, still runs this study's harnesses, prompts, caps and graders rather than the article's (§5.5),
+so it is a counterpart of the published chart, not a reproduction; each FP8 arm is one generation run per benchmark.
 
 ## 9. Results
 
