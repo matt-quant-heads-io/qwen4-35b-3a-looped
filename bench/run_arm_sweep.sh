@@ -173,6 +173,15 @@ for step in ${STEPS//,/ }; do
         done
       fi
       chown -R grader:grader "${out}"
+      # The suites run as the unprivileged grader, and the trainer writes its checkpoints 0600: make the arm's adapter
+      # (and sidecar) readable by that account, or stop here instead of failing inside vLLM's engine start.
+      if [[ "${MODE}" != stock && -n "${CKPT}" && "${CKPT}" != none ]]; then
+        for f in "${CKPT}" "${CKPT%.safetensors}.json"; do
+          [[ -f "${f}" ]] || continue
+          runuser -u grader -- test -r "${f}" || { log "ref: ${f} was $(stat -c %A "${f}"); making it readable by the grader"; chmod a+r "${f}"; }
+        done
+        runuser -u grader -- test -r "${CKPT}" || die "ref: ${CKPT} is not readable by the grader sandbox"
+      fi
       lock_gpu
       CUDA_VISIBLE_DEVICES="${GPU}" run "${LOGS}/bench_ref_${TAG}.log" scripts/as_grader.sh "${PY}" -u bench/ref_suites.py --arms "${ARM}" --out "${out}"
       unlock_gpu
