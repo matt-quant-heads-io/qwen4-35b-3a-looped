@@ -537,6 +537,32 @@ tokens to the right) act per token. Files: `/dev/shm/bench/parity/*.json`; the d
   `abl_nople` gpqa,hb,ref sweep on GPU 4 (port 8012), its grading (`finish nople`: pinned grader under the grading
   lock, then the second grader) and, after the dense sweep ends, `finish denseqsa`. Outcomes (smoke verdict, times,
   any fallback) are appended here as they happen.
+  **Revision and first smoke (15:46–15:50 UTC).** GPU 6 came free at 15:46 UTC when the loop_t3 reference sweep ended
+  (it stays free until the GLM chain's AutomationBench queue takes it at `GLM_T2_READY`, expected ≈ 17:10 UTC), so the
+  waiting chain (pid 629744, idle in its wait loop) was stopped and revision 2 (pid 638695) ran the smoke on GPU 6 at
+  once (15:48:30 UTC). It failed on both switches and queued nothing: (1) the `qsa_budget=dense` engine (budget 69,632
+  = 17,408 blocks) died in vLLM's warm-up with `persistent_topk supports k=512, k=1024, or k=2048, got k=17408` --
+  this build's top-k kernels take 512, 1,024 or 2,048 blocks of 4 tokens, i.e. budgets 2,048 / 4,096 / 8,192, so a
+  budget covering the 24,576–69,632-token contexts is impossible without new kernels; (2) the `ple=off` engine built
+  with the patch in effect (plugin line `[qwen4_ablation] PLE n-gram contribution ablated` at 15:50:10 UTC) but the
+  harness's worker read-back passed a Python callable to `collective_rpc`, which vLLM refuses without pickle-based
+  serialisation (`Object of type <class 'function'> is not serializable`; the study never enables
+  `VLLM_ALLOW_INSECURE_SERIALIZATION`). The stock engine built and generated normally (35 s). The same read-back
+  defect had made the LoopCD arms' ω read-back "unavailable" in every LoopCD step log (caught, never fatal); their ω
+  evidence is the plugin's adapter-load lines. The failed run's JSON is kept as
+  `_smoke_ablation/ablation_smoke.failed_v2_1548utc.json` and its verdict lines in `ablation_chain.v2.log` (the rerun
+  overwrites `smoke_ablation.log`). Fixes (commits 0ae273a `vendor(loopedqwen)` and 6370c66 `study:`, installed into
+  main by the same atomic procedure at 16:02 UTC, pushed): the QSA arm is `abl_qsa8k` (`qsa_budget=8192`, the largest
+  supported budget: dense attention for sequences up to 8,192 tokens, four times the sparse budget beyond, indexer
+  kept; §1), and the read-backs are string-named methods of the plugin's worker extension (`qwen4_ablation_state`,
+  `qwen4_tensor_inventory`, `loop_cd_state`), attached to every engine. The relaunched chain (revision 3, pid 645034;
+  log `ablation_chain.log`; the earlier attempts' logs are `ablation_chain.v1.log` / `ablation_chain.v2.log`) started
+  at 16:03:07 UTC with the GLM trainer at step 115: the smoke on GPU 6 first (8,192-budget engine at 69,632 context,
+  stock, PLE-off); on a pass the `abl_qsa8k` gpqa,hb,ref sweep is queued on GPU 2 behind the loopcd_t3 sweep (port
+  8013), the `abl_nople` and `abl_qsa8k` AutomationBench runs on GPUs 1 / 3 behind the loop-arm real-key runs (ports
+  8014 / 8015), decode-profile rows run on GPU 6 only while the GLM trainer is alive at step ≤ 180 and `GLM_T2_READY`
+  is absent, and the remaining rows, the `abl_nople` gpqa,hb,ref sweep (GPU 4, port 8012) and the grading follow after
+  the loopcd_t2 sweep. Outcomes are appended here.
 * The T=2 arm's reference-suites step was started twice; only the second start generated anything. The first (09:15 UTC)
   died while vLLM's engine core initialised, with `FileNotFoundError` on the adapter checkpoint: the trainer writes its
   checkpoints with mode 0600 and the suites run as the unprivileged grader account, so no completion was produced and no
