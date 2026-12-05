@@ -1,14 +1,14 @@
 #!/usr/bin/env python3
-"""Serving-side half of the MLX-trainer vs vLLM-plugin parity probe (run with /opt/vllm/bin/python).
+"""Serving-side half of the PyTorch-trainer vs vLLM-plugin parity probe (run with /opt/vllm/bin/python).
 
-Scores the token sequences dumped by bench/parity_probe_mlx.py through the benchmark engine
+Scores the token sequences dumped by bench/parity_probe_torch.py through the benchmark engine
 (bench/common.py build_engine: the same plugin, settings and adapter hot-swap the benchmarks use) with
 teacher forcing: `prompt_logprobs` gives the log-probability of every actual token, so the held-out NLL over
-the supervised span (positions prompt_len .. L-1) is directly comparable with the trainer's val.jsonl
-numbers. One topology per run (stock / control / looped T).
+the supervised span (positions prompt_len .. L-1) is directly comparable with the trainer's held-out NLL
+(metrics.jsonl / ckpt_best sidecar). One topology per run (stock / looped T).
 
-  CUDA_VISIBLE_DEVICES=1 /opt/vllm/bin/python bench/parity_probe_vllm.py --items /dev/shm/bench/parity/mlx_loop.json \
-      --arms "loop_t2|looped|2|<ckpt>" --out /dev/shm/bench/parity/vllm_t2.json
+  CUDA_VISIBLE_DEVICES=1 /opt/vllm/bin/python bench/parity_probe_vllm.py --items /dev/shm/bench/parity/torch_loop_t2.json \
+      --arms "loop_t2|looped|2|<ckpt>" --out /dev/shm/bench/parity/vllm_loop_t2.json
 """
 from __future__ import annotations
 
@@ -25,7 +25,7 @@ from common import DEFAULT_MODEL, activate_arm, build_engine, parse_arms  # noqa
 def main() -> None:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--model", default=DEFAULT_MODEL)
-    ap.add_argument("--items", required=True, help="bench/parity_probe_mlx.py output (its `items` carry ids + prompt_len)")
+    ap.add_argument("--items", required=True, help="bench/parity_probe_torch.py output (its `items` carry ids + prompt_len)")
     ap.add_argument("--arms", nargs="+", required=True, help="tag|mode|passes|ckpt (one topology per run)")
     ap.add_argument("--out", required=True)
     ap.add_argument("--gpu-mem", type=float, default=0.90)
@@ -57,7 +57,7 @@ def main() -> None:
                 d = plp[t]
                 assert d is not None and ids[t] in d, f"no logprob for position {t}"
                 nlls.append(-float(d[ids[t]].logprob))
-            per.append({"i": it["i"], "n_tokens": len(nlls), "nll": sum(nlls) / len(nlls), "nll_sum": sum(nlls), "mlx": {k: it[k] for k in ("nll_d1", "nll_t2", "nll_t3")}})
+            per.append({"i": it["i"], "n_tokens": len(nlls), "nll": sum(nlls) / len(nlls), "nll_sum": sum(nlls), "trainer_live": {k: it[k] for k in ("nll_d1", "nll_t2", "nll_t3")}})
             tot_nll += sum(nlls)
             tot_tok += len(nlls)
         results[arm.tag] = {

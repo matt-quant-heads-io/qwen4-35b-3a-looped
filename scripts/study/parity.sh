@@ -1,0 +1,42 @@
+#!/bin/bash
+# Trainer / serving parity for one adapter: the PyTorch trainer's held-out NLL (from the stored anchors and with the
+# prelude run live) against the vLLM serving plugin's teacher-forced NLL on identical token ids, plus the causality
+# test. Three runs on one GPU, one after the other (each builds its own model / engine):
+#   1. bench/parity_probe_torch.py   (trainer venv)  -> $P/torch_<adapter>.json
+#   2. bench/parity_probe_vllm.py    stock topology  -> $P/vllm_stock_<adapter>.json   (plugin-free engine, T=1)
+#   3. bench/parity_probe_vllm.py    looped topology -> $P/vllm_<adapter>.json         (plugin, adapter at its depth)
+#   4. bench/parity_summary.py                        -> $P/summary_<adapter>.json     (table read by the results)
+# Runs from the MAIN checkout.   Usage: GPU=<i> ADAPTER=<ref|loop_t2|loop_t3> scripts/study/parity.sh
+set -euo pipefail
+cd /workspace/qwen4-35b-3a-looped || exit 2
+GPU=${GPU:?set GPU=<index>}; ADAPTER=${ADAPTER:?set ADAPTER=ref|loop_t2|loop_t3}
+P=/dev/shm/bench/parity; L=/dev/shm/logs/adapter_study; A=/dev/shm/data/anchors_b12
+PY_TRAIN=/dev/shm/venv/looptrain/bin/python; PY_VLLM=/opt/vllm/bin/python
+export PYTHONPATH=/workspace/qwen4-35b-3a-looped/third_party/loopedqwen_next/src HF_HOME=/dev/shm/hf HF_HUB_OFFLINE=1
+case "$ADAPTER" in
+  ref)     CK=/dev/shm/hf/ref_adapter/ckpt_best_alesha_v3.safetensors; T=3; TAG=ref_t3 ;;
+  loop_t2) CK=/dev/shm/runs/adapter_study/loop_t2/ckpt_best_alesha_v3.safetensors; T=2; TAG=loop_t2 ;;
+  loop_t3) CK=/dev/shm/runs/adapter_study/loop_t3/ckpt_best_alesha_v3.safetensors; T=3; TAG=loop_t3 ;;
+  *) echo "unknown ADAPTER $ADAPTER"; exit 2 ;;
+esac
+[[ -f "$CK" && -f "${CK%.safetensors}.json" ]] || { echo "adapter + sidecar missing: $CK"; exit 3; }
+[[ -d "$A/val" || -d "$A" ]] || { echo "anchor store $A missing (run scripts/study/build_rows_and_anchors.sh first)"; exit 3; }
+used=$(nvidia-smi --query-gpu=memory.used --format=csv,noheader,nounits -i "$GPU" | tr -d ' '); (( used < 1000 )) || { echo "GPU $GPU busy (${used} MiB)"; exit 3; }
+mkdir -p "$P" "$L"
+ts() { date -u +%FT%TZ; }
+echo "[$(ts)] parity for $ADAPTER ($CK, T=$T) on GPU $GPU; main HEAD $(git rev-parse --short HEAD)"
+echo "[$(ts)] 1/4 trainer probe"
+CUDA_VISIBLE_DEVICES=$GPU "$PY_TRAIN" -u bench/parity_probe_torch.py --ckpt "$CK" --anchor-store "$A" --core-start 12 --depths 1,2,3 \
+  --out "$P/torch_$ADAPTER.json" > "$L/parity_torch_$ADAPTER.log" 2>&1
+grep -E 'token-weighted|causality item' "$L/parity_torch_$ADAPTER.log" | cut -c1-300
+echo "[$(ts)] 2/4 vLLM stock topology"
+CUDA_VISIBLE_DEVICES=$GPU "$PY_VLLM" -u bench/parity_probe_vllm.py --items "$P/torch_$ADAPTER.json" --arms "stock|stock|1|none" \
+  --out "$P/vllm_stock_$ADAPTER.json" > "$L/parity_vllm_stock_$ADAPTER.log" 2>&1
+grep -E '^\[parity-vllm\]' "$L/parity_vllm_stock_$ADAPTER.log" | cut -c1-200
+echo "[$(ts)] 3/4 vLLM looped topology"
+CUDA_VISIBLE_DEVICES=$GPU "$PY_VLLM" -u bench/parity_probe_vllm.py --items "$P/torch_$ADAPTER.json" --arms "$TAG|looped|$T|$CK" \
+  --out "$P/vllm_$ADAPTER.json" > "$L/parity_vllm_$ADAPTER.log" 2>&1
+grep -E '^\[parity-vllm\]|Loaded .* adapters' "$L/parity_vllm_$ADAPTER.log" | cut -c1-240
+echo "[$(ts)] 4/4 summary"
+"$PY_VLLM" -I bench/parity_summary.py --torch "$P/torch_$ADAPTER.json" --vllm "$P/vllm_stock_$ADAPTER.json" "$P/vllm_$ADAPTER.json" --out "$P/summary_$ADAPTER.json"
+echo "[$(ts)] PARITY DONE $ADAPTER"
