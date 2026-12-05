@@ -229,6 +229,13 @@ tokens to the right) act per token. Files: `/dev/shm/bench/parity/*.json`; the d
   same grader) scored 61.2 % with 0 unparsed items, 1 re-sample and 0 failed calls ($5.78); the first pass is kept
   under `/dev/shm/bench/adapter_study/healthbench/_superseded_cap6144_streambug/` (summary, grades, grader calls,
   log). The loop arms are graded once, with the fixed reader and the 16,384 cap, so all three arms share one setting.
+* The T=2 arm's reference-suites step was started twice; only the second start generated anything. The first (09:15 UTC)
+  died while vLLM's engine core initialised, with `FileNotFoundError` on the adapter checkpoint: the trainer writes its
+  checkpoints with mode 0600 and the suites run as the unprivileged grader account, so no completion was produced and no
+  score is affected. Both arms' checkpoints were made world-readable (`chmod a+r`) and the step was restarted at 09:46 UTC
+  with the same settings; `bench/run_arm_sweep.sh` now checks the adapter's readability before the step. The failed
+  attempt's logs are kept beside the sweep logs as `*_loop_t2*.failed_0916_adapter_unreadable.log`, and the appended
+  `bench_ref_loop_t2.log` holds both attempts.
 * Keys: `OPENROUTER_API_KEY` is read only by `scripts/openrouter_env.sh` and handed to processes on stdin; `HF_TOKEN`
   only by `scripts/hf_env.sh`; neither enters the grader sandbox environment, argv or any log.
 * **Discarded first segment (Kimi K3.1 Pro).** The study first ran with `moonshotai/kimi-k3.1-pro` (provider Moonshot
