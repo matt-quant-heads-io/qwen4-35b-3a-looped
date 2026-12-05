@@ -1,9 +1,9 @@
 #!/bin/bash
 # Everything that follows ONE loop arm's training, started while the trainer is still running: wait for it to exit,
 # `run_adapter_study.sh gate <T>` (stop unless PASS), parity on PGPU (scripts/study/parity.sh, in the background), the two
-# generation sweeps on GPUS with PORT (bench_one_arm.sh), then finish_one_arm.sh for the LLM-graded steps once no other
-# finish_one_arm.sh is running (two hbgrade steps must never overlap). Each piece keeps its own refusals (parity.sh: busy
-# GPU; bench_one_arm.sh: a sweep already running). Background job: notifies on exit. Runs from the MAIN checkout.
+# generation sweeps on GPUS with PORT (bench_one_arm.sh), then finish_one_arm.sh for the LLM-graded steps (it waits for the
+# sweeps and serialises grading with a file lock). Each piece keeps its own refusals (parity.sh: busy GPU; bench_one_arm.sh:
+# a sweep already running). Background job: notifies on exit. Runs from the MAIN checkout.
 #   Usage: PGPU=2 GPUS=6,7 PORT=8003 scripts/study/arm_tail.sh 3
 set -uo pipefail
 cd /workspace/qwen4-35b-3a-looped || exit 2
@@ -27,8 +27,7 @@ GPU=$PGPU ADAPTER=loop_t$T scripts/study/parity.sh > "$LOGS/parity_loop_t$T.log"
 ppid=$!
 echo "[$(ts)] parity for loop_t$T launched on GPU $PGPU (pid $ppid; log $LOGS/parity_loop_t$T.log)"
 GPUS=$GPUS PORT=$PORT scripts/study/bench_one_arm.sh "$T" || { echo "[$(ts)] bench_one_arm.sh $T failed"; wait "$ppid"; exit 1; }
-sleep 120
-while pgrep -f '^[^ ]*bash [^ ]*finish_one_arm\.sh [23]$' >/dev/null; do sleep 60; done
+sleep 30
 echo "[$(ts)] starting finish_one_arm.sh $T (log $LOGS/finish_loop_t$T.log)"
 scripts/study/finish_one_arm.sh "$T" > "$LOGS/finish_loop_t$T.log" 2>&1; rc=$?
 tail -n 4 "$LOGS/finish_loop_t$T.log" | cut -c1-200

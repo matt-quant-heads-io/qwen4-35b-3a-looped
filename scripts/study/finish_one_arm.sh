@@ -4,8 +4,8 @@
 # for this arm) and hbgrade (grades every HealthBench responses file that has no summary yet; the generate step writes an
 # arm's responses file only once all of its responses are complete, but not atomically, so hbgrade waits until no
 # HealthBench generation is running). Both steps skip work that is already graded, so running finish_bench.sh afterwards
-# is a no-op for this arm. Only one instance runs at a time (two hbgrade steps would grade the same file twice).
-# Background job: notifies on exit. Runs from the MAIN checkout.
+# is a no-op for this arm. The grading phase holds a file lock shared with finish_bench.sh, so two graders never run at
+# once (two hbgrade steps would grade the same file twice). Background job: notifies on exit. Runs from the MAIN checkout.
 #   Usage: scripts/study/finish_one_arm.sh 2
 set -uo pipefail
 cd /workspace/qwen4-35b-3a-looped || exit 2
@@ -14,8 +14,6 @@ R=/dev/shm/runs/adapter_study
 T=${1:?usage: $0 <2|3>}
 [[ "$T" == 2 || "$T" == 3 ]] || { echo "T must be 2 or 3"; exit 2; }
 ts() { date -u +%FT%TZ; }
-others=$(pgrep -f '^[^ ]*bash [^ ]*finish_one_arm\.sh [23]$' | grep -vx "$$" || true)   # real script processes only, not a wrapper shell quoting the name
-[[ -z "$others" ]] || { echo "another finish_one_arm.sh is running (pid $others); one at a time"; exit 3; }
 CK=$R/loop_t$T/ckpt_best_alesha_v3.safetensors
 for part in gpqa_ref hb_ab; do
   [[ -f "$LOGS/sweep_loop_t${T}_$part.log" ]] || { echo "sweep_loop_t${T}_$part.log missing (run bench_one_arm.sh $T first)"; exit 3; }
@@ -37,6 +35,9 @@ for part in gpqa_ref hb_ab; do
   grep -q 'sweep finished' "$f" 2>/dev/null || { echo "$(basename "$f") did not finish cleanly:"; tail -n 3 "$f" 2>/dev/null | cut -c1-200; rc=1; }
 done
 (( rc == 0 )) || { echo "[$(ts)] FINISH ABORTED for loop_t$T"; exit 1; }
+exec 9>"$LOGS/.grading.lock"
+flock -n 9 || { echo "[$(ts)] another grader holds $LOGS/.grading.lock; waiting"; flock 9; }
+echo "[$(ts)] grading lock acquired"
 echo "[$(ts)] llmgrade loop_t$T"
 bench/run_arm_sweep.sh --arm "loop_t$T|looped|$T|$CK" --gpu 0 --steps llmgrade 2>&1 | tail -n 3 | cut -c1-200 || rc=1
 while pgrep -f 'healthbench_pro.py generate' >/dev/null; do

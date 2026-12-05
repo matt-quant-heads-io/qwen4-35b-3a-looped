@@ -22,6 +22,8 @@ for T in 2 3; do for part in gpqa_ref hb_ab; do
   grep -q 'sweep finished' "$f" 2>/dev/null || { echo "$(basename "$f") did not finish cleanly:"; tail -n 3 "$f" 2>/dev/null | cut -c1-200; rc=1; }
 done; done
 (( rc == 0 )) || { echo "[$(ts)] FINISH ABORTED"; exit 1; }
+exec 9>"$LOGS/.grading.lock"   # shared with finish_one_arm.sh: graders run one at a time
+flock -n 9 || { echo "[$(ts)] another grader holds $LOGS/.grading.lock; waiting"; flock 9; }
 for arm in "stock|stock|1|none" "loop_t2|looped|2|$R/loop_t2/ckpt_best_alesha_v3.safetensors" "loop_t3|looped|3|$R/loop_t3/ckpt_best_alesha_v3.safetensors"; do
   echo "[$(ts)] llmgrade ${arm%%|*}"
   bench/run_arm_sweep.sh --arm "$arm" --gpu 0 --steps llmgrade 2>&1 | tail -n 3 | cut -c1-200 || rc=1
