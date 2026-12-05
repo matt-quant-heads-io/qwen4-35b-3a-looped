@@ -266,6 +266,15 @@ def load_summaries(bench: Path, arms: Sequence[str], quiet_skip: Sequence[str] =
     return found, problems
 
 
+def len_cell(s, suite: str) -> str:
+    """Length cell of the extra sections' token tables: mean new tokens / answers cut by the length cap (AutomationBench: tasks
+    aborted by the harness), as in the headline length table."""
+    if s is None or s.get("mean_tokens") is None:
+        return "—"
+    tr = s.get("aborted") if suite == "automationbench_public" else s.get("length_truncated")
+    return f"{s['mean_tokens']:,.0f} / {tr if tr is not None else '?'}"
+
+
 def score_of(s: Optional[dict]) -> Optional[float]:
     if s is None:
         return None
@@ -760,13 +769,12 @@ def loopcd_section(summaries: Dict[Tuple[str, str], dict], lc: Dict[Tuple[str, s
         cells = [label]
         for tag, _lab, plain, _omega in LOOPCD_ARMS:
             for s in (summaries.get((suite, plain)), lc.get((suite, tag))):
-                mt = None if s is None else s.get("mean_tokens")
-                cells.append("—" if mt is None else f"{mt:,.0f}")
+                cells.append(len_cell(s, suite))
         rows.append(cells)
     head2 = ["benchmark"]
     for tag, lab, plain, omega in LOOPCD_ARMS:
         head2 += [dict(ARMS)[plain], f"{lab}"]
-    lines.append("\nMean new tokens per item (LoopCD-Hidden changes output length, so lengths are reported beside the scores):\n")
+    lines.append("\nMean new tokens per item / answers cut by the length cap (AutomationBench: tasks aborted). LoopCD-Hidden changes output length, so lengths are reported beside the scores:\n")
     lines.append(md_table(head2, rows, ["---"] + ["---:"] * (len(head2) - 1)))
     rows = []
     for tag, lab, plain, _omega in LOOPCD_ARMS:
@@ -958,11 +966,10 @@ def glm_section(summaries: Dict[Tuple[str, str], dict], glm: Dict[Tuple[str, str
     for suite, label, _note in all_rows:
         cells = [label]
         for s in [summaries.get((suite, "stock"))] + [x for tag, _lab, _depth, pair in GLM_ARMS for x in (summaries.get((suite, pair)), glm.get((suite, tag)))]:
-            mt = None if s is None else s.get("mean_tokens")
-            cells.append("—" if mt is None else f"{mt:,.0f}")
+            cells.append(len_cell(s, suite))
         rows.append(cells)
     head2 = ["benchmark", stock_lab] + [x for _tag, lab, _depth, pair in GLM_ARMS for x in (dict(ARMS)[pair], lab)]
-    lines.append("\nMean new tokens per item:\n")
+    lines.append("\nMean new tokens per item / answers cut by the length cap (AutomationBench: tasks aborted):\n")
     lines.append(md_table(head2, rows, ["---"] + ["---:"] * (len(head2) - 1)))
     rows = []
     hb_arms = [("stock", stock_lab)] + [(pair, dict(ARMS)[pair]) for _t, _l, _d, pair in GLM_ARMS] + [(tag, lab) for tag, lab, _d, _p in GLM_ARMS]
@@ -1210,10 +1217,9 @@ def ablation_section(summaries: Dict[Tuple[str, str], dict], ab: Dict[Tuple[str,
     for suite, label, _note in all_rows:
         cells = [label]
         for s in [summaries.get((suite, "stock"))] + [ab.get((suite, tag)) for tag, *_ in ABLATION_ARMS]:
-            mt = None if s is None else s.get("mean_tokens")
-            cells.append("—" if mt is None else f"{mt:,.0f}")
+            cells.append(len_cell(s, suite))
         rows.append(cells)
-    lines.append("\nMean new tokens per item:\n")
+    lines.append("\nMean new tokens per item / answers cut by the length cap (AutomationBench: tasks aborted):\n")
     lines.append(md_table(["benchmark", "stock (1x)"] + [lab for _t, lab, *_ in ABLATION_ARMS], rows, ["---"] + ["---:"] * (1 + len(ABLATION_ARMS))))
     rows = []
     st, st2 = summaries.get(("healthbench_professional", "stock")), second.get(("healthbench_professional", "stock"))
