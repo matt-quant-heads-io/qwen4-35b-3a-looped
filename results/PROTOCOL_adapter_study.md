@@ -470,6 +470,14 @@ tokens to the right) act per token. Files: `/dev/shm/bench/parity/*.json`; the d
   finish` (pinned grader under the shared lock, then the second grader); their AutomationBench runs were queued at 13:32:50
   UTC behind the jobs occupying GPU 0 (the stock real-key run) and GPU 5 (the superseded placeholder-key T=2 run). The
   arm tags are `loopcd_t<T>` because the study's finishers identify the plain arms by `--arm loop_t<T>` in the process list.
+  **T=2 LoopCD sweep finished; grading (18:33 UTC).** The loopcd_t2 gpqa,hb,ref sweep on GPU 4 ended at 18:33:56 UTC
+  (GPQA 13:31–14:07, HealthBench generation 14:07–15:05, reference suites 15:05:36–18:33:56, 3 h 28 min). Both LoopCD
+  arms' HealthBench responses had already been graded by the pinned grader in the hbgrade pass of `finish_one_arm.sh
+  2` (17:05–17:13 UTC; summaries written 17:08:58 and 17:12:47; the pass grades every responses file without a
+  summary). `loopcd_arm.sh finish 2` started at 18:34 UTC: the pinned grader's answer extraction (GPQA, MMLU-Pro, AIME
+  2024 / 2025) completed at 18:34:26 UTC; its hbgrade pass waits while the GLM arm's HealthBench generation runs on
+  GPU 7 (expected ≈ 19:10 UTC) and will then grade that arm's responses too, after which the second grader runs for
+  loopcd_t2. The loopcd_t3 sweep (GPU 2) is in its reference suites (since 15:31:50 UTC, ≈ 5 h expected).
 * **GLM-5.4-style arm added (author's instruction of 2026-12-05 12:56 UTC: "I also want to implement glm 5.4's looping
   mechanism").** Design in §1, command in §3. Implementation: `--loop-mode residual_refine` in the vendored PyTorch trainer
   (commit 3778ba7, recorded in `third_party/loopedqwen_next/UPSTREAM.md`): `LoopNextConfig.mode`, one zero-initialised
@@ -621,6 +629,23 @@ tokens to the right) act per token. Files: `/dev/shm/bench/parity/*.json`; the d
   draft brings stock to 4.83 ms per token (207 tok/s). These are the GPU/vLLM numbers the §8 caveat refers to, not a
   reproduction of the post's Apple/MLX measurements. The chain now waits for GPU 4 (since 16:14:12 UTC); outcomes
   continue below.
+  **GPU 4 handover: lesion rows re-measured by mistake, GLM row measured, PLE-off sweep launched (18:33–18:39 UTC).**
+  GPU 4 came free at 18:33:56 UTC when the loopcd_t2 sweep ended. The chain's profile step then re-measured the two
+  lesion rows (abl_nople 18:34:33–18:35:47, abl_qsa8k 18:35:54–18:37:13 UTC) instead of skipping them: its skip check
+  looked for `decode_profile_<row>.json` (`nople`) while `bench/decode_profile.py` names the file after the arm tag
+  (`abl_nople`); fixed in commit a7b97b5 (installed into main 18:38 UTC). The GPU-4 re-measurements agree with the
+  GPU-6 pass within 0.6 % (abl_nople 6.73 / 6.80 vs 6.70 / 6.76 ms per token at 257 / 16,385 prompt tokens; abl_qsa8k
+  6.75 / 6.93 vs 6.71 / 6.88). The GPU-6 pass remains the reported set, so that every stock-family and loop row comes
+  from one GPU in one session; the GPU-4 files are kept under `decode_profile/_superseded/*.gpu4_rerun_1834utc.json`,
+  and the GPU-6 abl_nople file, which the rerun had overwritten, was restored from the byte-identical copy that the
+  16:3x results render had placed under its raw/ directory (`*.gpu6_pass2.json` copies of both lesion rows are kept as
+  well). The glm_t2 row was then measured on GPU 4 (18:37:21–18:38:51 UTC; GPU 6 was running that arm's own
+  AutomationBench): 9.66 / 9.77 ms per token (103.6 tok/s at 257), kernel time HC 8.6 %, MoE 17.5 %, dense GEMMs 65.7
+  %, copies 2.0 % -- 1.44× stock and ≈ 2 % less time per token than the Phase A T=2 adapter (9.90; no cross-pass
+  mixers, a gate vector instead), with the ≈ 0.5 % GPU-4 offset seen on the lesion rows as the cross-GPU uncertainty;
+  it is the only profile row not measured on GPU 6. The `abl_nople` gpqa,hb,ref sweep started on GPU 4 at 18:38:58 UTC
+  (log `sweep_abl_nople_gpqa_hb_ref.log`; ≈ 4 h expected); the `abl_qsa8k` sweep stays queued on GPU 2 behind the
+  loopcd_t3 sweep.
 * The T=2 arm's reference-suites step was started twice; only the second start generated anything. The first (09:15 UTC)
   died while vLLM's engine core initialised, with `FileNotFoundError` on the adapter checkpoint: the trainer writes its
   checkpoints with mode 0600 and the suites run as the unprivileged grader account, so no completion was produced and no
