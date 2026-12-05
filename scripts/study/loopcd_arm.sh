@@ -7,6 +7,8 @@
 # caps, sampling, graders -- is the main arms' protocol (bench/run_arm_sweep.sh), so the arm isolates the LoopCD effect
 # at a fixed depth and adapter. Arm tag loopcd_t<T> (not loop_t<T>_cd: the study's finishers match `--arm loop_t<T>`).
 #   loopcd_arm.sh sweep <T> GPU=<g> PORT=<p> [STEPS=gpqa,hb,ref,ab]   # generation + AutomationBench on one GPU
+#                            [WAIT_PID=<pid>]                           # queue behind a job still using that GPU: run_arm_sweep.sh
+#                                                                      # waits for the pid, then for two idle readings of the GPU
 #   loopcd_arm.sh finish <T>                                           # grading: pinned grader (llmgrade + hbgrade) under
 #                                                                      # the shared lock, then the second grader (hb + extract)
 # Runs from the MAIN checkout. Output: $BENCH/loopcd_t<T>/..., $BENCH/healthbench/healthbench_pro_loopcd_t<T>.*; logs
@@ -26,12 +28,18 @@ ts() { date -u +%FT%TZ; }
 mkdir -p "$LOGS"
 case "$WHAT" in
   sweep)
-    GPU=${GPU:?set GPU=<index>}; PORT=${PORT:?set PORT=<port>}; STEPS=${STEPS:-gpqa,hb,ref,ab}
-    used=$(nvidia-smi --query-gpu=memory.used --format=csv,noheader,nounits -i "$GPU" | tr -d ' ')
-    (( used < 1000 )) || { echo "GPU $GPU busy (${used} MiB)"; exit 3; }
+    GPU=${GPU:?set GPU=<index>}; PORT=${PORT:?set PORT=<port>}; STEPS=${STEPS:-gpqa,hb,ref,ab}; WAIT_PID=${WAIT_PID:-}
+    WAIT=()
+    if [[ -n "$WAIT_PID" ]]; then
+      [[ "$WAIT_PID" =~ ^[0-9]+$ ]] && kill -0 "$WAIT_PID" 2>/dev/null || { echo "WAIT_PID must be a running pid: '$WAIT_PID'"; exit 3; }
+      WAIT=(--wait-pid "$WAIT_PID")
+    else
+      used=$(nvidia-smi --query-gpu=memory.used --format=csv,noheader,nounits -i "$GPU" | tr -d ' ')
+      (( used < 1000 )) || { echo "GPU $GPU busy (${used} MiB); queue behind its job with WAIT_PID=<pid>"; exit 3; }
+    fi
     LOG=$LOGS/sweep_${TAG}_${STEPS//,/_}.log
-    echo "[$(ts)] $TAG sweep (steps $STEPS) on GPU $GPU port $PORT; arm '$ARM'; log $LOG"
-    bench/run_arm_sweep.sh --arm "$ARM" --gpu "$GPU" --port "$PORT" --steps "$STEPS" > "$LOG" 2>&1
+    echo "[$(ts)] $TAG sweep (steps $STEPS) on GPU $GPU port $PORT${WAIT_PID:+ after pid $WAIT_PID}; arm '$ARM'; log $LOG"
+    bench/run_arm_sweep.sh --arm "$ARM" --gpu "$GPU" --port "$PORT" --steps "$STEPS" "${WAIT[@]}" > "$LOG" 2>&1
     rc=$?; echo "[$(ts)] $TAG sweep exit $rc"; tail -n 3 "$LOG" | cut -c1-200; exit $rc ;;
   finish)
     LOG=$LOGS/finish_$TAG.log
