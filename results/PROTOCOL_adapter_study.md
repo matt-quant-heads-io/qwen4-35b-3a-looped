@@ -180,6 +180,15 @@ Qwen4 fast locally (fused Hyper-Connection kernels, NVMe offload of the table, s
 engineering on the serving stack, not an ablation of the model. Launchers: `scripts/study/ablation_arm.sh smoke |
 profile | sweep <nople|denseqsa> | finish <nople|denseqsa>` (§5, run record in §7).
 
+**Tooling: PyTorch only.** The lesions and the profile run in vLLM's PyTorch / CUDA implementation of Qwen4 on this
+instance's GPUs, and every arm's training is the PyTorch trainer (§3); no MLX code is executed anywhere in the study
+-- the vendored MLX trainer and runtime (`third_party/loopedqwen/*.py`, `third_party/loopedqwen_next/mlx_flash/`) and
+the earlier segment's MLX scripts (`scripts/setup_env.sh`, `scripts/run_v3_recipe.sh`,
+`scripts/train_qwen4_drafter.py`, `bench/parity_probe_mlx.py`, the MLX half of `tests/test_real_model_parity.py`) are
+not called, and neither interpreter the study uses (`/opt/vllm`, `/dev/shm/venv/looptrain`; both torch 2.14.0+cu132)
+has MLX installed. The post's MLX numbers are quoted only as the claim under examination (author's reaffirmation of
+2026-12-05 ≈ 15:43 UTC: "No mlx only pytorch for everything").
+
 ## 2. Data: self-distillation (the article's recipe)
 
 `third_party/loopedqwen/scripts/distill_qwen4_35b_traces.py` (upstream, locally patched for `--num-shards` and

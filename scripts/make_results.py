@@ -1161,7 +1161,8 @@ def ablation_section(summaries: Dict[Tuple[str, str], dict], ab: Dict[Tuple[str,
                  "position (dense attention through the sparse kernel; the indexer still runs). A lesion measures how much the trained network **depends** on a "
                  "component, not what a model trained without it would score. The Hyper-Connections cannot be removed from a trained network, so their cost "
                  "is measured instead (below), together with the decode cost of the loop arms (T=2, T=3, the GLM-style arm) and of stock with its own MTP head "
-                 "as a draft. Protocol §1, §4, §7.\n")
+                 "as a draft. Everything here is PyTorch (vLLM CUDA kernels on this instance's GPUs; no MLX is used anywhere in the study): "
+                 "the post's MLX numbers are the claim under examination, not a measurement reproduced here. Protocol §1, §4, §7.\n")
     rows = []
     for tag, lab, key, val, desc in ABLATION_ARMS:
         specs = sorted({(str(s.get("mode")), str(s.get("passes")), str(s.get("ckpt"))) for (su, a), s in ab.items() if a == tag})
