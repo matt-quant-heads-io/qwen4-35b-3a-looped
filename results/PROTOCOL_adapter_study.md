@@ -488,6 +488,19 @@ tokens to the right) act per token. Files: `/dev/shm/bench/parity/*.json`; the d
   (GPT-5.4 low: 60.8 / 59.5 / 60.5). Reading so far: inference-time LoopCD at ω = 0.20 on the T=2 adapter leaves the
   knowledge and medical suites unchanged and costs on code, most on LiveCodeBench. Its AutomationBench (GPU 5) was at
   139/570 groups at 19:08 UTC.
+  **T=3 LoopCD sweep finished; extraction grading done (20:30 UTC).** The `loopcd_t3` gpqa,hb,ref sweep on GPU 2 ended
+  at 20:29:23 UTC (reference suites 15:31:50–20:29:23, 4 h 58 m); `loopcd_arm.sh finish 3` graded the extraction
+  suites with the pinned grader 20:29:23–20:29:56 and holds the grading lock while a HealthBench generation (the PLE-
+  off arm's, GPU 4) runs — its hbgrade pass then grades whatever responses file has no summary (loopcd_t3's
+  HealthBench was graded earlier: 60.8 %, 7 length-truncated), and the second grader follows. Scores, loopcd_t3 /
+  loop_t3 / stock (pinned grader, LLM-read where applicable): GPQA 84.3 / 85.4 / 82.3; MMLU-Pro 81.8 / 81.8 / 81.2;
+  AIME 2024 96.7 / 93.3 / 93.3; AIME 2025 93.3 / 96.7 / 96.7; LiveCodeBench v6 68.0 / 64.6 / 68.0 (119 / 113 / 119 of
+  175 solved; 28 / 31 / 32 length-truncated); HumanEval+ think 78.0 / 80.5 / 78.7; HumanEval+ direct 77.4 / 77.4 /
+  78.7; MBPP+ think 83.6 / 82.8 / 82.0; MBPP+ direct 76.5 / 77.3 / 77.8; HumanEvalFix 97.6 / 97.6 / 97.0; HealthBench
+  60.8 / 62.3 / 61.3. Reading so far, both LoopCD arms together: inference-time LoopCD moves the suites by at most a
+  few points in either direction (T=2, ω = 0.20: LiveCodeBench −9.2, HumanEval+ think −3.1; T=3, ω = 0.15:
+  LiveCodeBench +3.4, HumanEval+ think −2.4, HealthBench −1.5, GPQA −1.0) with no consistent gain over the plain
+  adapters. AutomationBench for both arms is still running (loopcd_t2 at 29 %, loopcd_t3 at 21 % at 19:25 UTC).
 * **GLM-5.4-style arm added (author's instruction of 2026-12-05 12:56 UTC: "I also want to implement glm 5.4's looping
   mechanism").** Design in §1, command in §3. Implementation: `--loop-mode residual_refine` in the vendored PyTorch trainer
   (commit 3778ba7, recorded in `third_party/loopedqwen_next/UPSTREAM.md`): `LoopNextConfig.mode`, one zero-initialised
@@ -685,6 +698,12 @@ tokens to the right) act per token. Files: `/dev/shm/bench/parity/*.json`; the d
   through the whole protocol as designed — its HealthBench generation started 19:51:27 UTC, the reference suites
   follow, and its rows will be reported with the truncation counts beside them. Its generations are 3–10× longer than
   stock's, so its sweep and AutomationBench run take longer (AutomationBench ETA ≈ 23:45 UTC).
+  **QSA-budget arm sweep started (20:30 UTC).** The queued `abl_qsa8k` gpqa,hb,ref sweep started on GPU 2 at 20:30:14
+  UTC (port 8013) once the loopcd_t3 sweep released the GPU; its engine logged `[qwen4_ablation] QSA indexer budget
+  8192 tokens in effect (block_topk 2048 blocks of 4 tokens) at layer 3 (VLLM_QWEN4_QSA_BUDGET=8192 verified)` at
+  20:30:28 UTC. Its AutomationBench run is queued on GPU 3 behind the loop_t3 real-key run, which stood at 517/570
+  groups at 20:30 UTC (the remaining groups are the long ones, 122 s per group: main pass ≈ 22:15 UTC, retry phase
+  after).
 * The T=2 arm's reference-suites step was started twice; only the second start generated anything. The first (09:15 UTC)
   died while vLLM's engine core initialised, with `FileNotFoundError` on the adapter checkpoint: the trainer writes its
   checkpoints with mode 0600 and the suites run as the unprivileged grader account, so no completion was produced and no
