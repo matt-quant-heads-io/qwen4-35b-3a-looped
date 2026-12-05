@@ -251,7 +251,7 @@ used="$(gpu_used_mib || true)"
   || die "port ${PORT} is busy"
 
 # ---- server: same engine settings as bench/common.py build_engine(), one topology per server ----
-ple_host="$("${PY}" -I -c 'import json,sys; print("false" if json.load(open(sys.argv[1])).get("quantization_config") is not None else "true")' "${MODEL}/config.json")"
+ple_host=true   # the PLE n-gram table is offloaded for every base, the FP8 checkpoint's FP8 table included (bench/common.py _ple_host_for)
 # Never inherit topology settings from the caller's environment (bench/common.py clears them the same way):
 # a stale VLLM_LOOPED_CONTROL_T1=1 would silently turn a looped arm into the control topology.
 for v in $(env | sed -n 's/^\(VLLM_LOOPED_[A-Za-z0-9_]*\)=.*/\1/p'); do unset "${v}"; done

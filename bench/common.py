@@ -229,9 +229,11 @@ def parse_arms(specs: Sequence[str]) -> List[ArmSpec]:
 
 
 def _ple_host_for(model_dir: str) -> bool:
-    cfg_path = Path(model_dir) / "config.json"
-    if cfg_path.is_file():
-        return json.loads(cfg_path.read_text()).get("quantization_config") is None
+    """Where the PLE n-gram table lives: host memory (vLLM engram_config cpu_offload), for every base. The FP8 checkpoint
+    stores the table in FP8 (19 GiB against the BF16 snapshot's 38 GiB); vLLM's host-staged PLE embedding fetches rows as
+    bytes and the PLE layer dequantizes them, so the FP8 serving pass keeps the BF16 arms' placement -- one setting for both
+    bases, so the decode profile compares weight precision and nothing else. (Until 2026-12-05 this returned False for a
+    checkpoint with a quantization_config, written before any quantized checkpoint was on the instance; no arm ran that path.)"""
     return True
 
 
