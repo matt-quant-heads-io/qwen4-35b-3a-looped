@@ -220,6 +220,15 @@ tokens to the right) act per token. Files: `/dev/shm/bench/parity/*.json`; the d
   bit-exact determinism, so every call is logged (ledgers: model, provider, response id, usage, cost, latency, request
   hash) and verdict texts are stored with the graded rows. Grader costs measured on the smokes: HealthBench ≈ $0.003
   per rubric call; answer extraction ≈ $0.0016 per row. Self-distillation, anchors and training cost GPU time only.
+* HealthBench grading of the stock arm ran twice, and only the second pass is used. The first pass (06:43–07:05 UTC,
+  per-call cap 6,144 tokens) scored 60.53 % with 9 of 1,135 rubric items unparsed: seven calls failed on all eight
+  retries with `malformed SSE chunk` because the stream reader split decoded text with Python's line splitter, which
+  also breaks on Unicode separators (U+2028 etc.) that a JSON payload may contain; two calls spent the whole cap on
+  reasoning and returned no verdict. The reader now splits on newlines only (`scripts/openrouter_client.py`) and the
+  cap is 16,384 (`grader_max_tokens` in every summary). The second pass (07:10–07:23 UTC, same seeds, same template,
+  same grader) scored 61.2 % with 0 unparsed items, 1 re-sample and 0 failed calls ($5.78); the first pass is kept
+  under `/dev/shm/bench/adapter_study/healthbench/_superseded_cap6144_streambug/` (summary, grades, grader calls,
+  log). The loop arms are graded once, with the fixed reader and the 16,384 cap, so all three arms share one setting.
 * Keys: `OPENROUTER_API_KEY` is read only by `scripts/openrouter_env.sh` and handed to processes on stdin; `HF_TOKEN`
   only by `scripts/hf_env.sh`; neither enters the grader sandbox environment, argv or any log.
 * **Discarded first segment (Kimi K3.1 Pro).** The study first ran with `moonshotai/kimi-k3.1-pro` (provider Moonshot

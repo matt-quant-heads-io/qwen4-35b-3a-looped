@@ -504,7 +504,8 @@ def parity_section(bench: Path, parity: Path, runs: Path, summaries: Dict[Tuple[
         g = next((s for _a, s in hb if s), None)
         lines.append("")
         lines.append(f"HealthBench grader: {g.get('grader')}. Rubric calls / unparsed / re-sampled per arm: " +
-                     ", ".join(f"{a} {s.get('rubric_calls')}/{s.get('unparsed_grades')}/{s.get('grader_retried_calls', '—')}" for a, s in hb if s) + ".")
+                     ", ".join(f"{a} {s.get('rubric_calls')}/{s.get('unparsed_grades')}/{s.get('grader_retried_calls', '—')}" for a, s in hb if s)
+                     + "; per-call cap " + ", ".join(f"{a} {s.get('grader_max_tokens', '—')}" for a, s in hb if s) + " tokens (an item without a verdict counts as not met).")
     return "\n".join(lines)
 
 
