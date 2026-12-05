@@ -478,6 +478,16 @@ tokens to the right) act per token. Files: `/dev/shm/bench/parity/*.json`; the d
   2024 / 2025) completed at 18:34:26 UTC; its hbgrade pass waits while the GLM arm's HealthBench generation runs on
   GPU 7 (expected ≈ 19:10 UTC) and will then grade that arm's responses too, after which the second grader runs for
   loopcd_t2. The loopcd_t3 sweep (GPU 2) is in its reference suites (since 15:31:50 UTC, ≈ 5 h expected).
+  **T=2 LoopCD arm graded under both graders (19:19 UTC).** `loopcd_arm.sh finish 2` completed at 19:19:09 UTC (rc 0):
+  extraction grading 18:33:56–18:34:26, the hbgrade pass 19:14:26–19:17:41 (nothing of this arm left to grade; it
+  graded the GLM arm's fresh responses, see that bullet), the second grader 19:17:42–19:19:09. Scores, loopcd_t2 /
+  loop_t2 / stock (pinned grader, LLM-read where applicable): GPQA 83.8 / 84.3 / 82.3; MMLU-Pro 81.8 / 81.8 / 81.2;
+  AIME 2024 93.3 / 96.7 / 93.3; AIME 2025 96.7 / 90.0 / 96.7; LiveCodeBench v6 61.1 / 70.3 / 68.0 (107 vs 123 vs 119
+  of 175 solved; 31 / 29 / 32 length-truncated at the 65,536 cap, so not a truncation artefact); HumanEval+ think 75.6
+  / 78.7 / 78.7; MBPP+ think 81.2 / 81.0 / 82.0; HumanEvalFix 96.3 / 99.4 / 97.0; HealthBench 61.3 / 61.4 / 61.3
+  (GPT-5.4 low: 60.8 / 59.5 / 60.5). Reading so far: inference-time LoopCD at ω = 0.20 on the T=2 adapter leaves the
+  knowledge and medical suites unchanged and costs on code, most on LiveCodeBench. Its AutomationBench (GPU 5) was at
+  139/570 groups at 19:08 UTC.
 * **GLM-5.4-style arm added (author's instruction of 2026-12-05 12:56 UTC: "I also want to implement glm 5.4's looping
   mechanism").** Design in §1, command in §3. Implementation: `--loop-mode residual_refine` in the vendored PyTorch trainer
   (commit 3778ba7, recorded in `third_party/loopedqwen_next/UPSTREAM.md`): `LoopNextConfig.mode`, one zero-initialised
@@ -538,6 +548,12 @@ tokens to the right) act per token. Files: `/dev/shm/bench/parity/*.json`; the d
   kernel unit tests passed as before. The GPQA, HealthBench and reference-suite sweep started on GPU 7 at 17:30:27 UTC
   (port 8011, `sweep_glm_t2_gpqa_hb_ref.log`; ≈ 5 h expected). Grading (pinned grader llmgrade + hbgrade under the
   shared lock, then the second grader) follows when the sweep ends and is recorded below.
+  **HealthBench generated and graded; reference suites running (19:11–19:17 UTC).** The arm's HealthBench generation
+  ended at 19:11:54 UTC (525 responses, mean 4,617 new tokens, 12 length-truncated) and its reference suites started
+  on GPU 7 at 19:12:14 UTC. The pinned grader's hbgrade pass that `loopcd_arm.sh finish 2` ran at 19:14:26–19:17:41
+  UTC (it grades every responses file without a summary) graded these responses: 1,135 rubric calls, 4 retried, 61.3 %
+  (stock 61.3, loop_t2 61.4, loop_t3 62.3). The extraction grading and the second grader follow in `glm_arm.sh finish`
+  once the sweep ends.
 * **Rapid-MLX ablation (author's instruction of 2026-12-05, ≈ 14:50 UTC; design §1, harness §5).** Implemented between
   the instruction and 15:35 UTC in commits c3e62cf (this protocol's GLM smoke record), 5746c28 (`vendor(loopedqwen)`:
   the plugin's `qwen4_ablation` module and the `install_from_env()` call at the end of `register()`; `UPSTREAM.md`)
