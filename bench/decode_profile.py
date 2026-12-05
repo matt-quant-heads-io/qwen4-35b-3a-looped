@@ -162,6 +162,10 @@ def timed_generate(llm, prompt_obj, n_tokens: int) -> float:
 
 
 def measure(llm, prompt_obj, plen: int, decode_tokens: int, repeats: int) -> Dict[str, Any]:
+    # Untimed warm-up first: the first call down a fresh engine path (the speculative/MTP path's lazy initialisation, for
+    # one) can take ~1 s instead of ~45 ms, which would distort the first repeat's derived decode time.
+    timed_generate(llm, prompt_obj, 1)
+    timed_generate(llm, prompt_obj, 8)
     t1: List[float] = []
     td: List[float] = []
     for _ in range(repeats):
@@ -171,6 +175,7 @@ def measure(llm, prompt_obj, plen: int, decode_tokens: int, repeats: int) -> Dic
     med = statistics.median(per_tok_ms)
     return {
         "prompt_tokens": plen, "decode_tokens": decode_tokens, "repeats": repeats,
+        "warmup_untimed_calls": [1, 8],
         "prefill_plus_first_token_s": {"median": round(statistics.median(t1), 4), "min": round(min(t1), 4), "max": round(max(t1), 4)},
         "wall_prefill_plus_decode_s": {"median": round(statistics.median(td), 4), "min": round(min(td), 4), "max": round(max(td), 4)},
         "decode_ms_per_token": {"median": round(med, 3), "min": round(min(per_tok_ms), 3), "max": round(max(per_tok_ms), 3),
@@ -366,7 +371,7 @@ def main() -> None:
                      "kernel_count": kernel_count})
         prof.update(attribute(kernel_us, kernel_count))
         print(f"[profile] {tag}: {prof['kernel_launches']} kernel launches, {prof['kernel_total_ms']} ms of GPU kernels over "
-              f"{wall:.2f} s wall ({100 * (prof['gpu_busy_fraction_of_wall'] or 0):.1f} % busy); share by component: "
+              f"{wall:.2f} s wall (summed kernel time = {100 * (prof['gpu_busy_fraction_of_wall'] or 0):.1f} % of wall; above 100 % when kernels overlap on several streams); share by component: "
               + ", ".join(f"{c} {v:.1f}%" for c, v in prof["by_category_pct"].items() if v >= 0.5), flush=True)
         if prof["other_top"]:
             print("[profile] unattributed ('other') kernels, largest first: " + "; ".join(f"{k['name'][:70]} {k['pct']}%" for k in prof["other_top"][:12]), flush=True)

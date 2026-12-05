@@ -1117,7 +1117,7 @@ def decode_profile_section(bench: Path) -> Tuple[str, List[str]]:
             cells.append("—" if pct is None else f"{pct:.1f}")
         rows.append(cells)
     for key, klab, fmtf in (("kernel_ms_per_generated_token", "GPU kernel time per generated token (ms)", lambda v: f"{v:.2f}"),
-                            ("gpu_busy_fraction_of_wall", "GPU busy fraction of wall time", lambda v: f"{100 * v:.0f} %"),
+                            ("gpu_busy_fraction_of_wall", "summed kernel time ÷ wall time (above 100 % when kernels overlap on several streams)", lambda v: f"{100 * v:.0f} %"),
                             ("kernel_launches", "kernel launches in the profiled run", lambda v: f"{v:,}"),
                             ("generated_tokens", "tokens generated in the profiled run", lambda v: f"{v}")):
         cells = [klab]
