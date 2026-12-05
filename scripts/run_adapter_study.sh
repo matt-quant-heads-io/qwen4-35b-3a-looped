@@ -18,6 +18,8 @@
 #   bench    the stock sweeps (gpqa,ref | hb,ab on two GPUs) unless present, the loop arms through bench_loop_arms.sh (two
 #            GPUs per arm, the same split), then finish_bench.sh (llmgrade per arm, hbgrade once).
 #   results  scripts/fill_protocol.py --write and scripts/make_results.py.
+#   publish  scripts/study/publish_hf.sh: adapters + results + model card to the Hugging Face repo (NOT part of all;
+#            DRY_RUN=1 stages and lists without uploading).
 #   all      distill data smoke train parity bench results          status   print what exists
 # GPU plan (8 GPUs): distill 0-6 | data 6 | smoke 5 | train T=2 on 0, T=3 on 1 | parity 2 | stock sweeps 6,7 (may run while
 # the arms train) | loop sweeps T=2 on 0,2 and T=3 on 1,3. Override with DATA_GPU SMOKE_GPU GPU_T2 GPU_T3 PARITY_GPU
@@ -197,6 +199,15 @@ phase_results() {
   log "results: written to $ROOT/results"
 }
 
+# ----------------------------------------------------------------------------------------------------------- publish
+# Uploads adapters + results to the Hugging Face repo (scripts/study/publish_hf.sh). Outward-facing, so never part of
+# `all`: run it explicitly once RESULTS.md has been checked. DRY_RUN=1 stages and lists without uploading.
+phase_publish() {
+  [ -f "$ROOT/results/RESULTS.md" ] || die "publish: results/RESULTS.md missing (run the results stage first)"
+  for T in 2 3; do arm_complete "$T" || die "publish: loop_t$T is not complete"; done
+  ( cd "$ROOT" && bash scripts/study/publish_hf.sh ) || die "publish: failed"
+}
+
 # ------------------------------------------------------------------------------------------------------------ status
 phase_status() {
   local T a
@@ -219,10 +230,11 @@ case "${1:-}" in
   parity) phase_parity ;;
   bench) phase_bench ;;
   results) phase_results ;;
+  publish) phase_publish ;;
   all)
     exec 9>"$R/.study.lock"; flock -n 9 || die "another run_adapter_study.sh holds $R/.study.lock"
     log "root $ROOT (HEAD $(git -C "$ROOT" rev-parse --short HEAD)); data $D; anchors $A; runs $R; bench $BENCH; parity $P"
     phase_distill; phase_data; phase_smoke; phase_train; phase_parity; phase_bench; phase_results ;;
   status) phase_status ;;
-  *) echo "usage: $0 <distill|data|smoke|train|parity|bench|results|all|status>"; exit 2 ;;
+  *) echo "usage: $0 <distill|data|smoke|train|parity|bench|results|publish|all|status>  (publish uploads to the Hub and is not part of all)"; exit 2 ;;
 esac
