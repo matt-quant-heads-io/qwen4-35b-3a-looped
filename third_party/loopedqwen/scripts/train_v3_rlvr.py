@@ -430,6 +430,12 @@ def _vllm_subproc_generate(
 
     worker_code = _VLLM_WORKER_CODE
     env = _vllm_worker_env(ckpt, T, control_t1)
+    if gpu_list:
+        # A single listed GPU (or a single prompt) takes this path: pin the lone worker to the first
+        # listed GPU exactly as the sharded path does, instead of inheriting the caller's
+        # CUDA_VISIBLE_DEVICES (empty under scripts/as_grader.sh when the caller left it unset).
+        env["CUDA_VISIBLE_DEVICES"] = gpu_list[0]
+        env["LOOPED_ROLLOUT_GPUS"] = ""
     use_ov = "1" if (T > 1 or control_t1) else "0"
     cmd = [sys.executable, "-u", "-c", worker_code, str(in_p.resolve()), str(out_p.resolve()), str(T), use_ov]
     rc = subprocess.call(cmd, env=env, cwd="/tmp")
@@ -546,6 +552,26 @@ def run_rollout_phase(args: argparse.Namespace) -> Path:
         print(f"[rlvr-rollouts] Reusing existing {rollout_file}", flush=True)
         return rollout_file
 
+    judge = None
+    if getattr(args, "judge", "exec") == "kimi":
+        # Kimi K3.1 Pro as the reward judge (scripts/kimi_rlvr_judge.py); the execution verifier still runs
+        # and its verdict is logged next to the judge's for every graded sample.
+        sys.path.insert(0, str(Path(__file__).resolve().parents[3] / "scripts"))
+        from kimi_client import KimiClient
+        from kimi_rlvr_judge import KimiRlvrJudge
+
+        _key = KimiClient.key_from_stdin() if getattr(args, "api_key_stdin", False) else KimiClient.key_from_env()
+        _client = KimiClient(_key, ledger_path=str(out_dir / "judge_ledger.jsonl"))
+        del _key
+        judge = KimiRlvrJudge(_client, out_dir, workers=args.judge_workers, max_tokens=args.judge_max_tokens)
+        print(
+            f"[rlvr-rollouts] reward source: Kimi judge ({_client.model} @ {_client.provider}, "
+            f"reasoning_effort={_client.effort}); execution verdicts are logged alongside",
+            flush=True,
+        )
+    else:
+        print("[rlvr-rollouts] reward source: execution verifier", flush=True)
+
     rng = random.Random(args.seed)
     pool_rows = [json.loads(l) for l in Path(args.rlvr_pool).read_text().split("\n") if l.strip()]
     rng.shuffle(pool_rows)
@@ -586,7 +612,8 @@ def run_rollout_phase(args: argparse.Namespace) -> Path:
     for i, prob in enumerate(selected_probs):
         thinking = True if prob.get("force_thinking") else (rng.random() < args.thinking_mix)
         effort = rng.choice(("high", "xhigh")) if thinking else None
-        T_target = 2 if rng.random() < args.t2_prob else 3
+        r_depth = rng.random()  # drawn for every arm, so prompt / thinking / effort choices stay matched across arms
+        T_target = 1 if getattr(args, "policy_control_t1", False) else (2 if r_depth < args.t2_prob else 3)
         p_obj, _ = make_vllm_prompt(
             tok,
             prob["prompt"],
@@ -622,14 +649,26 @@ def run_rollout_phase(args: argparse.Namespace) -> Path:
         tag="probe_t1",
     )
     t1_pass: Dict[int, bool] = {}
+    t1_exec: Dict[int, Tuple[bool, str]] = {}
+    t1_txt: Dict[int, str] = {}
     with ProcessPoolExecutor(max_workers=min(12, os.cpu_count() or 4)) as ex:
         futs = []
         for m, o in zip(meta_list, t1_outs):
             txt = f"<think>\n{o['text']}" if (m["thinking"] and not o["text"].lstrip().startswith("<think>")) else o["text"]
+            t1_txt[m["idx"]] = txt
             futs.append(ex.submit(_grade_worker, (m["idx"], m["prob"], txt, m["thinking"])))
         for f in as_completed(futs):
-            idx, ok, _ = f.result()
+            idx, ok, rsn = f.result()
+            t1_exec[idx] = (ok, rsn)
             t1_pass[idx] = ok
+    if judge is not None:
+        jv = judge.judge_many([(m["idx"], m["prob"], t1_txt[m["idx"]], m["thinking"], t1_exec[m["idx"]]) for m in meta_list], tag="probe_t1")
+        t1_pass = {idx: bool(v["ok"]) for idx, v in jv.items()}
+        print(
+            f"[rlvr-rollouts] Stock T=1 probe: execution pass {sum(ok for ok, _ in t1_exec.values())}/{len(t1_exec)}, "
+            f"judge pass {sum(t1_pass.values())}/{len(t1_pass)}, agreement {sum(1 for v in jv.values() if v['agree'])}/{len(jv)}",
+            flush=True,
+        )
     print(
         f"[rlvr-rollouts] Stock T=1 baseline pass rate: {sum(t1_pass.values())}/{len(t1_pass)} "
         f"({100*sum(t1_pass.values())/max(1,len(t1_pass)):.1f}%) in {time.time()-t0:.1f}s",
@@ -698,7 +737,7 @@ def run_rollout_phase(args: argparse.Namespace) -> Path:
 
     # Generate G group rollouts at T=2 and T=3
     group_rollouts: Dict[int, List[dict]] = {m["idx"]: [] for m in meta_list}
-    for T_cur in (2, 3):
+    for T_cur in (1, 2, 3):  # T=1 only with --policy-control-t1 (the single-pass control adapter as the policy)
         sub_metas = [m for m in meta_list if m["T"] == T_cur]
         if not sub_metas:
             continue
@@ -727,6 +766,7 @@ def run_rollout_phase(args: argparse.Namespace) -> Path:
             sampling_dicts=g_sps,
             tmp_dir=tmp_dir,
             tag=f"group_T{T_cur}",
+            control_t1=bool(getattr(args, "policy_control_t1", False) and T_cur == 1),
         )
         print(f"[rlvr-rollouts] Generated {len(g_outs)} T={T_cur} rollouts in {time.time()-tg:.1f}s; grading ...", flush=True)
 
@@ -737,11 +777,20 @@ def run_rollout_phase(args: argparse.Namespace) -> Path:
             txt = f"<think>\n{o['text']}" if (m["thinking"] and not o["text"].lstrip().startswith("<think>")) else o["text"]
             grade_jobs.append((k, m["prob"], txt, m["thinking"]))
 
-        graded_k: Dict[int, Tuple[bool, str]] = {}
+        exec_k: Dict[int, Tuple[bool, str]] = {}
         with ProcessPoolExecutor(max_workers=min(12, os.cpu_count() or 4)) as ex:
             for f in as_completed([ex.submit(_grade_worker, jb) for jb in grade_jobs]):
                 k, ok, rsn = f.result()
-                graded_k[k] = (ok, rsn)
+                exec_k[k] = (ok, rsn)
+        graded_k: Dict[int, Tuple[bool, str]] = dict(exec_k)
+        if judge is not None:
+            jv = judge.judge_many([(k, prob, txt, thinking, exec_k[k]) for (k, prob, txt, thinking) in grade_jobs], tag=f"group_T{T_cur}")
+            graded_k = {k: (bool(v["ok"]), str(v["reason"])) for k, v in jv.items()}
+            print(
+                f"[rlvr-rollouts] T={T_cur} rollouts: execution pass {sum(ok for ok, _ in exec_k.values())}/{len(exec_k)}, "
+                f"judge pass {sum(ok for ok, _ in graded_k.values())}/{len(graded_k)}, agreement {sum(1 for v in jv.values() if v['agree'])}/{len(jv)}",
+                flush=True,
+            )
 
         for k, ((midx, g), o) in enumerate(zip(g_map, g_outs)):
             m = meta_by_id[midx]
@@ -778,6 +827,8 @@ def run_rollout_phase(args: argparse.Namespace) -> Path:
                 "g": g,
                 "passed": ok,
                 "reason": rsn,
+                "exec_passed": bool(exec_k[k][0]),
+                "exec_reason": exec_k[k][1],
                 "reward": rew,
                 "finish": o["finish"],
                 "prompt_ids": o["prompt_token_ids"],
@@ -845,6 +896,14 @@ def run_rollout_phase(args: argparse.Namespace) -> Path:
         f"{n_depth_wins} T>T1 depth-contrastive wins) -> {rollout_file}",
         flush=True,
     )
+    if judge is not None:
+        judge.close()
+        js = judge.summary()
+        print(
+            f"[rlvr-rollouts] judge summary: graded={js['graded']} agreement={js['agreement_rate']} "
+            f"exec_fallback={js['exec_fallback']} unparsed={js['unparsed']} api={js['client']}",
+            flush=True,
+        )
     return rollout_file
 
 
@@ -860,6 +919,7 @@ def _pack_traj(m: dict, x: dict, pass_t1: bool, adv: float) -> dict:
         "T": int(m["T"]),
         "thinking": bool(m["thinking"]),
         "passed": bool(x["passed"]),
+        "exec_passed": (None if x.get("exec_passed") is None else bool(x.get("exec_passed"))),
         "pass_t1": bool(pass_t1),
         "adv": round(float(adv), 4),
         "prompt_len": len(p_ids),
@@ -903,6 +963,12 @@ def run_update_phase(args: argparse.Namespace, rollout_file: Path) -> None:
     trajs = [t for t in trajs if t["prompt_len"] < len(t["ids"]) - 4 and len(t["ids"]) <= args.seq_len]
     if not trajs:
         raise RuntimeError(f"No valid trajectories in {rollout_file}")
+    policy_ctrl = bool(getattr(args, "policy_control_t1", False))
+    if policy_ctrl:
+        bad_T = sorted({int(t["T"]) for t in trajs if int(t["T"]) != 1})
+        if bad_T:
+            raise RuntimeError(f"--policy-control-t1 expects d=1 trajectories only; found T={bad_T} in {rollout_file}")
+        print("[rlvr-update] single-pass control policy: forward_control_t1 (d=1, inter-pass channel shut) for every trajectory", flush=True)
 
     mlx_model_target = args.mlx_model or args.model
     is_qwen4 = ("qwen4" in mlx_model_target.lower()) or ("qwen4" in args.model.lower()) or ("flash" in args.model.lower())
@@ -916,11 +982,11 @@ def run_update_phase(args: argparse.Namespace, rollout_file: Path) -> None:
         if resume_meta_p.exists():
             cfg = FlashLoopConfig.from_metadata(
                 json.loads(resume_meta_p.read_text()),
-                num_passes=4,
+                num_passes=1 if policy_ctrl else 4,
                 deep_supervision=True,
                 grad_checkpoint=True,
                 max_passes=8,
-                control_t1=False,
+                control_t1=policy_ctrl,
             )
         else:
             cfg = FlashLoopConfig.for_num_layers(
@@ -991,14 +1057,17 @@ def run_update_phase(args: argparse.Namespace, rollout_file: Path) -> None:
         plen = int(tr["prompt_len"])
         T_tr = int(tr["T"])
         anchor, s0, _ = model.compute_stem(ids_mx)
-        h_last = model.forward_from_stem(
-            anchor,
-            s0,
-            num_passes=T_tr,
-            deep_supervision=False,
-            logit_slice=slice(plen - 1, -1),
-            skip_lm_head=True,
-        )
+        if policy_ctrl:
+            h_last = model.forward_control_t1(anchor, logit_slice=slice(plen - 1, -1), skip_lm_head=True)
+        else:
+            h_last = model.forward_from_stem(
+                anchor,
+                s0,
+                num_passes=T_tr,
+                deep_supervision=False,
+                logit_slice=slice(plen - 1, -1),
+                skip_lm_head=True,
+            )
         ce_ref = model.chunked_lm_ce_loss(h_last, ids_mx[:, plen:], chunk_size=64)
         mx.eval(ce_ref)
         tr["old_ce"] = float(ce_ref.item())
@@ -1073,23 +1142,29 @@ def run_update_phase(args: argparse.Namespace, rollout_file: Path) -> None:
         if is_ret:
             L = ids.shape[1]
             l_slice = slice(max(0, L - kl_window), L)
-            got_normed = model.forward_from_stem(
-                anchor, s0, num_passes=T, deep_supervision=False, logit_slice=l_slice, skip_lm_head=True
-            )
+            if policy_ctrl:
+                got_normed = model.forward_control_t1(anchor, logit_slice=l_slice, skip_lm_head=True)
+            else:
+                got_normed = model.forward_from_stem(
+                    anchor, s0, num_passes=T, deep_supervision=False, logit_slice=l_slice, skip_lm_head=True
+                )
             kl = chunked_sparse_kl_loss(model, got_normed, ref_idx, ref_top_lp, chunk_size=64)
             return lam_kl * kl, (mx.array(0.0), kl, mx.array(0.0), mx.array(1.0))
 
         ce_slice = slice(prompt_len - 1, -1)
         need_mtp = bool(use_mtp and (ids.shape[1] - prompt_len) >= 2 and adv > 0.0)
-        out_f = model.forward_from_stem(
-            anchor,
-            s0,
-            num_passes=T,
-            deep_supervision=False,
-            logit_slice=ce_slice,
-            skip_lm_head=True,
-            return_hidden=need_mtp,
-        )
+        if policy_ctrl:
+            out_f = model.forward_control_t1(anchor, logit_slice=ce_slice, skip_lm_head=True, return_hidden=need_mtp)
+        else:
+            out_f = model.forward_from_stem(
+                anchor,
+                s0,
+                num_passes=T,
+                deep_supervision=False,
+                logit_slice=ce_slice,
+                skip_lm_head=True,
+                return_hidden=need_mtp,
+            )
         h_last, hid_full = out_f if need_mtp else (out_f, None)
         tgt = ids[:, prompt_len:]
         ce_theta = model.chunked_lm_ce_loss(h_last, tgt, chunk_size=64)
@@ -1303,6 +1378,18 @@ def main() -> None:
     ap.add_argument("--lora-lr", type=float, default=4e-6)
     ap.add_argument("--contrast-control-t1", action="store_true", help="Contrastive RLVR baseline against 1-Pass Same-LoRA (VLLM_LOOPED_CONTROL_T1=1)")
     ap.add_argument("--contrast-t2", action="store_true", help="Progressive RLVR baseline contrasting T=3 rollouts against T=2 greedy")
+    ap.add_argument("--policy-control-t1", action="store_true",
+                    help="The policy is the matched single-pass control adapter: every group rollout runs at d=1 with "
+                    "VLLM_LOOPED_CONTROL_T1=1 (the stock T=1 probe is unchanged) and the GSPO update trains it through "
+                    "forward_control_t1, the SFT trainer's --train-control-t1 path")
+    ap.add_argument("--judge", default="exec", choices=["exec", "kimi"],
+                    help="Reward source for every graded sample (stock probe and group rollouts): exec = the execution "
+                    "verifier (unit tests / exact boxed integer / tool-plan equality); kimi = Kimi K3.1 Pro verdicts via "
+                    "OpenRouter (scripts/kimi_rlvr_judge.py; pinned model/provider, reasoning_effort max). The execution "
+                    "verdict is always computed and logged next to the judge's")
+    ap.add_argument("--judge-workers", type=int, default=48, help="Concurrent judge API calls")
+    ap.add_argument("--judge-max-tokens", type=int, default=8192, help="max_tokens per judge call (reasoning + JSON verdict)")
+    ap.add_argument("--api-key-stdin", action="store_true", help="Read the OpenRouter key from the first stdin line (never from the environment)")
     ap.add_argument("--multi-domain", action="store_true", help="Include verified Olympiad math + stateful agentic planning alongside Python code & bugfix")
     ap.add_argument("--eps-clip", type=float, default=0.20)
     ap.add_argument("--beta-ref", type=float, default=0.04)
@@ -1349,6 +1436,12 @@ def main() -> None:
             cmd.append("--contrast-t2")
         if args.multi_domain:
             cmd.append("--multi-domain")
+        if args.policy_control_t1:
+            cmd.append("--policy-control-t1")
+        if args.judge != "exec":
+            cmd += ["--judge", args.judge, "--judge-workers", str(args.judge_workers), "--judge-max-tokens", str(args.judge_max_tokens)]
+        if args.api_key_stdin:
+            cmd.append("--api-key-stdin")
         rc = subprocess.call(cmd)
         if rc != 0:
             raise SystemExit(f"Rollout phase failed with rc={rc}")

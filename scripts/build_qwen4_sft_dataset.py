@@ -126,7 +126,8 @@ def convert_distilled(rows: List[dict]) -> List[dict]:
                 "prompt": r["prompt"],
                 "reasoning": reasoning,
                 "answer": answer,
-                "source": f"q4_onpolicy:{domain}:{r.get('source_model', 'Qwen/Qwen4-35B-A3B')}",
+                # on-policy self-distillation (stock Qwen4 as its own teacher) vs. an external teacher model
+                "source": f"{'q4_onpolicy' if str(r.get('source_model', 'Qwen/Qwen4-35B-A3B')).startswith('Qwen/') else 'teacher_distill'}:{domain}:{r.get('source_model', 'Qwen/Qwen4-35B-A3B')}",
                 "is_direct": bool(is_direct),
                 "id": r.get("id"),
             }

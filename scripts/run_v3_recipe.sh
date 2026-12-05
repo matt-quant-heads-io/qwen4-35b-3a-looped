@@ -24,7 +24,7 @@
 #   * --lam-dflash 0.02 instantiates the 3 DFlash2 residual-tap bridges, so the trainable count
 #     is 55,433,856 (54,641,280 without them).
 #
-# Usage: [GPUS=0,1,2,3] [NCCL_PORT_BASE=29500] scripts/run_v3_recipe.sh <stage1a|stage1b|rlvr-rollouts|rlvr-update|stopguard|control|mtp>
+# Usage: [GPUS=0,1,2,3] [NCCL_PORT_BASE=29500] scripts/run_v3_recipe.sh <stage1a|stage1b|rlvr-rollouts|rlvr-update|stopguard|control|control-2k|control-4k|mtp>
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
@@ -44,6 +44,15 @@ mkdir -p "${RUNS}" "${LOGS}"
 
 IFS=',' read -r -a GPU_ARR <<< "${GPUS}"
 WORLD="${#GPU_ARR[@]}"
+
+# Per-adapter overrides for the three-adapter Kimi study (scripts/run_kimi_study.sh): whitespace-separated
+# flags appended AFTER the recipe's own flags of every SFT-style stage (stage1a/1b, control, stopguard), of
+# the rollouts and of the update -- argparse keeps the last occurrence, so the shared hyperparameters above
+# remain the single source and only the named flags differ between adapters (e.g. RECIPE_EXTRA_SFT="--force-passes 2",
+# RECIPE_EXTRA_ROLLOUTS="--t2-prob 1.0 --judge kimi --api-key-stdin", RECIPE_EXTRA_UPDATE="--policy-control-t1").
+read -r -a EXTRA_SFT <<< "${RECIPE_EXTRA_SFT:-}"
+read -r -a EXTRA_ROLLOUTS <<< "${RECIPE_EXTRA_ROLLOUTS:-}"
+read -r -a EXTRA_UPDATE <<< "${RECIPE_EXTRA_UPDATE:-}"
 
 # v3 architecture / loss semantics shared by every SFT-style stage
 V3_COMMON=(
@@ -94,7 +103,7 @@ stage1a() {
     --steps 600 --grad-accum 1 --seq-len 2048 --delta-chunk-size 64 \
     --lr 3e-5 --gate-lr 3e-5 --lora-lr 1e-5 \
     --lam-kl 0.15 --lam-mtp 0.15 --lam-dflash 0.02 --lam-stop 0.0 \
-    --t2-prob 0.45 --ckpt-every 150
+    --t2-prob 0.45 --ckpt-every 150 "${EXTRA_SFT[@]}"
 }
 
 stage1b() {
@@ -109,12 +118,13 @@ stage1b() {
     --steps 600 --grad-accum 1 --seq-len 4096 --delta-chunk-size 128 \
     --lr 2e-5 --gate-lr 2e-5 --lora-lr 7e-6 \
     --lam-kl 0.20 --lam-mtp 0.15 --lam-dflash 0.02 --lam-stop 0.0 \
-    --ckpt-every 200
+    --ckpt-every 200 "${EXTRA_SFT[@]}"
 }
 
-control() {
+control() { control_2k; control_4k; }
+control_2k() {
   # Matched single-pass control: identical LoRA ranks / data / schedule, d=1 only (--train-control-t1),
-  # Stage 1A + 1B budgets back to back (1,200 steps).
+  # Stage 1A + 1B budgets back to back (1,200 steps). `control-2k` / `control-4k` run one half (resumable chains).
   launch_sft control_t1_2k "${V3_COMMON[@]}" --train-control-t1 \
     --code-data "${DATA}/sft_train_2k.jsonl" \
     --ext-coding-frac 0.85 --drop-truncated --respect-item-thinking --kl-on-direct --no-match-effort-to-len \
@@ -122,7 +132,9 @@ control() {
     --steps 600 --grad-accum 1 --seq-len 2048 --delta-chunk-size 64 \
     --lr 3e-5 --gate-lr 3e-5 --lora-lr 1e-5 \
     --lam-kl 0.15 --lam-mtp 0.15 --lam-dflash 0.02 --lam-stop 0.0 \
-    --t2-prob 0.45 --ckpt-every 150
+    --t2-prob 0.45 --ckpt-every 150 "${EXTRA_SFT[@]}"
+}
+control_4k() {
   launch_sft control_t1_4k "${V3_COMMON[@]}" --train-control-t1 \
     --resume "${RUNS}/control_t1_2k/ckpt_600.safetensors" \
     --code-data "${DATA}/sft_train_4k_curated.jsonl" \
@@ -132,7 +144,7 @@ control() {
     --steps 600 --grad-accum 1 --seq-len 4096 --delta-chunk-size 128 \
     --lr 2e-5 --gate-lr 2e-5 --lora-lr 7e-6 \
     --lam-kl 0.20 --lam-mtp 0.15 --lam-dflash 0.02 --lam-stop 0.0 \
-    --ckpt-every 200
+    --ckpt-every 200 "${EXTRA_SFT[@]}"
 }
 
 rlvr_rollouts() {
@@ -150,7 +162,7 @@ rlvr_rollouts() {
     exec "${ROOT}/scripts/as_grader.sh" "${VLLM_PY}" -u scripts/train_v3_rlvr.py --phase rollouts \
       --model "${MODEL_HF}" --resume "${ckpt}" --rlvr-pool "${pool}" \
       --num-prompts 480 --group-size 6 --thinking-mix 0.75 --t2-prob 0.70 --seq-len 4096 --seed 42 \
-      --recipe v3 --out "${out}"
+      --recipe v3 --out "${out}" "${EXTRA_ROLLOUTS[@]}"
   ) 2>&1 | tee "${LOGS}/stage2_rlvr_rollouts.log"
 }
 
@@ -169,7 +181,7 @@ rlvr_update() {
       --num-prompts 480 --group-size 6 --steps 250 --grad-accum 2 --seq-len 4096 --delta-chunk-size 128 \
       --kl-window 256 --lr 1.2e-5 --lora-lr 4e-6 --eps-clip 0.20 --beta-ref 0.04 \
       --lam-kl 0.20 --lam-mtp 0.12 --ret-frac 0.20 --recipe v3 \
-      --memory-limit-gb "${MEM_GB}" --ckpt-every 125 --seed 42 --out "${out}"
+      --memory-limit-gb "${MEM_GB}" --ckpt-every 125 --seed 42 --out "${out}" "${EXTRA_UPDATE[@]}"
   ) 2>&1 | tee "${LOGS}/stage2_rlvr_update.log"
 }
 
@@ -186,7 +198,7 @@ stopguard() {
     --steps 200 --grad-accum 1 --seq-len 4096 --delta-chunk-size 128 \
     --lr 2e-5 --gate-lr 2e-5 --lora-lr 7e-6 \
     --lam-kl 0.20 --lam-mtp 0.15 --lam-dflash 0.02 --lam-stop 0.50 \
-    --ckpt-every 100
+    --ckpt-every 100 "${EXTRA_SFT[@]}"
 }
 
 mtp() {
@@ -211,9 +223,11 @@ case "${1:-}" in
   stage1a) stage1a ;;
   stage1b) stage1b ;;
   control) control ;;
+  control-2k) control_2k ;;
+  control-4k) control_4k ;;
   rlvr-rollouts) shift; rlvr_rollouts "$@" ;;
   rlvr-update) shift; rlvr_update "$@" ;;
   stopguard) shift; stopguard "$@" ;;
   mtp) shift; mtp "$@" ;;
-  *) echo "usage: $0 <stage1a|stage1b|control|rlvr-rollouts|rlvr-update|stopguard|mtp> [ckpt]"; exit 2 ;;
+  *) echo "usage: $0 <stage1a|stage1b|control|control-2k|control-4k|rlvr-rollouts|rlvr-update|stopguard|mtp> [ckpt]"; exit 2 ;;
 esac

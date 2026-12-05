@@ -12,9 +12,12 @@ numbers) with that script's own suite definitions, prompt builders and graders, 
     gpqa_diamond_full     (198, xhigh; skipped by default -- bench/gpqa_diamond.py is the chart run)
 
 Thinking suites use the Qwen4 thinking-mode sampling of that protocol (temperature 1.0, top_p 0.95,
-top_k 20, reasoning effort xhigh) with `--cap-tokens` new tokens (default 65,536 = the "64k" column of
-the reference tables); direct suites are greedy at 2,048 tokens.  All suites of an arm are submitted
-to vLLM together so long stragglers overlap with short completions, as in the vendored worker.
+top_k 20, reasoning effort xhigh). New-token caps are the protocol's own: humaneval_plus_think,
+mbpp_plus_think, humanevalfix_think and mmlu_pro_500 are capped at 32,768 tokens by the suite table;
+livecodebench_v6_full, aime_2024/2025_official (and gpqa_diamond_full) take `--cap-tokens` (default
+65,536 = the "64k" column of the reference tables). Direct suites are greedy at 2,048 tokens. Every
+summary records its own `max_tokens`. All suites of an arm are submitted to vLLM together so long
+stragglers overlap with short completions, as in the vendored worker.
 
 The vendored worker itself is not reused because it renders prompts through
 `AutoTokenizer.apply_chat_template` and `LoopedQwen3_5ForCausalLM`; this harness goes through
@@ -59,7 +62,8 @@ def main() -> None:
     ap.add_argument("--model", default=DEFAULT_MODEL)
     ap.add_argument("--arms", nargs="+", required=True, help="tag|mode|passes|ckpt (one topology per run)")
     ap.add_argument("--out", required=True)
-    ap.add_argument("--cap-tokens", type=int, default=65536, help="New-token cap of the thinking suites")
+    ap.add_argument("--cap-tokens", type=int, default=65536,
+                    help="New-token cap of livecodebench_v6_full / aime_* / gpqa_diamond_full (the other thinking suites are fixed at 32,768 by the protocol)")
     ap.add_argument("--aime-trials", type=int, default=1)
     ap.add_argument("--suites", default="", help="Comma-separated subset (default: all but --skip-suites)")
     ap.add_argument("--skip-suites", default=",".join(DEFAULT_SKIP))

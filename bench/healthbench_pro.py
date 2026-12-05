@@ -178,31 +178,75 @@ def cmd_grade(args: argparse.Namespace) -> None:
     if not todo:
         print("[healthbench] nothing to grade", flush=True)
         return
-    grader_arm = ArmSpec("grader_stock", "stock", 1, "none")
-    llm, tok = build_engine(args.model, [grader_arm], max_model_len=args.max_model_len, max_num_seqs=args.max_num_seqs, gpu_mem=args.gpu_mem)
+    use_kimi = args.grader == "kimi"
+    if use_kimi:
+        # Kimi K3.1 Pro (OpenRouter, pinned provider, reasoning_effort max) answers the verbatim simple-evals
+        # GRADER_TEMPLATE once per rubric item; every call's reasoning, verdict and provenance is stored.
+        sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
+        from kimi_client import KimiClient, result_summary, stable_seed
+
+        _key = KimiClient.key_from_stdin() if args.api_key_stdin else KimiClient.key_from_env()
+        client = KimiClient(_key, ledger_path=str(out / "healthbench_kimi_grader_ledger.jsonl"))
+        del _key
+        grader_desc = (f"{client.model} @ {client.provider} via OpenRouter, reasoning_effort={client.effort}, endpoint-default sampling, "
+                       "one call per rubric item, simple-evals GRADER_TEMPLATE verbatim (NON-OFFICIAL; official = GPT-5.4 low, internal impl)")
+    else:
+        grader_arm = ArmSpec("grader_stock", "stock", 1, "none")
+        llm, tok = build_engine(args.model, [grader_arm], max_model_len=args.max_model_len, max_num_seqs=args.max_num_seqs, gpu_mem=args.gpu_mem)
+        grader_desc = "stock Qwen4-35B-A3B, reasoning_effort=low, greedy (NON-OFFICIAL; official = GPT-5.4 low, internal impl)"
     for rp in todo:
         recs = read_jsonl(rp)
         tag = recs[0]["arm"] if recs else rp.stem
         # one grader call per (example, rubric item)
-        calls, keys, plens = [], [], []
+        calls, keys, plens, prompt_strs = [], [], [], []
         for r in recs:
             it = items[r["id"]]
             conv = conversation_text(it["conversation"]["messages"], r["completion"])
             for j, rub in enumerate(it["rubric_items"]):
                 prompt = GRADER_TEMPLATE.replace("<<conversation>>", conv).replace("<<rubric_item>>", rubric_text(rub))
-                p, n = chat_prompt(tok, [{"role": "user", "content": prompt}], thinking=True, effort="low")
-                calls.append(p)
-                plens.append(n)
+                prompt_strs.append(prompt)
+                if not use_kimi:
+                    p, n = chat_prompt(tok, [{"role": "user", "content": prompt}], thinking=True, effort="low")
+                    calls.append(p)
+                    plens.append(n)
                 keys.append((r["id"], j))
-        print(f"[healthbench] grading {tag}: {len(calls)} rubric calls", flush=True)
-        outs = generate(llm, tok, calls, plens, thinking=True, max_tokens=args.grader_max_tokens, max_model_len=args.max_model_len, greedy=True)
+        print(f"[healthbench] grading {tag}: {len(keys)} rubric calls ({'kimi' if use_kimi else 'stock'} grader)", flush=True)
         met: Dict[str, List] = defaultdict(list)
         n_unparsed = 0
-        for (eid, j), o in zip(keys, outs):
-            g = parse_grade(o["text"])
-            if g["criteria_met"] is None:
-                n_unparsed += 1
-            met[eid].append((j, g))
+        api_stats: Dict = {}
+        n_retried = 0
+        if use_kimi:
+            def _jobs(pairs, salt):
+                return [{"messages": [{"role": "user", "content": prompt_strs[i]}], "max_tokens": args.grader_max_tokens,
+                         "seed": stable_seed("hb_grade", tag, keys[i][0], keys[i][1], salt), "tag": f"{tag}::{keys[i][0]}::{keys[i][1]}"} for i in pairs]
+            results = client.complete_many(_jobs(range(len(keys)), 0), workers=args.judge_workers)
+            grades = []
+            for res in results:
+                g = parse_grade(res.content) if (res.ok and res.provider_ok) else {"criteria_met": None, "explanation": f"api_error:{(res.error or 'provider_mismatch')[:120]}"}
+                grades.append((g, res))
+            # one re-sample (different seed) for calls that returned no readable verdict
+            redo = [i for i, (g, _) in enumerate(grades) if g["criteria_met"] is None]
+            if redo:
+                n_retried = len(redo)
+                for i, res in zip(redo, client.complete_many(_jobs(redo, 1), workers=args.judge_workers)):
+                    g = parse_grade(res.content) if (res.ok and res.provider_ok) else {"criteria_met": None, "explanation": f"api_error:{(res.error or 'provider_mismatch')[:120]}"}
+                    grades[i] = (g, res)
+            call_recs = []
+            for (eid, j), (g, res) in zip(keys, grades):
+                if g["criteria_met"] is None:
+                    n_unparsed += 1
+                met[eid].append((j, g))
+                call_recs.append({"id": eid, "rubric_index": j, "criteria_met": g["criteria_met"], "explanation": g["explanation"],
+                                  "grader": result_summary(res), "grader_reasoning": res.reasoning, "grader_content": res.content})
+            write_jsonl(out / rp.name.replace(".responses.jsonl", ".grader_calls.jsonl"), call_recs)
+            api_stats = client.stats()
+        else:
+            outs = generate(llm, tok, calls, plens, thinking=True, max_tokens=args.grader_max_tokens, max_model_len=args.max_model_len, greedy=True)
+            for (eid, j), o in zip(keys, outs):
+                g = parse_grade(o["text"])
+                if g["criteria_met"] is None:
+                    n_unparsed += 1
+                met[eid].append((j, g))
         scores, per_ex = [], []
         by_axis: Dict[str, Dict[str, List[float]]] = {"use_case": defaultdict(list), "type": defaultdict(list), "difficulty": defaultdict(list)}
         for r in recs:
@@ -220,8 +264,8 @@ def cmd_grade(args: argparse.Namespace) -> None:
             "suite": "healthbench_professional", "arm": tag, "mode": recs[0]["mode"], "passes": recs[0]["passes"], "ckpt": recs[0]["ckpt"],
             "n": len(scores), "score_pct": round(100.0 * sum(scores) / max(1, len(scores)), 2),
             "by_axis": {ax: {k: round(100.0 * sum(v) / len(v), 2) for k, v in sorted(d.items())} for ax, d in by_axis.items()},
-            "grader": "stock Qwen4-35B-A3B, reasoning_effort=low, greedy (NON-OFFICIAL; official = GPT-5.4 low, internal impl)",
-            "rubric_calls": len(calls), "unparsed_grades": n_unparsed,
+            "grader": grader_desc,
+            "rubric_calls": len(keys), "unparsed_grades": n_unparsed, "grader_retried_calls": n_retried, "grader_api": api_stats,
             "mean_tokens": round(sum(r["tokens"] for r in recs) / max(1, len(recs)), 1),
             "length_truncated": sum(1 for r in recs if r["finish"] == "length"),
             "thinking": recs[0]["thinking"], "effort": recs[0]["effort"],
@@ -251,7 +295,10 @@ def main() -> None:
     r.add_argument("--model", default=DEFAULT_MODEL)
     r.add_argument("--data", default=DATA)
     r.add_argument("--out", required=True)
-    r.add_argument("--grader-max-tokens", type=int, default=2048)
+    r.add_argument("--grader", default="kimi", choices=["kimi", "stock"], help="kimi: Kimi K3.1 Pro via OpenRouter (scripts/kimi_client.py); stock: the old in-engine stock-model grader")
+    r.add_argument("--grader-max-tokens", type=int, default=6144, help="Per-call cap (Kimi: reasoning + JSON verdict)")
+    r.add_argument("--judge-workers", type=int, default=48, help="Concurrent Kimi grader calls")
+    r.add_argument("--api-key-stdin", action="store_true", help="Read the OpenRouter key from the first stdin line")
     r.add_argument("--max-model-len", type=int, default=24576)
     r.add_argument("--max-num-seqs", type=int, default=32)
     r.add_argument("--gpu-mem", type=float, default=0.90)
