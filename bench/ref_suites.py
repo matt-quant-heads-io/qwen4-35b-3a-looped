@@ -179,11 +179,12 @@ def main() -> None:
             summary = {
                 "suite": sname, "arm": arm.tag, "mode": arm.mode, "passes": arm.passes, "ckpt": arm.ckpt,
                 "cd_omega": arm.cd_omega if bool(cfg["thinking"]) else 0.0, "cd_ref": arm.cd_ref if arm.loopcd else None,
+                "ple": arm.ple, "qsa_budget": arm.qsa_budget_for(max_model_len),
                 "n": n, "passed": n_pass, "acc_pct": round(100.0 * n_pass / max(1, n), 2),
                 "mean_tokens": round(sum(r["tokens"] for r in recs) / max(1, n), 1), "length_truncated": n_trunc,
                 "thinking": bool(cfg["thinking"]), "effort": cfg.get("effort") if cfg["thinking"] else None,
                 "max_tokens": int(cfg["max_tokens"]), "temp": float(cfg["temp"]), "top_p": float(cfg["top_p"]), "top_k": int(cfg["top_k"]),
-                "protocol": "vllm_eval_uncapped full-external", "cap_tokens": args.cap_tokens,
+                "protocol": "vllm_eval_uncapped full-external", "cap_tokens": args.cap_tokens, "max_model_len": max_model_len,
             }
             (out / f"{sname}_{arm.tag}.summary.json").write_text(json.dumps(summary, indent=1))
             print(f"[ref] {arm.tag} {sname}: {n_pass}/{n} = {summary['acc_pct']}% (trunc {n_trunc}, mean {summary['mean_tokens']} tok)", flush=True)

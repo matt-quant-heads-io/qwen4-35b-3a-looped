@@ -9,8 +9,9 @@
 #            through scripts/openrouter_env.sh and piped on stdin)
 #   llmgrade bench/llm_answer_grade.py for this arm's GPQA, MMLU-Pro-500 and AIME rows (needs its gpqa + ref steps; no GPU):
 #            The LLM grader reads off each completion's final answer, the regex verdict is stored beside it
-# An arm is tag|mode|passes|ckpt, optionally |cd_omega=<w>,cd_ref=<first|prev> for inference-time LoopCD-Hidden on a
-# looped arm (bench/common.py: omega for thinking generation only, 0.0 = off = what was trained).
+# An arm is tag|mode|passes|ckpt, optionally |key=value,... (bench/common.py parse_arm_options): cd_omega=<w>,cd_ref=<first|prev>
+# for inference-time LoopCD-Hidden on a looped arm (omega for thinking generation only, 0.0 = off = what was trained);
+# ple=off and/or qsa_budget=dense|<N> for the Rapid-MLX ablation switches of the stock implementation.
 # Finished steps are skipped (the harnesses also skip finished arms / suites), so the script can be re-run;
 # split the steps of one arm over two GPUs by running two instances with disjoint --steps. Instances that
 # share a GPU serialise on <locks>/gpu<N>.lock and start a step only after two idle readings of the GPU
@@ -50,7 +51,7 @@ done
 [[ -n "${ARM}" && -n "${GPU}" ]] || usage
 [[ "${GPU}" =~ ^[0-9]+$ ]] || die "--gpu must be an integer"
 IFS='|' read -r TAG MODE PASSES CKPT CD <<< "${ARM}"
-[[ -n "${TAG}" && -n "${MODE}" && -n "${PASSES}" && -n "${CKPT}" ]] || die "arm spec must be tag|mode|passes|ckpt[|cd_omega=<w>,cd_ref=<first|prev>]"
+[[ -n "${TAG}" && -n "${MODE}" && -n "${PASSES}" && -n "${CKPT}" ]] || die "arm spec must be tag|mode|passes|ckpt[|key=value,...]"
 [[ "${TAG}" =~ ^[A-Za-z0-9_.-]+$ ]] || die "arm tag must be [A-Za-z0-9_.-]+"
 [[ "${PASSES}" =~ ^[0-9]+$ ]] || die "passes must be an integer in '${ARM}'"
 case "${MODE}" in   # the same rules as bench/common.py ArmSpec.parse and bench/automationbench.sh
@@ -59,13 +60,35 @@ case "${MODE}" in   # the same rules as bench/common.py ArmSpec.parse and bench/
   looped) (( PASSES >= 2 && PASSES <= 8 )) || die "looped arm needs 2 <= passes <= 8 (with passes=1 the plugin loads no adapter and serves stock): '${ARM}'" ;;
   *) die "unknown mode ${MODE}" ;;
 esac
-# optional 5th field: inference-time LoopCD-Hidden for a looped arm (bench/common.py parse_loopcd_field: same rules)
-CD_OMEGA=0.0 CD_REF=""
+# optional 5th field: comma-separated key=value options (bench/common.py parse_arm_options: same rules) --
+#   cd_omega=<w>,cd_ref=<first|prev>  inference-time LoopCD-Hidden on a looped arm (both keys, omega > 0; omit for off)
+#   ple=off                           Rapid-MLX ablation: the PLE n-gram layer's contribution knocked out at inference
+#   qsa_budget=dense|<N>              Rapid-MLX ablation: QSA indexer budget (dense = the engine's context length; N a multiple of 4)
+CD_OMEGA=0.0 CD_REF="" PLE=on QSA_BUDGET="" SEEN_OPTS=""
 if [[ -n "${CD}" ]]; then
-  [[ "${CD}" =~ ^cd_omega=([0-9]*\.?[0-9]+),cd_ref=(first|prev)$ ]] || die "LoopCD field must be cd_omega=<w>,cd_ref=<first|prev>: '${CD}'"
-  CD_OMEGA="${BASH_REMATCH[1]}"; CD_REF="${BASH_REMATCH[2]}"
-  [[ "${MODE}" == looped ]] || die "LoopCD needs a looped arm: '${ARM}'"
-  awk -v w="${CD_OMEGA}" 'BEGIN{exit !(w+0 > 0)}' || die "cd_omega must be > 0 (omit the field for LoopCD off): '${ARM}'"
+  IFS=',' read -ra OPTS <<< "${CD}"
+  for kv in "${OPTS[@]}"; do
+    key="${kv%%=*}"
+    [[ "${kv}" == *=* && -n "${key}" ]] || die "arm options must be key=value pairs: '${kv}' in '${ARM}'"
+    [[ " ${SEEN_OPTS} " != *" ${key} "* ]] || die "arm options repeat '${key}': '${CD}'"
+    SEEN_OPTS+=" ${key}"
+    case "${kv}" in
+      cd_omega=*) CD_OMEGA="${kv#*=}"; [[ "${CD_OMEGA}" =~ ^[0-9]*\.?[0-9]+$ ]] || die "cd_omega must be a number: '${kv}'" ;;
+      cd_ref=first|cd_ref=prev) CD_REF="${kv#*=}" ;;
+      cd_ref=*) die "cd_ref must be first or prev: '${kv}'" ;;
+      ple=off) PLE=off ;;
+      ple=*) die "ple accepts only 'off' (omit the key for the stock PLE layer): '${kv}'" ;;
+      qsa_budget=dense) QSA_BUDGET=dense ;;
+      qsa_budget=*) QSA_BUDGET="${kv#*=}"
+                    [[ "${QSA_BUDGET}" =~ ^[0-9]+$ ]] && (( QSA_BUDGET > 0 && QSA_BUDGET % 4 == 0 )) || die "qsa_budget must be dense or a positive multiple of 4: '${kv}'" ;;
+      *) die "unknown arm option '${kv}' (cd_omega=<w>,cd_ref=<first|prev>, ple=off, qsa_budget=dense|<N>)" ;;
+    esac
+  done
+  if [[ " ${SEEN_OPTS} " == *" cd_omega "* || " ${SEEN_OPTS} " == *" cd_ref "* ]]; then
+    [[ " ${SEEN_OPTS} " == *" cd_omega "* && -n "${CD_REF}" ]] || die "LoopCD needs both cd_omega and cd_ref (or neither): '${CD}'"
+    [[ "${MODE}" == looped ]] || die "LoopCD needs a looped arm: '${ARM}'"
+    awk -v w="${CD_OMEGA}" 'BEGIN{exit !(w+0 > 0)}' || die "cd_omega must be > 0 (omit the keys for LoopCD off): '${ARM}'"
+  fi
 fi
 for s in ${STEPS//,/ }; do
   case "${s}" in gpqa|hb|ref|ab|hbgrade|llmgrade) ;; *) die "unknown step '${s}' (gpqa|hb|ref|ab|hbgrade|llmgrade)" ;; esac

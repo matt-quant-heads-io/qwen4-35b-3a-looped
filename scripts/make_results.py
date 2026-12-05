@@ -44,7 +44,7 @@ ARMS: List[Tuple[str, str]] = [
     ("loop_t3", "3x"),
 ]
 ARM_SPEC = {"stock": ("stock", 1), "loop_t2": ("looped", 2), "loop_t3": ("looped", 3), "loopcd_t2": ("looped", 2), "loopcd_t3": ("looped", 3),
-            "glm_t2": ("looped", 2)}
+            "glm_t2": ("looped", 2), "abl_nople": ("stock", 1), "abl_denseqsa": ("stock", 1)}
 # LoopCD arms (author's instruction 2026-12-05 12:56 UTC): the trained adapters served at their own depth with the serving plugin's
 # inference-time LoopCD-Hidden at the reference write-up's per-depth setting (docs/SCORECARD_QWEN4_35B.md §2: T=2 omega 0.20,
 # T=3 omega 0.15, reference pass "first"; thinking-mode generation only, the direct-answer suites run with omega 0).  Reported in
@@ -66,6 +66,27 @@ LOOPCD_REF = "first"
 GLM_ARMS: List[Tuple[str, str, int, str]] = [("glm_t2", "2x GLM-style", 2, "loop_t2")]
 GLM_MODE = "residual_refine"
 GLM_ADAPTER = {"glm_t2": "glm_t2"}   # benchmark arm tag -> training directory name under --runs
+# Rapid-MLX ablation (author's instruction 2026-12-05 ~14:50 UTC: "implement this ... as a separate ablation", pointing at the post
+# x.com/rapidmlx/status/2128922602962104701, which attributes Qwen4-35B-A3B's local slowness to its 4-lane Hyper-Connections, its
+# PLE n-gram table and its QSA sparse attention).  Inference-time lesions of the STOCK model, scored with the full protocol beside
+# stock: the PLE table's contribution knocked out (arm option ple=off: the layer runs, its output is replaced by its input) and the
+# QSA sparse attention made dense (qsa_budget=dense: indexer budget = the engine's context length, so the top-k selection covers every
+# position; the indexer still runs).  The Hyper-Connections cannot be removed without retraining and are profiled instead
+# (bench/decode_profile.py: batch-1 decode ms/token, memory, kernel-time share by component).  (tag, label, option key, option value,
+# what it ablates)
+ABLATION_ARMS: List[Tuple[str, str, str, str, str]] = [
+    ("abl_nople", "stock − PLE", "ple", "off", "PLE n-gram table contribution knocked out (layer runs, output replaced by its input)"),
+    ("abl_denseqsa", "stock, dense QSA", "qsa_budget", "dense", "QSA indexer budget = the engine's context length (every position attended; indexer kept)"),
+]
+# decode-profile rows (bench/decode_profile.py, one JSON per row under <bench>/decode_profile/): (tag, label)
+PROFILE_ROWS: List[Tuple[str, str]] = [("stock", "stock (1x)"), ("abl_nople", "stock − PLE"), ("abl_denseqsa", "stock, dense QSA"), ("loop_t2", "2x"),
+                                       ("loop_t3", "3x"), ("glm_t2", "2x GLM-style"), ("stock_mtp1", "stock + MTP draft (1 token; speed only)")]
+PROFILE_CATEGORIES: List[Tuple[str, str]] = [
+    ("hyper_connections", "Hyper-Connection gated residuals (mix / combine, grouped norm)"), ("moe", "MoE (experts, router, shared expert)"),
+    ("linear_attention_gdn", "GatedDeltaNet linear attention"), ("qsa_indexer_topk", "QSA indexer + top-k selection"), ("qsa_attention", "QSA sparse attention"),
+    ("ple_ngram", "PLE n-gram layer"), ("norms", "norms"), ("dense_gemm", "dense GEMMs (projections, lm head)"), ("sampling", "sampling"),
+    ("copies_memops", "copies / memsets"), ("rotary_embedding", "rotary"), ("other", "other (unattributed)"),
+]
 # benchmark arm tag -> training directory name under --runs
 ARM_ADAPTER = {"loop_t2": "loop_t2", "loop_t3": "loop_t3"}
 ADAPTERS: List[Tuple[str, str]] = [("loop_t2", "looped T=2"), ("loop_t3", "looped T=3")]
@@ -283,7 +304,7 @@ def arm_summary(d: Path) -> dict:
     info["evals"] = [r for r in rows if r.get("nll_base_t1") is not None]
     info["nonfinite_steps"] = [r.get("step") for r in rows if r.get("loss") is not None and not abs(float(r["loss"])) < float("inf")]
     info["best"] = read_json(d / "ckpt_best_alesha_v3.json")
-    info["final"] = read_json(d / "ckpt_final_alesha_v3.json")
+    info["final"] = read_json(d / "ckpt_final_alesha_v3.json") if (d / "ckpt_final_alesha_v3.json").is_file() else None
     lc = d / "launch_command.txt"
     info["launch"] = lc.read_text(errors="replace").strip() if lc.is_file() else ""
     fin = d / "ckpt_final_alesha_v3.safetensors"
@@ -983,7 +1004,252 @@ def glm_section(summaries: Dict[Tuple[str, str], dict], glm: Dict[Tuple[str, str
     return "\n".join(lines)
 
 
-# ----------------------------------------------------------------------------- chart
+# ----------------------------------------------------------------------------- Rapid-MLX ablation
+def engine_ablation_lines(logs: Path, bench: Path, tag: str) -> Dict[str, List[str]]:
+    """step -> the ablation evidence an arm's engine logs carry: the plugin's `[qwen4_ablation]` lines (logged from the engine
+    processes) and bench/common.py's readback line, from the step logs (`bench_<step>_<tag>*.log`) and the AutomationBench serve log."""
+    out: Dict[str, List[str]] = {}
+    files = [(p.name[len("bench_"):].split(f"_{tag}", 1)[0], p) for p in sorted(logs.glob("bench_*.log")) if f"_{tag}" in p.name]
+    serve = bench / tag / "automationbench" / f"serve_{tag}.log"
+    if serve.is_file():
+        files.append(("ab (serve log)", serve))
+    for step, p in files:
+        txt = p.read_text(errors="replace")
+        vals = set()
+        if "qwen4_ablation] PLE n-gram contribution ablated" in txt:
+            vals.add("PLE knocked out (plugin)")
+        for m in re.finditer(r"qwen4_ablation\] QSA indexer budget (\d+) tokens in effect", txt):
+            vals.add(f"QSA budget {m.group(1)} (plugin)")
+        for m in re.finditer(r"\[bench\] ablation: QSA indexer budget (\d+) tokens = \d+ blocks; (covers|DOES NOT cover) the engine's max_model_len (\d+)", txt):
+            vals.add(f"budget {m.group(1)} {'covers' if m.group(2) == 'covers' else 'DOES NOT cover'} max_model_len {m.group(3)}")
+        if vals:
+            out[step] = sorted(vals)
+    return out
+
+
+def check_ablation_summaries(summaries: Dict[Tuple[str, str], dict], ab: Dict[Tuple[str, str], dict]) -> List[str]:
+    """Protocol checks: each ablation arm's summaries record exactly its own switch (and a budget that covers the engine's context for the
+    dense arm), stock mode at one pass, LoopCD off; the main arms' summaries record no switch."""
+    problems: List[str] = []
+    for tag, _lab, key, _val, _desc in ABLATION_ARMS:
+        for (suite, arm), s in sorted(ab.items()):
+            if arm != tag:
+                continue
+            ple, budget = s.get("ple", "on"), s.get("qsa_budget")
+            if key == "ple":
+                if ple != "off":
+                    problems.append(f"`{suite}` / `{arm}`: summary records ple={ple!r}, the arm knocks the PLE out")
+                if budget:
+                    problems.append(f"`{suite}` / `{arm}`: summary records qsa_budget={budget} (this arm changes only the PLE)")
+            else:
+                if ple != "on":
+                    problems.append(f"`{suite}` / `{arm}`: summary records ple={ple!r} (this arm changes only the QSA budget)")
+                if not budget:
+                    problems.append(f"`{suite}` / `{arm}`: summary records no qsa_budget")
+                elif s.get("max_model_len") and int(budget) < int(s["max_model_len"]):
+                    problems.append(f"`{suite}` / `{arm}`: qsa_budget {budget} < the engine's max_model_len {s['max_model_len']} -- not dense")
+            if float(s.get("cd_omega") or 0.0) != 0.0:
+                problems.append(f"`{suite}` / `{arm}`: summary records cd_omega={s.get('cd_omega')} (the ablation arms run with LoopCD off)")
+            if (str(s.get("mode")), str(s.get("passes"))) != ("stock", "1"):
+                problems.append(f"`{suite}` / `{arm}`: scored as mode={s.get('mode')}, passes={s.get('passes')}; the ablation arms are the stock model")
+    for (suite, arm), s in sorted(summaries.items()):
+        if s.get("ple", "on") != "on" or s.get("qsa_budget"):
+            problems.append(f"`{suite}` / `{arm}`: a main arm's summary records an ablation switch (ple={s.get('ple')}, qsa_budget={s.get('qsa_budget')})")
+    return problems
+
+
+def decode_profile_section(bench: Path) -> Tuple[str, List[str]]:
+    """RESULTS.md sub-section: bench/decode_profile.py's rows (batch-1 decode speed, memory, kernel-time share by component)."""
+    d = bench / "decode_profile"
+    found: Dict[str, dict] = {}
+    for tag, _lab in PROFILE_ROWS:
+        p = d / f"decode_profile_{tag}.json"
+        if p.is_file():
+            r = read_json(p)
+            if r is not None:
+                found[tag] = r
+    if not found:
+        return f"Not run yet: no `decode_profile_*.json` under `{d}` (`scripts/study/ablation_arm.sh profile`).", []
+    problems: List[str] = []
+    lines: List[str] = []
+    r0 = next(iter(found.values()))
+    host, eng = r0.get("host") or {}, r0.get("engine") or {}
+    ple_disk = (r0.get("ple_table_on_disk") or {})
+    lines.append(f"Measured by `bench/decode_profile.py` on {host.get('gpu', '?')} (driver {host.get('driver', '?')}), vLLM `{eng.get('vllm_version', '?')}`, "
+                 f"torch `{eng.get('torch_version', '?')}`, with the study's engine settings (bench/common.py: max_model_len {eng.get('max_model_len')}, CUDA graphs "
+                 "for decode, FP8 indexer KV, PLE table on host / disk): batch size 1, greedy, `ignore_eos`, decode ms/token = (wall(prefill + D) − wall(prefill + 1)) / D "
+                 "over paired runs, median of the repeats. The post's numbers (48 vs 160 tok/s, 31 GB vs 20 GB) come from Apple silicon through MLX, so only the "
+                 f"structure of the breakdown is comparable, not the absolute values. The checkpoint's PLE / n-gram tensors are {ple_disk.get('ple_gib', '?')} GiB on "
+                 f"disk ({ple_disk.get('ple_tensors', '?')} tensors, {', '.join(f'{k} {v} GiB' for k, v in (ple_disk.get('ple_dtypes_gib') or {}).items())}) of a "
+                 f"{ple_disk.get('checkpoint_gib', '?')} GiB checkpoint.\n")
+    rows = []
+    for tag, lab in PROFILE_ROWS:
+        r = found.get(tag)
+        if not r:
+            continue
+        for t in r.get("timing") or []:
+            ms = t["decode_ms_per_token"]
+            rows.append([lab, f"{t['prompt_tokens']:,}", f"{ms['median']:.2f}", f"{ms['min']:.2f}–{ms['max']:.2f}", f"{t['decode_tok_per_s']:.1f}",
+                         f"{t['prefill_plus_first_token_s']['median']:.2f}", str(t["repeats"])])
+    ds = sorted({t.get("decode_tokens") for r in found.values() for t in (r.get("timing") or [])} - {None})
+    lines.append(f"Decode speed at batch 1 (D = {', '.join(str(d) for d in ds) or '?'} generated tokens per run):\n")
+    lines.append(md_table(["row", "prompt tokens", "decode ms/token (median)", "min–max", "tok/s", "prefill + first token (s)", "repeats"], rows, ["---"] + ["---:"] * 6))
+    rows = []
+    for tag, lab in PROFILE_ROWS:
+        r = found.get(tag)
+        if not r:
+            continue
+        m = r.get("memory") or {}
+        comp = m.get("model_tensors_by_component") or {}
+        ple = comp.get("ple_ngram") or {}
+        hc = comp.get("hyper_connections") or {}
+        rows.append([lab, f"{m.get('model_tensors_cuda_gib', '—')}", f"{m.get('model_tensors_host_gib', '—')}", f"{ple.get('cuda_gib', 0)} / {ple.get('host_gib', 0)}",
+                     f"{hc.get('cuda_gib', '—')}", f"{m.get('allocated_gib', '—')}", f"{m.get('total_gib', '—')}", f"{(r.get('engine') or {}).get('build_s', '—')}"])
+    lines.append("\nMemory (GiB) after the engine start (`allocated` includes the KV cache vLLM pre-allocates to its 0.90 utilisation target):\n")
+    lines.append(md_table(["row", "model tensors on GPU", "model tensors on host", "PLE / n-gram tensors GPU / host", "Hyper-Connection tensors (GPU)",
+                           "allocated after start", "GPU total", "engine build (s)"], rows, ["---"] + ["---:"] * 7))
+    labs = [(tag, lab) for tag, lab in PROFILE_ROWS if tag in found]
+    rows = []
+    for cat, clab in PROFILE_CATEGORIES:
+        cells = [clab]
+        for tag, _lab in labs:
+            pct = ((found[tag].get("profile") or {}).get("by_category_pct") or {}).get(cat)
+            cells.append("—" if pct is None else f"{pct:.1f}")
+        rows.append(cells)
+    for key, klab, fmtf in (("kernel_ms_per_generated_token", "GPU kernel time per generated token (ms)", lambda v: f"{v:.2f}"),
+                            ("gpu_busy_fraction_of_wall", "GPU busy fraction of wall time", lambda v: f"{100 * v:.0f} %"),
+                            ("kernel_launches", "kernel launches in the profiled run", lambda v: f"{v:,}"),
+                            ("generated_tokens", "tokens generated in the profiled run", lambda v: f"{v}")):
+        cells = [klab]
+        for tag, _lab in labs:
+            v = (found[tag].get("profile") or {}).get(key)
+            cells.append("—" if v is None else fmtf(v))
+        rows.append(cells)
+    lines.append("\nShare of GPU kernel time by component (%, torch-profiler CUDA kernel durations of a decode run, attributed by kernel name; "
+                 "`bench/decode_profile.py` KERNEL_CATEGORIES, every kernel's summed time is kept in the JSON):\n")
+    lines.append(md_table(["component"] + [lab for _t, lab in labs], rows, ["---"] + ["---:"] * len(labs)))
+    notes = []
+    for tag, lab in labs:
+        prof = found[tag].get("profile") or {}
+        if prof.get("error"):
+            problems.append(f"decode profile `{tag}`: {prof['error']}")
+        other = (prof.get("by_category_pct") or {}).get("other", 0.0)
+        if other and other > 10.0:
+            problems.append(f"decode profile `{tag}`: {other:.1f} % of kernel time unattributed (`other`); the largest: "
+                            + "; ".join(f"`{k['name'][:60]}` {k['pct']}%" for k in (prof.get("other_top") or [])[:3]))
+        if prof.get("other_top"):
+            notes.append(f"`{tag}`: " + "; ".join(f"`{k['name'][:50]}` {k['pct']}%" for k in prof["other_top"][:3]))
+    if notes:
+        lines.append("\nLargest unattributed kernels per row: " + " · ".join(notes) + "\n")
+    missing = [lab for tag, lab in PROFILE_ROWS if tag not in found]
+    if missing:
+        lines.append(f"\nRows not profiled (yet): {', '.join(missing)}.\n")
+    return "\n".join(lines), problems
+
+
+def ablation_section(summaries: Dict[Tuple[str, str], dict], ab: Dict[Tuple[str, str], dict], second: Dict[Tuple[str, str], dict],
+                     ab_second: Dict[Tuple[str, str], dict], all_rows: Sequence[Tuple[str, str, str]], logs: Path, bench: Path,
+                     ab_problems: List[str]) -> str:
+    """RESULTS.md section: the two inference-time lesions of the stock model beside stock, and the decode profile."""
+    lines: List[str] = []
+    lines.append("The post this ablation answers (Rapid-MLX, 2026-12-04) attributes Qwen4-35B-A3B's local slowness relative to Qwen3.6-35B to three "
+                 "architectural additions: 4-lane Hyper-Connections (\"240 tiny toll booths per token\", 31 % of its profile), the 20-billion-parameter PLE "
+                 "n-gram table (\"+11 GB RAM\") and QSA sparse attention (indexer overhead). Two of the three can be switched off at inference without "
+                 "retraining, so they are run as **lesions of the stock model** through the study's full protocol -- same prompts, seeds, caps, sampling and "
+                 "graders as the main arms -- and compared with stock: `abl_nople` knocks the PLE table's contribution out (the layer still runs; its output is "
+                 "replaced by its input), `abl_denseqsa` raises the QSA indexer budget to the engine's context length so the top-k selection covers every "
+                 "position (dense attention through the sparse kernel; the indexer still runs). A lesion measures how much the trained network **depends** on a "
+                 "component, not what a model trained without it would score. The Hyper-Connections cannot be removed from a trained network, so their cost "
+                 "is measured instead (below), together with the decode cost of the loop arms (T=2, T=3, the GLM-style arm) and of stock with its own MTP head "
+                 "as a draft. Protocol §1, §4, §7.\n")
+    rows = []
+    for tag, lab, key, val, desc in ABLATION_ARMS:
+        specs = sorted({(str(s.get("mode")), str(s.get("passes")), str(s.get("ckpt"))) for (su, a), s in ab.items() if a == tag})
+        n_sum = sum(1 for (su, a) in ab if a == tag)
+        ples = sorted({str(s.get("ple", "on")) for (su, a), s in ab.items() if a == tag})
+        budgets = sorted({f"{s.get('qsa_budget')} (ctx {s.get('max_model_len')})" for (su, a), s in ab.items() if a == tag and s.get("qsa_budget")})
+        eng = engine_ablation_lines(logs, bench, tag)
+        if len(specs) > 1:
+            ab_problems.append(f"arm `{tag}` mixes several topologies across its summaries: " + "; ".join("/".join(sp) for sp in specs))
+        rows.append([f"`{tag}`", lab, f"`{key}={val}`", desc, "/".join(ples) or "—", "; ".join(budgets) or "—",
+                     "; ".join(f"{k}: {', '.join(v)}" for k, v in eng.items()) or "—", str(n_sum)])
+    lines.append(md_table(["arm", "label", "arm option", "what it ablates", "ple recorded", "qsa_budget recorded (engine context)",
+                           "engine evidence (plugin / readback lines in the step logs)", "summaries found"], rows, ["---"] * 7 + ["---:"]))
+    lines.append("\nThe dense arm's budget equals each engine's context length (GPQA 40,960, HealthBench 24,576, reference suites 69,632, AutomationBench 65,536), "
+                 "so it is recorded per suite; a budget of 2,048 is the checkpoint's own.\n")
+
+    def cell(s: Optional[dict], suite: str) -> str:
+        v = score_of(s)
+        if v is None:
+            return "—"
+        flag = ("" if s.get("_complete", True) else " ⚠") + (" (regex)" if (suite in LLM_READ_SUITES and s.get("_llm") is None) else "")
+        return f"{v:.1f}{flag}"
+
+    def delta(a: Optional[dict], b: Optional[dict]) -> str:
+        va, vb = score_of(a), score_of(b)
+        return "—" if va is None or vb is None else f"{vb - va:+.1f}"
+
+    head = ["benchmark", "stock (1x)"]
+    for tag, lab, *_ in ABLATION_ARMS:
+        head += [lab, "Δ vs stock"]
+    rows = []
+    for suite, label, _note in all_rows:
+        st = summaries.get((suite, "stock"))
+        cells = [label, cell(st, suite)]
+        for tag, *_ in ABLATION_ARMS:
+            b = ab.get((suite, tag))
+            cells += [cell(b, suite), delta(st, b)]
+        rows.append(cells)
+    lines.append("Accuracy / score (%), pinned grader where one is involved; flags as in the headline table:\n")
+    lines.append(md_table(head, rows, ["---"] + ["---:"] * (len(head) - 1)))
+    rows = []
+    for suite, label, _note in all_rows:
+        cells = [label]
+        for s in [summaries.get((suite, "stock"))] + [ab.get((suite, tag)) for tag, *_ in ABLATION_ARMS]:
+            mt = None if s is None else s.get("mean_tokens")
+            cells.append("—" if mt is None else f"{mt:,.0f}")
+        rows.append(cells)
+    lines.append("\nMean new tokens per item:\n")
+    lines.append(md_table(["benchmark", "stock (1x)"] + [lab for _t, lab, *_ in ABLATION_ARMS], rows, ["---"] + ["---:"] * (1 + len(ABLATION_ARMS))))
+    rows = []
+    st, st2 = summaries.get(("healthbench_professional", "stock")), second.get(("healthbench_professional", "stock"))
+    for tag, lab, *_ in ABLATION_ARMS:
+        b, b2 = ab.get(("healthbench_professional", tag)), ab_second.get(("healthbench_professional", tag))
+        rows.append([lab, fmt(score_of(st)), fmt(score_of(b)), delta(st, b), fmt(score_of(st2)), fmt(score_of(b2)), delta(st2, b2)])
+    lines.append("\nHealthBench Professional (%) under both graders, stock → lesion:\n")
+    lines.append(md_table(["lesion", f"{JUDGE_SHORT}: stock", f"{JUDGE_SHORT}: lesion", "Δ", f"{SG['short']}: stock", f"{SG['short']}: lesion", "Δ"], rows, ["---"] + ["---:"] * 6))
+    rows = []
+    for suite in LLM_READ_SUITES:
+        for tag, lab, *_ in ABLATION_ARMS:
+            s = ab.get((suite, tag))
+            if not s:
+                continue
+            k1 = s.get("_llm")
+            k2 = ab_second.get((suite, tag))
+            rows.append([suite, lab, fmt((k1 or {}).get("llm_acc_pct")), fmt((k2 or {}).get("llm_acc_pct")), fmt(s.get("acc_pct_regex", s.get("acc_pct") if k1 is None else None)),
+                         "—" if not k1 else f"{k1.get('agreement')}/{k1.get('n')}"])
+    if rows:
+        lines.append("\nFinal-answer extraction for the lesion arms (accuracy %, both readers and the regex scorer):\n")
+        lines.append(md_table(["suite", "arm", f"{JUDGE_SHORT} acc", f"{SG['short']} acc", "regex acc", "primary vs regex"], rows, ["---", "---"] + ["---:"] * 4))
+    lines.append("\n### Decode cost and kernel-time breakdown at batch 1\n")
+    prof_text, prof_problems = decode_profile_section(bench)
+    ab_problems.extend(prof_problems)
+    lines.append(prof_text)
+    smoke = bench / "_smoke_ablation" / "ablation_smoke.json"
+    if smoke.is_file():
+        sm = read_json(smoke) or {}
+        checks = sm.get("checks") or []
+        lines.append(f"\nSwitch verification before the runs (`bench/ablation_smoke.py`, {sm.get('started_utc', '?')}, context {sm.get('max_model_len')}): "
+                     + "; ".join(f"{'OK' if c.get('ok') else 'FAIL'} — {c.get('check')}" for c in checks) + (" — passed." if sm.get("passed") else " — **FAILED**.") + "\n")
+        if not sm.get("passed"):
+            ab_problems.append("the ablation smoke did not pass (see `_smoke_ablation/ablation_smoke.json`)")
+    if ab_problems:
+        lines.append("\n### Ablation completeness and protocol checks\n")
+        lines.extend(f"* {p}" for p in ab_problems)
+    return "\n".join(lines)
+
+
+SVG_W = 1060
 SVG_W = 1060
 BG_PANEL, BG_PANEL_ALT, BORDER, GRIDC = "#111A2E", "#16223B", "#28395E", "#1E2D4D"
 TXT, LIGHT, SUB = "#F8FAFC", "#E2E8F0", "#CBD5E1"
@@ -1187,20 +1453,25 @@ def main() -> None:
     arms = [a for a, _ in ARMS]
     loopcd_arms = [t for t, *_ in LOOPCD_ARMS]
     glm_arms = [t for t, *_ in GLM_ARMS]
-    summaries, problems = load_summaries(bench, arms, quiet_skip=loopcd_arms + glm_arms)
+    abl_arms = [t for t, *_ in ABLATION_ARMS]
+    summaries, problems = load_summaries(bench, arms, quiet_skip=loopcd_arms + glm_arms + abl_arms)
     second, second_problems = load_second_grader(bench, arms)
     problems.extend(second_problems)
     for (suite, arm), s in sorted(summaries.items()):   # the three main arms always run with LoopCD off
         if float(s.get("cd_omega") or 0.0) != 0.0:
             problems.append(f"`{suite}` / `{arm}`: summary records cd_omega={s.get('cd_omega')} (the main arms run with LoopCD off)")
-    lc, lc_problems = load_summaries(bench, loopcd_arms, quiet_skip=arms + glm_arms)
+    lc, lc_problems = load_summaries(bench, loopcd_arms, quiet_skip=arms + glm_arms + abl_arms)
     lc_second, lc_second_problems = load_second_grader(bench, loopcd_arms)
     lc_problems.extend(lc_second_problems)
     lc_problems.extend(check_loopcd_summaries(summaries, lc))
-    glm, glm_problems = load_summaries(bench, glm_arms, quiet_skip=arms + loopcd_arms)
+    glm, glm_problems = load_summaries(bench, glm_arms, quiet_skip=arms + loopcd_arms + abl_arms)
     glm_second, glm_second_problems = load_second_grader(bench, glm_arms)
     glm_problems.extend(glm_second_problems)
     glm_problems.extend(check_glm_summaries(glm, runs))
+    abl, abl_problems = load_summaries(bench, abl_arms, quiet_skip=arms + loopcd_arms + glm_arms)
+    abl_second, abl_second_problems = load_second_grader(bench, abl_arms)
+    abl_problems.extend(abl_second_problems)
+    abl_problems.extend(check_ablation_summaries(summaries, abl))
     chart_rows, ref_rows = benchmark_rows(summaries)
     all_rows = chart_rows + ref_rows
 
@@ -1250,6 +1521,20 @@ def main() -> None:
         dst = raw / arm / f"second_grader_{SECOND_GRADER}" / Path(s["_path"]).name
         dst.parent.mkdir(parents=True, exist_ok=True)
         shutil.copy2(s["_path"], dst)
+    for (suite, arm), s in sorted(abl.items()):
+        dst = raw / arm / Path(s["_path"]).name
+        dst.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copy2(s["_path"], dst)
+        if s.get("_llm_path"):
+            shutil.copy2(s["_llm_path"], dst.parent / Path(s["_llm_path"]).name)
+    for (suite, arm), s in sorted(abl_second.items()):
+        dst = raw / arm / f"second_grader_{SECOND_GRADER}" / Path(s["_path"]).name
+        dst.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copy2(s["_path"], dst)
+    for src in sorted((bench / "decode_profile").glob("decode_profile_*.json")) + [bench / "_smoke_ablation" / "ablation_smoke.json"]:
+        if src.is_file():
+            (raw / "decode_profile").mkdir(parents=True, exist_ok=True)
+            shutil.copy2(src, raw / "decode_profile" / src.name)
     for adapter, _lab in ADAPTERS + [(GLM_ADAPTER[t], lab) for t, lab, *_ in GLM_ARMS]:
         sd = runs / adapter
         if not sd.is_dir():
@@ -1306,7 +1591,8 @@ def main() -> None:
               "cross-pass mixers at L15/19/23/27) at that depth. One vLLM engine per topology; LoopCD omega 0.0 for these three arms (plain T-pass "
               "refinement, what was trained); the LoopCD arms, the same adapters with inference-time LoopCD-Hidden on, have a section of their own below, "
               "and so does the GLM-5.4-style arm, a separately trained adapter of a different recurrence (plain recurrence with damp gates and trained LoRA, "
-              "the plugin's `residual_refine` mode).\n")
+              "the plugin's `residual_refine` mode). The Rapid-MLX ablation section runs two inference-time lesions of the stock model (PLE table knocked out; "
+              "dense QSA attention) and a batch-1 decode profile of every topology.\n")
 
     md.append("## Headline table (accuracy / score, %)\n")
     head = ["benchmark", "protocol"] + [lab for _a, lab in ARMS] + ["Δ 2x−stock", "Δ 3x−stock", "Δ 3x−2x"]
@@ -1411,6 +1697,9 @@ def main() -> None:
     md.append("## GLM-5.4-style arm (plain recurrence with damp gates and LoRA, trained separately)\n")
     md.append(glm_section(summaries, glm, second, glm_second, all_rows, logs, runs, parity, glm_problems))
     md.append("")
+    md.append("## Rapid-MLX ablation (PLE table knocked out, dense QSA attention; batch-1 decode profile)\n")
+    md.append(ablation_section(summaries, abl, second, abl_second, all_rows, logs, bench, abl_problems))
+    md.append("")
     md.append("## Protocol\n")
     md.append("* Sampling follows the Qwen4-35B-A3B model card: thinking mode temperature 1.0 / top_p 0.95 / top_k 20; direct (non-thinking) mode "
               "temperature 0.7 / top_p 0.80 / top_k 20 / presence 1.5; reference suites use the vendored suite's own temperature (greedy for direct suites). "
@@ -1421,7 +1710,9 @@ def main() -> None:
               "`--tokenizer-mode qwen4` for every arm. The loop arms load the vendored `LoopedQwen4MoeForCausalLM` plugin (upstream 33bc0da) "
               "(`VLLM_LOOPED_CKPT`, `VLLM_LOOPED_NUM_PASSES`, `VLLM_LOOPED_CD_OMEGA=0.0`; the LoopCD arms start with the arm's omega and "
               "`VLLM_LOOPED_CD_REF=first` and set omega per batch, thinking-mode generation only; the GLM-style arm's checkpoint switches the plugin to its "
-              "`residual_refine` mode through the sidecar, omega 0.0); the stock arm runs vLLM's own Qwen4 classes.")
+              "`residual_refine` mode through the sidecar, omega 0.0); the stock arm runs vLLM's own Qwen4 classes. The ablation arms run the stock classes with the "
+              "vendored plugin's env-guarded `qwen4_ablation` switches (`VLLM_QWEN4_ABLATE_PLE=1`; `hf_overrides text_config.indexer_budget` verified through "
+              "`VLLM_QWEN4_QSA_BUDGET`), bit-exact stock when unset.")
     md.append(f"* LLM grading: `{JUDGE_MODEL}` via OpenRouter, provider pinned to {JUDGE_PROVIDER}, `reasoning_effort={JUDGE_EFFORT}` (the highest level), "
               "endpoint-default sampling, a deterministic seed per call, every call logged with response id, usage and cost; the key is handed to processes on "
               "stdin and never enters the grader sandbox. No verdict anywhere in this study comes from Qwen4, and no model other than the stock Qwen4-35B-A3B "
@@ -1440,7 +1731,8 @@ def main() -> None:
     (out / "RESULTS.md").write_text("\n".join(md) + "\n", encoding="utf-8")
     print(f"[results] wrote {out / 'RESULTS.md'}, {out / 'chart.png'}, {len(list(raw.rglob('*')))} raw files; {len(summaries)} (suite, arm) summaries "
           f"over {len(all_rows)} benchmarks x {len(ARMS)} arms; {len(problems)} completeness / protocol problem(s); LoopCD arms: {len(lc)} summaries, "
-          f"{len(lc_problems)} problem(s); GLM-style arm: {len(glm)} summaries, {len(glm_problems)} problem(s)")
+          f"{len(lc_problems)} problem(s); GLM-style arm: {len(glm)} summaries, {len(glm_problems)} problem(s); ablation arms: {len(abl)} summaries, "
+          f"{len(abl_problems)} problem(s)")
 
 
 if __name__ == "__main__":

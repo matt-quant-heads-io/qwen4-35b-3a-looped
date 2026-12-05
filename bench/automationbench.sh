@@ -15,7 +15,9 @@
 #   bench/automationbench.sh --arm "loop_t3|looped|3|$CKPT"   --gpu 6 --port 8003 --out /dev/shm/bench/loop_t3/automationbench
 #   bench/automationbench.sh --arm "control_t1|control|1|$CTRL" --gpu 7 --port 8004 --out /dev/shm/bench/control_t1/automationbench
 #   bench/automationbench.sh --summary-only --arm "..." --out <dir>       # rebuild the summary from an existing export
-#   a 5th arm field |cd_omega=<w>,cd_ref=<first|prev> serves a looped arm with inference-time LoopCD-Hidden (bench/common.py)
+#   a 5th arm field |key=value,... (bench/common.py parse_arm_options): cd_omega=<w>,cd_ref=<first|prev> serves a looped arm with
+#   inference-time LoopCD-Hidden; ple=off / qsa_budget=dense|<N> serve the Rapid-MLX ablation switches (VLLM_QWEN4_ABLATE_PLE,
+#   hf_overrides text_config.indexer_budget + VLLM_QWEN4_QSA_BUDGET, verified in the serve log below)
 #
 # Protocol, identical for every arm (never change it between arms): toolset `api`, reasoning_effort xhigh
 # (passed by the harness on every request; the Qwen4 chat template honours it), step cap 50, 24 concurrent
@@ -65,7 +67,7 @@ done
 
 # ---- arm spec: tag|mode|passes|ckpt (same grammar and checks as bench/common.py ArmSpec.parse) ----
 IFS='|' read -r TAG MODE PASSES CKPT CD <<< "${ARM}"
-[[ -n "${TAG}" && -n "${MODE}" && -n "${PASSES}" && -n "${CKPT}" ]] || die "arm spec must be tag|mode|passes|ckpt[|cd_omega=<w>,cd_ref=<first|prev>], got '${ARM}'"
+[[ -n "${TAG}" && -n "${MODE}" && -n "${PASSES}" && -n "${CKPT}" ]] || die "arm spec must be tag|mode|passes|ckpt[|key=value,...], got '${ARM}'"
 [[ "${TAG}" =~ ^[A-Za-z0-9_.-]+$ ]] || die "arm tag must be [A-Za-z0-9_.-]+: '${TAG}'"
 [[ "${PASSES}" =~ ^[0-9]+$ ]] || die "passes must be an integer: '${PASSES}'"
 case "${MODE}" in
@@ -76,13 +78,35 @@ case "${MODE}" in
            [[ -f "${CKPT}" ]] || die "adapter checkpoint not found: ${CKPT}" ;;
   *) die "unknown arm mode '${MODE}' (stock|looped|control)" ;;
 esac
-# optional 5th field: inference-time LoopCD-Hidden for a looped arm (bench/common.py parse_loopcd_field: same rules)
-CD_OMEGA=0.0 CD_REF=""
+# optional 5th field: comma-separated key=value options (bench/common.py parse_arm_options: same rules) --
+#   cd_omega=<w>,cd_ref=<first|prev>  inference-time LoopCD-Hidden on a looped arm (both keys, omega > 0; omit for off)
+#   ple=off                           Rapid-MLX ablation: the PLE n-gram layer's contribution knocked out at inference
+#   qsa_budget=dense|<N>              Rapid-MLX ablation: QSA indexer budget (dense = the engine's context length; N a multiple of 4)
+CD_OMEGA=0.0 CD_REF="" PLE=on QSA_BUDGET="" SEEN_OPTS=""
 if [[ -n "${CD}" ]]; then
-  [[ "${CD}" =~ ^cd_omega=([0-9]*\.?[0-9]+),cd_ref=(first|prev)$ ]] || die "LoopCD field must be cd_omega=<w>,cd_ref=<first|prev>: '${CD}'"
-  CD_OMEGA="${BASH_REMATCH[1]}"; CD_REF="${BASH_REMATCH[2]}"
-  [[ "${MODE}" == looped ]] || die "LoopCD needs a looped arm: '${ARM}'"
-  awk -v w="${CD_OMEGA}" 'BEGIN{exit !(w+0 > 0)}' || die "cd_omega must be > 0 (omit the field for LoopCD off): '${ARM}'"
+  IFS=',' read -ra OPTS <<< "${CD}"
+  for kv in "${OPTS[@]}"; do
+    key="${kv%%=*}"
+    [[ "${kv}" == *=* && -n "${key}" ]] || die "arm options must be key=value pairs: '${kv}' in '${ARM}'"
+    [[ " ${SEEN_OPTS} " != *" ${key} "* ]] || die "arm options repeat '${key}': '${CD}'"
+    SEEN_OPTS+=" ${key}"
+    case "${kv}" in
+      cd_omega=*) CD_OMEGA="${kv#*=}"; [[ "${CD_OMEGA}" =~ ^[0-9]*\.?[0-9]+$ ]] || die "cd_omega must be a number: '${kv}'" ;;
+      cd_ref=first|cd_ref=prev) CD_REF="${kv#*=}" ;;
+      cd_ref=*) die "cd_ref must be first or prev: '${kv}'" ;;
+      ple=off) PLE=off ;;
+      ple=*) die "ple accepts only 'off' (omit the key for the stock PLE layer): '${kv}'" ;;
+      qsa_budget=dense) QSA_BUDGET=dense ;;
+      qsa_budget=*) QSA_BUDGET="${kv#*=}"
+                    [[ "${QSA_BUDGET}" =~ ^[0-9]+$ ]] && (( QSA_BUDGET > 0 && QSA_BUDGET % 4 == 0 )) || die "qsa_budget must be dense or a positive multiple of 4: '${kv}'" ;;
+      *) die "unknown arm option '${kv}' (cd_omega=<w>,cd_ref=<first|prev>, ple=off, qsa_budget=dense|<N>)" ;;
+    esac
+  done
+  if [[ " ${SEEN_OPTS} " == *" cd_omega "* || " ${SEEN_OPTS} " == *" cd_ref "* ]]; then
+    [[ " ${SEEN_OPTS} " == *" cd_omega "* && -n "${CD_REF}" ]] || die "LoopCD needs both cd_omega and cd_ref (or neither): '${CD}'"
+    [[ "${MODE}" == looped ]] || die "LoopCD needs a looped arm: '${ARM}'"
+    awk -v w="${CD_OMEGA}" 'BEGIN{exit !(w+0 > 0)}' || die "cd_omega must be > 0 (omit the keys for LoopCD off): '${ARM}'"
+  fi
 fi
 [[ "${EFFORT}" =~ ^(low|high|xhigh)$ ]] || die "effort must be low|high|xhigh (the Qwen4 encoder's reasoning efforts; anything else is rejected per request or disables thinking)"
 
@@ -160,6 +184,7 @@ steps = [int(t.get("steps", 0) or 0) for t in tasks]
 summary = {
     "suite": "automationbench_public",
     "arm": tag, "mode": mode, "passes": int(passes), "ckpt": ckpt, "cd_omega": cd_omega, "cd_ref": cd_ref,
+    "ple": run_meta.get("ple", "on"), "qsa_budget": run_meta.get("qsa_budget"), "max_model_len": run_meta.get("max_model_len"),
     "n": n, "passed": passed,
     "acc_pct": round(100.0 * passed / max(1, n), 2),
     "avg_score_pct": round(100.0 * sum(float(t.get("score", 0.0) or 0.0) for t in tasks) / max(1, n), 2),
@@ -228,13 +253,15 @@ SERVE_ENV=(CUDA_VISIBLE_DEVICES="${GPU}" HF_HOME="${HF_HOME}" HF_HUB_OFFLINE=1 V
 # architecture is the stock class name (config/model.py); with the looped --hf-overrides below it would fall
 # back to the HF renderer, which has no chat template for this checkpoint (400 on every request), and even a
 # template would render prompts differently from stock. Explicit = identical rendering for all arms.
+MAX_MODEL_LEN=65536
 SERVE_ARGS=("${MODEL}" --served-model-name "${TAG}" --host 127.0.0.1 --port "${PORT}" --trust-remote-code --seed 0 --tokenizer-mode qwen4
-  --max-model-len 65536 --max-num-seqs 32 --gpu-memory-utilization 0.90 --disable-prefix-caching --disable-flashinfer-autotune
+  --max-model-len "${MAX_MODEL_LEN}" --max-num-seqs 32 --gpu-memory-utilization 0.90 --disable-prefix-caching --disable-flashinfer-autotune
   --compilation-config '{"mode":0,"cudagraph_mode":"FULL_DECODE_ONLY"}'
   --additional-config '{"gdn_prefill_backend":"triton"}'
   --attention-config '{"indexer_kv_dtype":"fp8"}'
   --engram-config "{\"cpu_offload\":${ple_host},\"disk_offload\":${ple_host},\"dp_shared_memory\":false}"
   --enable-auto-tool-choice --tool-call-parser qwen4 --reasoning-parser qwen4 --disable-log-requests)
+HF_OVR=""
 if [[ "${MODE}" != stock ]]; then
   # the vendored plugin (entry point vllm.general_plugins -> vllm_looped_qwen38:register) registers the class
   # LoopCD-Hidden omega / reference pass as the arm spec asks (0.0 = off: plain T-pass refinement, what was trained)
@@ -245,8 +272,19 @@ if [[ "${MODE}" != stock ]]; then
   else
     SERVE_ENV+=(VLLM_LOOPED_NUM_PASSES="${PASSES}")
   fi
-  SERVE_ARGS+=(--hf-overrides '{"architectures":["LoopedQwen4MoeForCausalLM"]}')
+  HF_OVR='"architectures":["LoopedQwen4MoeForCausalLM"]'
 fi
+# Rapid-MLX ablation switches (bench/common.py build_engine does the same for the offline suites): the PLE knock-out is an
+# env var read by the vendored plugin in every engine process; the QSA budget goes through vLLM's nested hf_overrides and the
+# env var makes the plugin verify it when the indexers are built (and log it; checked below).
+QSA_N=""
+if [[ "${PLE}" == off ]]; then SERVE_ENV+=(VLLM_QWEN4_ABLATE_PLE=1); fi
+if [[ -n "${QSA_BUDGET}" ]]; then
+  QSA_N="${QSA_BUDGET}"; [[ "${QSA_BUDGET}" == dense ]] && QSA_N=$(( (MAX_MODEL_LEN + 3) / 4 * 4 ))
+  SERVE_ENV+=(VLLM_QWEN4_QSA_BUDGET="${QSA_N}")
+  HF_OVR+="${HF_OVR:+,}\"text_config\":{\"indexer_budget\":${QSA_N}}"
+fi
+if [[ -n "${HF_OVR}" ]]; then SERVE_ARGS+=(--hf-overrides "{${HF_OVR}}"); fi
 
 SERVER_PID=""
 AB_PID=""
@@ -310,6 +348,18 @@ else
   grep -q "Resolved architecture: Qwen4MoeForConditionalGeneration" "${SERVE_LOG}" || die "stock arm did not resolve to Qwen4MoeForConditionalGeneration (see ${SERVE_LOG})"
   grep -q "Loaded Looped" "${SERVE_LOG}" && die "stock arm but the serve log reports loaded loop adapters (see ${SERVE_LOG})"
 fi
+# Ablation switches: the plugin's qwen4_ablation module logs what it installed from every engine process; the engine core /
+# worker lines are the evidence that the served model ran with the switch (and that an arm without the switch did not).
+if [[ "${PLE}" == off ]]; then
+  grep -q "qwen4_ablation\] PLE n-gram contribution ablated" "${SERVE_LOG}" || die "ple=off but no engine process logged the PLE knock-out (see ${SERVE_LOG})"
+else
+  grep -q "qwen4_ablation\] PLE n-gram contribution ablated" "${SERVE_LOG}" && die "the PLE knock-out is active although the arm did not ask for it (see ${SERVE_LOG})"
+fi
+if [[ -n "${QSA_N}" ]]; then
+  grep -q "qwen4_ablation\] QSA indexer budget ${QSA_N} tokens in effect" "${SERVE_LOG}" || die "qsa_budget=${QSA_BUDGET} but the indexers did not report budget ${QSA_N} (see ${SERVE_LOG})"
+else
+  grep -q "qwen4_ablation\] QSA indexer budget" "${SERVE_LOG}" && die "a QSA budget override is active although the arm did not ask for it (see ${SERVE_LOG})"
+fi
 
 # ---- smoke: one request with a tool definition must come back with parsed tool_calls and a reasoning field ----
 "${PY}" -I - "${PORT}" "${TAG}" "${EFFORT}" <<'PY'
@@ -358,8 +408,8 @@ AB_ARGS=(--model "${TAG}" --base-url "http://127.0.0.1:${PORT}/v1" --api chat_co
   --reasoning-effort "${EFFORT}" --max-concurrent "${CONC}" --max-steps "${STEPS}" --export-json "${EXPORT}")
 if [[ "${LIMIT}" -gt 0 ]]; then AB_ARGS+=(--num-examples "${LIMIT}"); fi
 log "running auto-bench (${LIMIT:-0} = all tasks when 0) -> ${EXPORT}; log ${AB_LOG}"
-printf '{"limit": %d, "max_concurrent": %d, "max_steps": %d, "reasoning_effort": "%s", "started_utc": "%s", "in_world_openai": "%s", "cd_omega": %s, "cd_ref": "%s"}\n' \
-  "${LIMIT}" "${CONC}" "${STEPS}" "${EFFORT}" "$(date -u +%Y-%m-%dT%H:%M:%SZ)" "${IN_WORLD_OPENAI}" "${CD_OMEGA}" "${CD_REF:-none}" > "${RUN_META}"
+printf '{"limit": %d, "max_concurrent": %d, "max_steps": %d, "reasoning_effort": "%s", "started_utc": "%s", "in_world_openai": "%s", "cd_omega": %s, "cd_ref": "%s", "ple": "%s", "qsa_budget": %s, "max_model_len": %d}\n' \
+  "${LIMIT}" "${CONC}" "${STEPS}" "${EFFORT}" "$(date -u +%Y-%m-%dT%H:%M:%SZ)" "${IN_WORLD_OPENAI}" "${CD_OMEGA}" "${CD_REF:-none}" "${PLE}" "${QSA_N:-null}" "${MAX_MODEL_LEN}" > "${RUN_META}"
 (
   cd "${AB_HARNESS}"
   # OPENAI_API_KEY (real, from scripts/openai_env.sh) stays in the environment for the in-world tools; the agent

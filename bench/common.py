@@ -9,13 +9,25 @@ as `third_party/loopedqwen/scripts/vllm_eval_v4_six_arm.py` does.  Arms are writ
                                     loop_t3|looped|3|/dev/shm/runs/v3_recipe/v31_stopguard/ckpt_200.safetensors
                                     control_t1|control|1|/dev/shm/runs/v3_recipe/control_t1_4k/ckpt_600.safetensors
                                     loopcd_t3|looped|3|<ckpt>|cd_omega=0.15,cd_ref=first
+                                    abl_nople|stock|1|none|ple=off
+                                    abl_denseqsa|stock|1|none|qsa_budget=dense
 
-The optional fifth field switches on inference-time LoopCD-Hidden (arXiv:2610.02185) for a looped arm:
-`cd_omega` is the extrapolation weight, `cd_ref` the reference pass ("first" = m_0, "prev" = m_{T-2}); the
-plugin's RMS matching stays on.  Without the field an arm runs plain T-pass refinement (omega 0.0, what the
-adapters were trained for).  LoopCD is applied exactly as the reference six-arm harness applied it
-(third_party/loopedqwen/scripts/vllm_eval_v4_six_arm.py): engine-wide, omega for thinking generation and
-0.0 for non-thinking (direct) generation -- see activate_arm.
+The optional fifth field is a comma-separated list of key=value options (parse_arm_options; bench/run_arm_sweep.sh and
+bench/automationbench.sh apply the same rules in bash):
+
+  cd_omega=<w>,cd_ref=<first|prev>  inference-time LoopCD-Hidden (arXiv:2610.02185) for a looped arm: `cd_omega` is the
+        extrapolation weight, `cd_ref` the reference pass ("first" = m_0, "prev" = m_{T-2}); the plugin's RMS matching
+        stays on.  Without it an arm runs plain T-pass refinement (omega 0.0, what the adapters were trained for).
+        LoopCD is applied exactly as the reference six-arm harness applied it (third_party/loopedqwen/scripts/
+        vllm_eval_v4_six_arm.py): engine-wide, omega for thinking generation and 0.0 for non-thinking (direct)
+        generation -- see activate_arm.
+  ple=off          Rapid-MLX ablation: the PLE n-gram layer's contribution is knocked out at inference (the layer still
+        runs; its output is replaced by its input).  Env VLLM_QWEN4_ABLATE_PLE=1, applied by the vendored plugin's
+        `qwen4_ablation` module in every engine process (vllm_looped_qwen38/qwen4_ablation.py).
+  qsa_budget=dense|<N>   Rapid-MLX ablation: the QSA indexer budget (the checkpoint's is 2048 tokens).  `dense` = the
+        engine's max_model_len rounded up to the compress ratio, so the top-k selection covers every position (dense
+        attention through the sparse kernel; the indexer still runs).  Set through vLLM's hf_overrides
+        (text_config.indexer_budget) and verified in the workers (env VLLM_QWEN4_QSA_BUDGET=<N>).
 
 `stock` loads vLLM's own Qwen4 architecture (no plugin); `looped` / `control` load the vendored
 `LoopedQwen4MoeForCausalLM` plugin with `VLLM_LOOPED_NUM_PASSES` / `VLLM_LOOPED_CONTROL_T1`.  The engine
@@ -58,12 +70,14 @@ class ArmSpec:
     ckpt: str  # adapter safetensors or "none"
     cd_omega: float = 0.0  # LoopCD-Hidden extrapolation weight; 0.0 = off (plain T-pass refinement)
     cd_ref: str = "first"  # LoopCD reference pass, "first" (m_0) | "prev" (m_{T-2}); only used when cd_omega > 0
+    ple: str = "on"  # "on" | "off": Rapid-MLX ablation, PLE n-gram contribution knocked out at inference
+    qsa_budget: str = ""  # "" (the checkpoint's 2048) | "dense" (= the engine's context length) | an integer: QSA indexer budget
 
     @staticmethod
     def parse(spec: str) -> "ArmSpec":
         parts = [x.strip() for x in spec.split("|")]
         if len(parts) not in (4, 5):
-            raise ValueError(f"arm spec must be tag|mode|passes|ckpt[|cd_omega=<w>,cd_ref=<first|prev>], got {spec!r}")
+            raise ValueError(f"arm spec must be tag|mode|passes|ckpt[|key=value,...] (see parse_arm_options), got {spec!r}")
         tag, mode, passes, ckpt = parts[:4]
         if mode not in ("stock", "looped", "control"):
             raise ValueError(f"unknown arm mode {mode!r} in {spec!r}")
@@ -74,51 +88,109 @@ class ArmSpec:
             raise ValueError(f"control arm runs the single-pass topology (passes=1): {spec!r}")
         if mode in ("looped", "control") and ckpt.lower() != "none" and not Path(ckpt).is_file():
             raise FileNotFoundError(ckpt)
-        cd_omega, cd_ref = 0.0, "first"
-        if len(parts) == 5:
-            cd_omega, cd_ref = parse_loopcd_field(parts[4], spec)
-            if mode != "looped":
-                raise ValueError(f"LoopCD needs a looped arm (two or more passes): {spec!r}")
-        return ArmSpec(tag, mode, passes_i, ckpt, cd_omega, cd_ref)
+        opts = parse_arm_options(parts[4], spec) if len(parts) == 5 else {}
+        cd_omega = float(opts.get("cd_omega", 0.0))
+        cd_ref = str(opts.get("cd_ref", "first"))
+        if cd_omega > 0.0 and mode != "looped":
+            raise ValueError(f"LoopCD needs a looped arm (two or more passes): {spec!r}")
+        return ArmSpec(tag, mode, passes_i, ckpt, cd_omega, cd_ref, str(opts.get("ple", "on")), str(opts.get("qsa_budget", "")))
 
     @property
     def loopcd(self) -> bool:
         return self.cd_omega > 0.0
 
     @property
+    def ablated(self) -> bool:
+        """Any Rapid-MLX ablation switch on (PLE knocked out and/or a non-default QSA budget)."""
+        return self.ple == "off" or bool(self.qsa_budget)
+
+    def qsa_budget_for(self, max_model_len: int, compress_ratio: int = 4) -> Optional[int]:
+        """The indexer budget (tokens) this arm asks for at a given context length; None = the checkpoint's own."""
+        if not self.qsa_budget:
+            return None
+        if self.qsa_budget == "dense":
+            return -(-int(max_model_len) // compress_ratio) * compress_ratio
+        return int(self.qsa_budget)
+
+    @property
     def topology(self) -> str:
-        """One engine serves one topology; LoopCD's reference pass is fixed at engine start, so it is part of it."""
+        """One engine serves one topology; LoopCD's reference pass and the ablation switches are fixed at engine start, so
+        they are part of it."""
         if self.mode == "stock":
-            return "stock"
-        if self.mode == "control":
-            return "control_t1"
-        return f"T{self.passes}" + (f"+loopcd({self.cd_omega:g},{self.cd_ref})" if self.loopcd else "")
+            base = "stock"
+        elif self.mode == "control":
+            base = "control_t1"
+        else:
+            base = f"T{self.passes}" + (f"+loopcd({self.cd_omega:g},{self.cd_ref})" if self.loopcd else "")
+        abl = [x for x in (("ple=off" if self.ple == "off" else ""), (f"qsa_budget={self.qsa_budget}" if self.qsa_budget else "")) if x]
+        return base + (f"[{','.join(abl)}]" if abl else "")
 
     @property
     def loopcd_desc(self) -> str:
         return (f"on (omega {self.cd_omega:g}, ref {self.cd_ref}, thinking generation only)" if self.loopcd
                 else "off (omega 0.0)")
 
+    @property
+    def ablation_desc(self) -> str:
+        if not self.ablated:
+            return "none (stock PLE and QSA budget)"
+        parts = []
+        if self.ple == "off":
+            parts.append("PLE n-gram contribution knocked out")
+        if self.qsa_budget:
+            parts.append(f"QSA indexer budget {self.qsa_budget}")
+        return "; ".join(parts)
 
-def parse_loopcd_field(field: str, spec: str = "") -> Tuple[float, str]:
-    """Parse `cd_omega=<w>,cd_ref=<first|prev>` (both keys required, omega > 0; omit the field for LoopCD off).
+
+ARM_OPTION_KEYS = ("cd_omega", "cd_ref", "ple", "qsa_budget")
+
+
+def parse_arm_options(field: str, spec: str = "") -> Dict[str, Any]:
+    """Parse the fifth arm field, `key=value[,key=value...]` over ARM_OPTION_KEYS (no key twice):
+      cd_omega=<w>,cd_ref=<first|prev>   both or neither; omega a finite number > 0 (omit both for LoopCD off)
+      ple=off                            the only accepted value (omit the key for the stock PLE layer)
+      qsa_budget=dense|<N>               N a positive multiple of the indexer compress ratio (4 for this checkpoint)
     bench/run_arm_sweep.sh and bench/automationbench.sh apply the same rules in bash."""
     kv: Dict[str, str] = {}
     for part in field.split(","):
         if "=" not in part:
-            raise ValueError(f"LoopCD field must be cd_omega=<w>,cd_ref=<first|prev>, got {field!r} in {spec!r}")
+            raise ValueError(f"arm options must be key=value pairs, got {part!r} in {spec or field!r}")
         k, v = (x.strip() for x in part.split("=", 1))
+        if k not in ARM_OPTION_KEYS:
+            raise ValueError(f"unknown arm option {k!r} (known: {', '.join(ARM_OPTION_KEYS)}) in {spec or field!r}")
         if k in kv:
-            raise ValueError(f"LoopCD field repeats {k}: {field!r} in {spec!r}")
+            raise ValueError(f"arm options repeat {k}: {field!r} in {spec or field!r}")
         kv[k] = v
-    if set(kv) != {"cd_omega", "cd_ref"}:
-        raise ValueError(f"LoopCD field needs exactly cd_omega and cd_ref, got {sorted(kv)} in {spec!r}")
-    omega = float(kv["cd_omega"])
-    if not (math.isfinite(omega) and omega > 0.0):
-        raise ValueError(f"cd_omega must be a finite number > 0 (omit the field for LoopCD off): {spec!r}")
-    if kv["cd_ref"] not in ("first", "prev"):
-        raise ValueError(f"cd_ref must be first or prev: {spec!r}")
-    return omega, kv["cd_ref"]
+    out: Dict[str, Any] = {}
+    if ("cd_omega" in kv) != ("cd_ref" in kv):
+        raise ValueError(f"LoopCD needs both cd_omega and cd_ref (or neither): {field!r} in {spec or field!r}")
+    if "cd_omega" in kv:
+        omega = float(kv["cd_omega"])
+        if not (math.isfinite(omega) and omega > 0.0):
+            raise ValueError(f"cd_omega must be a finite number > 0 (omit the keys for LoopCD off): {spec or field!r}")
+        if kv["cd_ref"] not in ("first", "prev"):
+            raise ValueError(f"cd_ref must be first or prev: {spec or field!r}")
+        out["cd_omega"], out["cd_ref"] = omega, kv["cd_ref"]
+    if "ple" in kv:
+        if kv["ple"] != "off":
+            raise ValueError(f"ple accepts only 'off' (omit the key for the stock PLE layer): {spec or field!r}")
+        out["ple"] = "off"
+    if "qsa_budget" in kv:
+        v = kv["qsa_budget"]
+        if v != "dense":
+            if not v.isdigit() or int(v) <= 0 or int(v) % 4 != 0:
+                raise ValueError(f"qsa_budget must be 'dense' or a positive multiple of 4: {spec or field!r}")
+            v = str(int(v))
+        out["qsa_budget"] = v
+    return out
+
+
+def parse_loopcd_field(field: str, spec: str = "") -> Tuple[float, str]:
+    """Backward-compatible wrapper: a field that carries exactly LoopCD's two keys -> (omega, ref)."""
+    opts = parse_arm_options(field, spec)
+    if set(opts) != {"cd_omega", "cd_ref"}:
+        raise ValueError(f"LoopCD field needs exactly cd_omega and cd_ref, got {sorted(opts)} in {spec!r}")
+    return float(opts["cd_omega"]), str(opts["cd_ref"])
 
 
 def parse_arms(specs: Sequence[str]) -> List[ArmSpec]:
@@ -148,15 +220,24 @@ def build_engine(
     gpu_mem: float = 0.90,
     seed: int = 0,
     ple_disk: bool = True,
+    extra_llm_kw: Optional[Dict[str, Any]] = None,
 ):
-    """Create the vLLM engine for the arms' (single) topology; returns (llm, tokenizer)."""
+    """Create the vLLM engine for the arms' (single) topology; returns (llm, tokenizer).  `extra_llm_kw` adds / overrides
+    LLM keyword arguments (bench/decode_profile.py: profiler_config, speculative_config); the benchmarks pass none."""
     first = arms[0]
     os.environ.setdefault("HF_HUB_OFFLINE", "1")
     os.environ.setdefault("VLLM_WORKER_MULTIPROC_METHOD", "spawn")
     os.environ["VLLM_USE_BREAKABLE_CUDAGRAPH"] = "0"
     for k in list(os.environ):
-        if k.startswith("VLLM_LOOPED_"):
+        if k.startswith("VLLM_LOOPED_") or k.startswith("VLLM_QWEN4_"):
             del os.environ[k]
+    if any(a.ablated for a in arms) and not all(a.ablated == first.ablated and a.ple == first.ple and a.qsa_budget == first.qsa_budget for a in arms):
+        raise ValueError("every arm of one engine must carry the same ablation switches (one engine = one topology)")
+    qsa_budget = first.qsa_budget_for(max_model_len)
+    if first.ple == "off":
+        os.environ["VLLM_QWEN4_ABLATE_PLE"] = "1"   # read by the vendored plugin's qwen4_ablation module in every engine process
+    if qsa_budget is not None:
+        os.environ["VLLM_QWEN4_QSA_BUDGET"] = str(qsa_budget)   # the plugin verifies the budget the indexers are built with
     if first.mode != "stock":
         init_ckpt = next((a.ckpt for a in arms if a.ckpt.lower() != "none"), "none")
         os.environ["VLLM_LOOPED_CKPT"] = init_ckpt
@@ -193,6 +274,7 @@ def build_engine(
         attention_config={"indexer_kv_dtype": "fp8"},
         engram_config={"cpu_offload": ple_host, "disk_offload": bool(ple_disk and ple_host), "dp_shared_memory": False},
     )
+    hf_overrides: Dict[str, Any] = {}
     if first.mode != "stock":
         from vllm import ModelRegistry
         from vllm.plugins import load_general_plugins
@@ -200,12 +282,71 @@ def build_engine(
         load_general_plugins()
         if LOOP_ARCH not in ModelRegistry.get_supported_archs():
             raise RuntimeError(f"{LOOP_ARCH} not registered -- is the vendored plugin installed in /opt/vllm?")
-        llm_kw["hf_overrides"] = {"architectures": [LOOP_ARCH]}
+        hf_overrides["architectures"] = [LOOP_ARCH]
         llm_kw["worker_extension_cls"] = "vllm_looped_qwen38.worker_ext.LoopedWorkerExtension"
+    if qsa_budget is not None:
+        # vLLM applies a dict-valued override to the nested text config (ModelConfig._apply_dict_overrides), so every
+        # reader of indexer_budget (indexers, attention metadata builders, top-k buffers) sees the ablation's budget
+        hf_overrides["text_config"] = {"indexer_budget": int(qsa_budget)}
+    if hf_overrides:
+        llm_kw["hf_overrides"] = hf_overrides
+    if extra_llm_kw:
+        llm_kw.update(extra_llm_kw)
     t0 = time.time()
     llm = LLM(**llm_kw)
     print(f"[bench] engine ready for topology {first.topology} in {time.time() - t0:.0f}s", flush=True)
+    if first.ablated:
+        check_ablation(llm, first, max_model_len=max_model_len, expected_budget=qsa_budget)
     return llm, tok
+
+
+def _worker_ablation_state(worker) -> Dict[str, Any]:
+    """Runs inside every vLLM worker (collective_rpc callable): is the PLE knock-out patch installed on the PLE layers this
+    model holds, and which indexer budget were its QSA indexers built with."""
+    model = worker.get_model() if hasattr(worker, "get_model") else worker.model_runner.model
+    ple_layers = [m for m in model.modules() if type(m).__name__ == "Qwen4ExpPLELayer"]
+    indexers = [m for m in model.modules() if type(m).__name__ == "QSAIndexer"]
+    return {
+        "ple_layers": len(ple_layers),
+        "ple_patched": [getattr(type(m).forward, "_qwen4_ablation", None) == "ple_identity" for m in ple_layers],
+        "indexers": len(indexers),
+        "indexer_budgets": sorted({int(m.token_topk) for m in indexers}),
+        "indexer_block_topk": sorted({int(m.block_topk) for m in indexers}),
+    }
+
+
+def check_ablation(llm, arm: ArmSpec, *, max_model_len: int, expected_budget: Optional[int]) -> Dict[str, Any]:
+    """Read the ablation state back from the engine (config + workers) and refuse to continue if it is not what the arm
+    asked for.  Printed so it lands in the step log as evidence."""
+    mc = getattr(llm.llm_engine, "model_config", None) or llm.llm_engine.vllm_config.model_config
+    tc = mc.hf_text_config
+    cfg_budget, ratio = int(tc.indexer_budget), int(tc.indexer_compress_ratio)
+    states = llm.collective_rpc(_worker_ablation_state)
+    st = states[0] if states and all(s == states[0] for s in states) else {"mixed": states}
+    print(f"[bench] ablation requested: {arm.ablation_desc}; engine config indexer_budget={cfg_budget} (compress ratio {ratio}); "
+          f"workers report {json.dumps(st)}", flush=True)
+    if "mixed" in st:
+        raise RuntimeError(f"workers disagree on the ablation state: {states}")
+    want_ple = arm.ple == "off"
+    if st["ple_layers"] == 0:
+        raise RuntimeError("the model holds no Qwen4ExpPLELayer -- cannot verify the PLE switch")
+    if any(p != want_ple for p in st["ple_patched"]):
+        raise RuntimeError(f"PLE knock-out patch state {st['ple_patched']} does not match the arm (ple={arm.ple})")
+    if expected_budget is not None:
+        if cfg_budget != expected_budget or st["indexer_budgets"] != [expected_budget]:
+            raise RuntimeError(f"QSA indexer budget in effect {cfg_budget} / workers {st['indexer_budgets']} != requested {expected_budget}")
+        if expected_budget % ratio:
+            raise RuntimeError(f"QSA budget {expected_budget} is not a multiple of the compress ratio {ratio}")
+        covers = expected_budget >= max_model_len
+        print(f"[bench] ablation: QSA indexer budget {expected_budget} tokens = {expected_budget // ratio} blocks; "
+              f"{'covers' if covers else 'DOES NOT cover'} the engine's max_model_len {max_model_len}"
+              + (" (every position attended: dense attention through the sparse kernel)" if covers else " (a larger sparse budget, not dense)"),
+              flush=True)
+        if arm.qsa_budget == "dense" and not covers:
+            raise RuntimeError("qsa_budget=dense resolved to a budget below max_model_len")
+    elif st["indexer_budgets"] != [cfg_budget]:
+        raise RuntimeError(f"indexer budgets {st['indexer_budgets']} differ from the config's {cfg_budget}")
+    return st
 
 
 def _worker_loop_cd_state(worker) -> Dict[str, Any]:
