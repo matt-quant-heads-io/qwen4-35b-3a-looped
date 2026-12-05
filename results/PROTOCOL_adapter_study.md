@@ -563,6 +563,46 @@ tokens to the right) act per token. Files: `/dev/shm/bench/parity/*.json`; the d
   8014 / 8015), decode-profile rows run on GPU 6 only while the GLM trainer is alive at step ≤ 180 and `GLM_T2_READY`
   is absent, and the remaining rows, the `abl_nople` gpqa,hb,ref sweep (GPU 4, port 8012) and the grading follow after
   the loopcd_t2 sweep. Outcomes are appended here.
+  **Smoke passed (16:04:53 UTC); profile rows; sweeps queued.** The revision-3 smoke on GPU 6 passed every check
+  (`_smoke_ablation/ablation_smoke.json`, log `smoke_ablation.log`): the 8,192-budget engine built at 69,632 context
+  in 36 s with the plugin's verification line (`QSA indexer budget 8192 tokens in effect (block_topk 2048 blocks of 4
+  tokens)`) and the workers reporting ten indexers at budget 8,192; the stock engine built in 27 s; the PLE-off engine
+  built in 27 s with `PLE n-gram contribution ablated` and `ple_patched: [true]` read back from the workers; the
+  8,192-budget engine's first greedy token equalled stock's on all three short prompts (34–40 tokens, within the
+  2,048-token budget; identical prefixes 17–20 of 48 tokens before the two greedy paths part on BF16 noise, first-
+  token |Δ log p| ≤ 0.035), while on the 6,026-token prompt (beyond the 2,048 budget, within 8,192) they diverge at
+  token 4, as expected when the budget changes what is attended; `ple=off` changed the output on 4/4 prompts
+  (divergence within 2–12 tokens), so the layer contributes. At 16:04:53 UTC the chain queued the `abl_qsa8k`
+  gpqa,hb,ref sweep on GPU 2 (port 8013, behind the loopcd_t3 sweep, log `sweep_abl_qsa8k_gpqa_hb_ref.log`), the
+  `abl_nople` AutomationBench run on GPU 1 (port 8014, behind the loop_t2 real-key run, `sweep_abl_nople_ab.log`) and
+  the `abl_qsa8k` AutomationBench run on GPU 3 (port 8015, behind the loop_t3 real-key run, `sweep_abl_qsa8k_ab.log`);
+  the `abl_nople` gpqa,hb,ref sweep follows on GPU 4 after the loopcd_t2 sweep. Decode-profile rows
+  (`bench/decode_profile.py`, the benchmark engine's settings -- max_model_len 40,960, max_num_seqs 24,
+  gpu_memory_utilization 0.90 -- batch 1, 256 greedy tokens after 257- and 16,385-token prompts, median of 5 repeats;
+  torch.profiler kernel-time shares over a separate 128-token run) ran on GPU 6 in two passes. The first pass
+  (16:04:58–16:14:12 UTC: stock, stock − PLE, QSA 8,192, loop T=2, loop T=3, stock + MTP-1 draft, ≈ 80–100 s each)
+  exposed a harness artefact in the MTP row: its first repeat read 0.83 ms per token because the first one-token call
+  down the speculative path took 1.07 s (lazy initialisation) instead of 45 ms and inflated the subtracted prefill
+  time; the other rows showed no such effect (repeats within 0.05 ms of their medians). `bench/decode_profile.py` now
+  makes two untimed warm-up calls (1 and 8 tokens) before the timed repeats (commit 6fb040a, installed into main 16:16
+  UTC), and every row was re-measured with that harness on GPU 6 (16:16:25 to 16:26:16 UTC) so that all rows share one
+  harness version; the first pass's JSONs are kept under `decode_profile/_superseded/` (`*.pre_warmup_v1.json`,
+  `decode_profile_stock_mtp1.warmup_artifact_1614utc.json`) and are not read by the results. Re-measured rows: stock
+  6.70 / 6.78 ms per token (149.2 tok/s at 257), kernel time HC 9.6 %, MoE 19.0 %, dense GEMMs 64.1 %, QSA 2.1 %, PLE
+  0.13 %; stock − PLE 6.70 / 6.76 ms per token (149.2 tok/s at 257), kernel time HC 9.4 %, MoE 19.1 %, dense GEMMs
+  64.2 %, QSA 2.1 %, PLE 0.13 %; stock, QSA 8,192 6.71 / 6.88 ms per token (149.1 tok/s at 257), kernel time HC 9.2 %,
+  MoE 19.0 %, dense GEMMs 64.2 %, QSA 2.3 %, PLE 0.13 %; loop T=2 9.90 / 9.98 ms per token (101.0 tok/s at 257),
+  kernel time HC 8.3 %, MoE 17.1 %, dense GEMMs 64.8 %, QSA 1.9 %, PLE 0.08 %; loop T=3 12.88 / 12.99 ms per token
+  (77.7 tok/s at 257), kernel time HC 8.0 %, MoE 16.6 %, dense GEMMs 65.0 %, QSA 1.8 %, PLE 0.06 %; stock + MTP-1
+  draft 4.83 / 5.13 ms per token (207.1 tok/s at 257) (speed only: the MTP head drafts one token per step). Reading:
+  on this GPU/vLLM stack the PLE knock-out and the four-fold QSA budget leave batch-1 decode speed unchanged within
+  noise (the 38.19 GiB n-gram table is not resident on the GPU -- the model's PLE tensors hold 0.04 GiB there -- and
+  the QSA kernels are ≈ 2 % of kernel time), the Hyper-Connection mixing kernels are ≈ 9–10 % of kernel time and 0.65
+  GiB of weights, and the time goes to the non-expert dense GEMMs (≈ 64 %) and the MoE experts (≈ 19 %); the T=2 and
+  T=3 loops cost 1.48× and 1.92× stock's time per token (the 16 core layers run two and three times), and the MTP-1
+  draft brings stock to 4.83 ms per token (207 tok/s). These are the GPU/vLLM numbers the §8 caveat refers to, not a
+  reproduction of the post's Apple/MLX measurements. The chain now waits for GPU 4 (since 16:14:12 UTC); outcomes
+  continue below.
 * The T=2 arm's reference-suites step was started twice; only the second start generated anything. The first (09:15 UTC)
   died while vLLM's engine core initialised, with `FileNotFoundError` on the adapter checkpoint: the trainer writes its
   checkpoints with mode 0600 and the suites run as the unprivileged grader account, so no completion was produced and no
