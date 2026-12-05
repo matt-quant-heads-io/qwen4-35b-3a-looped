@@ -104,7 +104,7 @@ def main() -> None:
             recs.append({
                 "id": it["id"], "domain": it["domain"], "gold": it["answer"], "pred": pred, "correct": ok,
                 "tokens": r["tokens"], "finish": r["finish"], "think_chars": len(reasoning), "answer": answer[-600:],
-                # full completion + the exact question shown, so an LLM answer-reader (bench/kimi_answer_grade.py)
+                # full completion + the exact question shown, so an LLM answer-reader (bench/llm_answer_grade.py)
                 # can re-read the final answer without regenerating
                 "raw": r["text"], "question": it["question"],
             })

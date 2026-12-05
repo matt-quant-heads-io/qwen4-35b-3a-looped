@@ -553,19 +553,19 @@ def run_rollout_phase(args: argparse.Namespace) -> Path:
         return rollout_file
 
     judge = None
-    if getattr(args, "judge", "exec") == "kimi":
-        # Kimi K3.1 Pro as the reward judge (scripts/kimi_rlvr_judge.py); the execution verifier still runs
+    if getattr(args, "judge", "exec") == "llm":
+        # Qwen3.8-Max (0902) as the reward judge (scripts/llm_rlvr_judge.py); the execution verifier still runs
         # and its verdict is logged next to the judge's for every graded sample.
         sys.path.insert(0, str(Path(__file__).resolve().parents[3] / "scripts"))
-        from kimi_client import KimiClient
-        from kimi_rlvr_judge import KimiRlvrJudge
+        from openrouter_client import OpenRouterClient
+        from llm_rlvr_judge import LlmRlvrJudge
 
-        _key = KimiClient.key_from_stdin() if getattr(args, "api_key_stdin", False) else KimiClient.key_from_env()
-        _client = KimiClient(_key, ledger_path=str(out_dir / "judge_ledger.jsonl"))
+        _key = OpenRouterClient.key_from_stdin() if getattr(args, "api_key_stdin", False) else OpenRouterClient.key_from_env()
+        _client = OpenRouterClient(_key, ledger_path=str(out_dir / "judge_ledger.jsonl"))
         del _key
-        judge = KimiRlvrJudge(_client, out_dir, workers=args.judge_workers, max_tokens=args.judge_max_tokens)
+        judge = LlmRlvrJudge(_client, out_dir, workers=args.judge_workers, max_tokens=args.judge_max_tokens)
         print(
-            f"[rlvr-rollouts] reward source: Kimi judge ({_client.model} @ {_client.provider}, "
+            f"[rlvr-rollouts] reward source: LLM judge ({_client.model} @ {_client.provider}, "
             f"reasoning_effort={_client.effort}); execution verdicts are logged alongside",
             flush=True,
         )
@@ -1382,10 +1382,10 @@ def main() -> None:
                     help="The policy is the matched single-pass control adapter: every group rollout runs at d=1 with "
                     "VLLM_LOOPED_CONTROL_T1=1 (the stock T=1 probe is unchanged) and the GSPO update trains it through "
                     "forward_control_t1, the SFT trainer's --train-control-t1 path")
-    ap.add_argument("--judge", default="exec", choices=["exec", "kimi"],
+    ap.add_argument("--judge", default="exec", choices=["exec", "llm"],
                     help="Reward source for every graded sample (stock probe and group rollouts): exec = the execution "
-                    "verifier (unit tests / exact boxed integer / tool-plan equality); kimi = Kimi K3.1 Pro verdicts via "
-                    "OpenRouter (scripts/kimi_rlvr_judge.py; pinned model/provider, reasoning_effort max). The execution "
+                    "verifier (unit tests / exact boxed integer / tool-plan equality); llm = Qwen3.8-Max (0902) verdicts via "
+                    "OpenRouter (scripts/llm_rlvr_judge.py; pinned model/provider, reasoning_effort max). The execution "
                     "verdict is always computed and logged next to the judge's")
     ap.add_argument("--judge-workers", type=int, default=48, help="Concurrent judge API calls")
     ap.add_argument("--judge-max-tokens", type=int, default=8192, help="max_tokens per judge call (reasoning + JSON verdict)")

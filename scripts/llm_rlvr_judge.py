@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
-"""Kimi K3.1 Pro as the RLVR reward judge (train_v3_rlvr.py --judge kimi).
+"""Qwen3.8-Max (0902) as the RLVR reward judge (train_v3_rlvr.py --judge llm).
 
-Every graded sample of the rollout phase (the stock T=1 probe and every group rollout) is judged by Kimi:
+Every graded sample of the rollout phase (the stock T=1 probe and every group rollout) is judged by the LLM judge:
 the judge sees the task, the grading key the execution verifier uses (unit tests / regression test /
 reference integer / expected tool calls) and the candidate's final answer, and returns PASS or FAIL as a
 JSON object.  The reward uses the judge's verdict.  The execution verdict is computed anyway and logged
@@ -23,7 +23,7 @@ from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Sequence, Tuple
 
-from kimi_client import KimiClient, KimiResult, result_summary, stable_seed
+from openrouter_client import OpenRouterClient, OpenRouterResult, result_summary, stable_seed
 
 JUDGE_SYSTEM = (
     "You are a strict, impartial grader inside an automated reinforcement-learning pipeline. You are shown a "
@@ -129,8 +129,8 @@ def split_body(txt: str, thinking: bool) -> Tuple[Optional[str], str]:
     return body, ""
 
 
-class KimiRlvrJudge:
-    def __init__(self, client: KimiClient, out_dir: Path, *, workers: int = 48, max_tokens: int = 8192) -> None:
+class LlmRlvrJudge:
+    def __init__(self, client: OpenRouterClient, out_dir: Path, *, workers: int = 48, max_tokens: int = 8192) -> None:
         self.client = client
         self.workers = max(1, int(workers))
         self.max_tokens = int(max_tokens)
@@ -153,7 +153,7 @@ class KimiRlvrJudge:
                 continue
             api_jobs.append((key, prob, txt, thinking, ex, body))
         if api_jobs:
-            results: List[Optional[KimiResult]] = [None] * len(api_jobs)
+            results: List[Optional[OpenRouterResult]] = [None] * len(api_jobs)
 
             def _run(i: int) -> None:
                 key, prob, txt, thinking, ex, body = api_jobs[i]
@@ -177,10 +177,10 @@ class KimiRlvrJudge:
                 if verdict is None:
                     out[key] = self._record(tag, key, prob, ok=ex[0], reason=f"exec_fallback:{reason}", source="exec_fallback", ex=ex, res=res, unparsed=True)
                     continue
-                out[key] = self._record(tag, key, prob, ok=verdict, reason=reason, source="kimi", ex=ex, res=res)
+                out[key] = self._record(tag, key, prob, ok=verdict, reason=reason, source="llm", ex=ex, res=res)
         return out
 
-    def _record(self, tag: str, key: Any, prob: dict, *, ok: bool, reason: str, source: str, ex: Tuple[bool, str], res: Optional[KimiResult], unparsed: bool = False) -> dict:
+    def _record(self, tag: str, key: Any, prob: dict, *, ok: bool, reason: str, source: str, ex: Tuple[bool, str], res: Optional[OpenRouterResult], unparsed: bool = False) -> dict:
         rec = {
             "tag": tag, "key": key if isinstance(key, (int, str)) else str(key), "id": prob.get("id"), "harness": prob.get("harness", "code"),
             "ok": bool(ok), "reason": reason, "source": source, "exec_ok": bool(ex[0]), "exec_reason": str(ex[1])[:160],

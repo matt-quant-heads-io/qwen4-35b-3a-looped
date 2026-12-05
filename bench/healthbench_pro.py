@@ -178,15 +178,15 @@ def cmd_grade(args: argparse.Namespace) -> None:
     if not todo:
         print("[healthbench] nothing to grade", flush=True)
         return
-    use_kimi = args.grader == "kimi"
-    if use_kimi:
-        # Kimi K3.1 Pro (OpenRouter, pinned provider, reasoning_effort max) answers the verbatim simple-evals
+    use_llm = args.grader == "llm"
+    if use_llm:
+        # Qwen3.8-Max (0902; OpenRouter, pinned provider, reasoning_effort max) answers the verbatim simple-evals
         # GRADER_TEMPLATE once per rubric item; every call's reasoning, verdict and provenance is stored.
         sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
-        from kimi_client import KimiClient, result_summary, stable_seed
+        from openrouter_client import OpenRouterClient, result_summary, stable_seed
 
-        _key = KimiClient.key_from_stdin() if args.api_key_stdin else KimiClient.key_from_env()
-        client = KimiClient(_key, ledger_path=str(out / "healthbench_kimi_grader_ledger.jsonl"))
+        _key = OpenRouterClient.key_from_stdin() if args.api_key_stdin else OpenRouterClient.key_from_env()
+        client = OpenRouterClient(_key, ledger_path=str(out / "healthbench_llm_grader_ledger.jsonl"))
         del _key
         grader_desc = (f"{client.model} @ {client.provider} via OpenRouter, reasoning_effort={client.effort}, endpoint-default sampling, "
                        "one call per rubric item, simple-evals GRADER_TEMPLATE verbatim (NON-OFFICIAL; official = GPT-5.4 low, internal impl)")
@@ -205,17 +205,17 @@ def cmd_grade(args: argparse.Namespace) -> None:
             for j, rub in enumerate(it["rubric_items"]):
                 prompt = GRADER_TEMPLATE.replace("<<conversation>>", conv).replace("<<rubric_item>>", rubric_text(rub))
                 prompt_strs.append(prompt)
-                if not use_kimi:
+                if not use_llm:
                     p, n = chat_prompt(tok, [{"role": "user", "content": prompt}], thinking=True, effort="low")
                     calls.append(p)
                     plens.append(n)
                 keys.append((r["id"], j))
-        print(f"[healthbench] grading {tag}: {len(keys)} rubric calls ({'kimi' if use_kimi else 'stock'} grader)", flush=True)
+        print(f"[healthbench] grading {tag}: {len(keys)} rubric calls ({'llm' if use_llm else 'stock'} grader)", flush=True)
         met: Dict[str, List] = defaultdict(list)
         n_unparsed = 0
         api_stats: Dict = {}
         n_retried = 0
-        if use_kimi:
+        if use_llm:
             def _jobs(pairs, salt):
                 return [{"messages": [{"role": "user", "content": prompt_strs[i]}], "max_tokens": args.grader_max_tokens,
                          "seed": stable_seed("hb_grade", tag, keys[i][0], keys[i][1], salt), "tag": f"{tag}::{keys[i][0]}::{keys[i][1]}"} for i in pairs]
@@ -295,9 +295,9 @@ def main() -> None:
     r.add_argument("--model", default=DEFAULT_MODEL)
     r.add_argument("--data", default=DATA)
     r.add_argument("--out", required=True)
-    r.add_argument("--grader", default="kimi", choices=["kimi", "stock"], help="kimi: Kimi K3.1 Pro via OpenRouter (scripts/kimi_client.py); stock: the old in-engine stock-model grader")
-    r.add_argument("--grader-max-tokens", type=int, default=6144, help="Per-call cap (Kimi: reasoning + JSON verdict)")
-    r.add_argument("--judge-workers", type=int, default=48, help="Concurrent Kimi grader calls")
+    r.add_argument("--grader", default="llm", choices=["llm", "stock"], help="llm: Qwen3.8-Max (0902) via OpenRouter (scripts/openrouter_client.py); stock: the old in-engine stock-model grader")
+    r.add_argument("--grader-max-tokens", type=int, default=6144, help="Per-call cap (LLM: reasoning + JSON verdict)")
+    r.add_argument("--judge-workers", type=int, default=48, help="Concurrent LLM grader calls")
     r.add_argument("--api-key-stdin", action="store_true", help="Read the OpenRouter key from the first stdin line")
     r.add_argument("--max-model-len", type=int, default=24576)
     r.add_argument("--max-num-seqs", type=int, default=32)

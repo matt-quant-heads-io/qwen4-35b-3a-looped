@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Execution-verified SFT teacher traces from Kimi K3.1 Pro (OpenRouter) for the Looped Qwen4-35B-A3B study.
+"""Execution-verified SFT teacher traces from Qwen3.8-Max (0902, via OpenRouter) for the Looped Qwen4-35B-A3B study.
 
 Replaces the self-distillation teacher of third_party/loopedqwen/scripts/distill_qwen4_35b_traces.py (stock
 Qwen4-35B-A3B teaching itself) with an external teacher and keeps the rest of that pipeline unchanged:
@@ -7,7 +7,7 @@ Qwen4-35B-A3B teaching itself) with an external teacher and keeps the rest of th
   prompt pool   assemble_verified_prompt_pool(...) from the vendored distiller: the same code pool
                 (rlvr_pool.jsonl), the same seeded bugfix / math / treasury-agent generators, the same
                 zero-contamination gate against the evaluation suites, seed 42 -> 4,632 clean prompts
-  think rows    K independent max-effort Kimi samples per prompt; every candidate is execution-verified with
+  think rows    K independent max-effort teacher samples per prompt; every candidate is execution-verified with
                 verify_rlvr_item (unit tests / regression tests / exact \\boxed{} integer / tool-plan equality)
                 inside the grader sandbox; the SHORTEST verified candidate (student tokens) is kept, as before
   direct rows   for a deterministic ~direct_frac subset of the solved prompts, K_direct further max-effort
@@ -33,7 +33,7 @@ On HTTP 402 (no OpenRouter credits) the run pauses, polls /credits and resumes a
 Run from the MAIN checkout, inside the grader sandbox, with the key on stdin (never in the environment):
   . scripts/openrouter_env.sh
   printf '%s\\n' "$OPENROUTER_API_KEY" | scripts/as_grader.sh /opt/vllm/bin/python -u \\
-      scripts/distill_kimi_traces.py --api-key-stdin --out-dir /dev/shm/data/kimi_traces
+      scripts/distill_teacher_traces.py --api-key-stdin --out-dir /dev/shm/data/teacher_traces
 """
 from __future__ import annotations
 
@@ -52,13 +52,13 @@ VENDOR = ROOT / "third_party" / "loopedqwen"
 for p in (ROOT / "scripts", VENDOR, VENDOR / "scripts"):
     sys.path.insert(0, str(p))
 
-from kimi_client import (  # noqa: E402
-    KIMI_EFFORT,
-    KIMI_MODEL,
-    KIMI_PROVIDER,
+from openrouter_client import (  # noqa: E402
+    JUDGE_EFFORT,
+    JUDGE_MODEL,
+    JUDGE_PROVIDER,
     InsufficientCredits,
-    KimiClient,
-    KimiResult,
+    OpenRouterClient,
+    OpenRouterResult,
     result_summary,
     stable_seed,
     stable_unit,
@@ -71,7 +71,7 @@ DEFAULT_STUDENT = "/dev/shm/hf/hub/models--Qwen--Qwen4-35B-A3B/snapshots/849378c
 
 
 def log(msg: str) -> None:
-    print(f"[distill_kimi] {time.strftime('%H:%M:%S')} {msg}", flush=True)
+    print(f"[distill_teacher] {time.strftime('%H:%M:%S')} {msg}", flush=True)
 
 
 def _load_jsonl(path: Path) -> List[dict]:
@@ -80,9 +80,9 @@ def _load_jsonl(path: Path) -> List[dict]:
     return [json.loads(ln) for ln in path.read_text().split("\n") if ln.strip()]
 
 
-def run_jobs(client: KimiClient, jobs: List[dict], workers: int, min_credits: float, poll_s: float) -> List[KimiResult]:
+def run_jobs(client: OpenRouterClient, jobs: List[dict], workers: int, min_credits: float, poll_s: float) -> List[OpenRouterResult]:
     """complete() every job in a thread pool; on a 402 pause until credits are back and finish the rest."""
-    results: List[Optional[KimiResult]] = [None] * len(jobs)
+    results: List[Optional[OpenRouterResult]] = [None] * len(jobs)
     pending = list(range(len(jobs)))
     while pending:
         paused = threading.Event()
@@ -105,7 +105,7 @@ def run_jobs(client: KimiClient, jobs: List[dict], workers: int, min_credits: fl
     return [r for r in results if r is not None]
 
 
-def precheck(res: KimiResult, *, thinking: bool, min_think_chars: int) -> Optional[str]:
+def precheck(res: OpenRouterResult, *, thinking: bool, min_think_chars: int) -> Optional[str]:
     """Reason to discard a candidate before execution verification (None = eligible)."""
     if not res.ok:
         return f"api_error:{(res.error or '')[:80]}"
@@ -124,7 +124,7 @@ def precheck(res: KimiResult, *, thinking: bool, min_think_chars: int) -> Option
 
 def main() -> None:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("--out-dir", default="/dev/shm/data/kimi_traces", help="traces.jsonl, candidates.jsonl, ledger.jsonl, rejects.jsonl, manifest.json")
+    ap.add_argument("--out-dir", default="/dev/shm/data/teacher_traces", help="traces.jsonl, candidates.jsonl, ledger.jsonl, rejects.jsonl, manifest.json")
     ap.add_argument("--code-pool", default="/dev/shm/data/v3_bugopt/rlvr_pool.jsonl")
     ap.add_argument("--eval-cache", default="/dev/shm/data/eval_cache", help="benchmark cache for the zero-contamination gate")
     ap.add_argument("--student-tokenizer", default=DEFAULT_STUDENT, help="Qwen4-35B-A3B snapshot (student tokenizer for `tokens`)")
@@ -139,9 +139,9 @@ def main() -> None:
     ap.add_argument("--max-think-tokens", type=int, default=8192, help="max_tokens per call, teacher tokens (reasoning + answer; the stock distiller's cap); a capped response is rejected like a non-'stop' finish")
     ap.add_argument("--max-direct-tokens", type=int, default=8192, help="max_tokens per direct call (the teacher still reasons at full effort)")
     ap.add_argument("--min-think-chars", type=int, default=400)
-    ap.add_argument("--model", default=KIMI_MODEL)
-    ap.add_argument("--provider", default=KIMI_PROVIDER)
-    ap.add_argument("--effort", default=KIMI_EFFORT)
+    ap.add_argument("--model", default=JUDGE_MODEL)
+    ap.add_argument("--provider", default=JUDGE_PROVIDER)
+    ap.add_argument("--effort", default=JUDGE_EFFORT)
     ap.add_argument("--workers", type=int, default=48, help="concurrent API calls")
     ap.add_argument("--batch-size", type=int, default=32, help="prompts per wave (K calls each)")
     ap.add_argument("--timeout", type=float, default=900.0, help="read timeout per call (s)")
@@ -167,7 +167,7 @@ def main() -> None:
 
     key = None
     if not args.dry_run_pool:
-        key = KimiClient.key_from_stdin() if args.api_key_stdin else KimiClient.key_from_env()
+        key = OpenRouterClient.key_from_stdin() if args.api_key_stdin else OpenRouterClient.key_from_env()
 
     t_pool = time.time()
     pool, pool_stats = assemble_verified_prompt_pool(
@@ -211,7 +211,7 @@ def main() -> None:
         # Same accounting as scripts/build_qwen4_sft_dataset.py's Qwen4TokenCounter (specials counted as text).
         return len(encode_text_with_specials(tok, text, allow_special=False))
 
-    client = KimiClient(
+    client = OpenRouterClient(
         key, model=args.model, provider=args.provider, effort=args.effort, timeout_read=args.timeout,
         ledger_path=str(ledger_path), log=log,
     )
@@ -246,6 +246,7 @@ def main() -> None:
 
     def write_reject(it: dict, mode: str, reasons: List[str]) -> None:
         rejf.write(json.dumps({"id": it["id"], "mode": mode, "domain": it.get("harness", "code"), "reasons": reasons, "ts": time.time()}) + "\n")
+        rejf.flush()  # a stop between batches must not lose rejections (an unflushed reject is re-sampled by the next run)
         rejected.add((str(it["id"]), mode))
         rejected_now[mode] += 1
 

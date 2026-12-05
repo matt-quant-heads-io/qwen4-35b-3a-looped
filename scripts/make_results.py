@@ -1,15 +1,15 @@
 #!/usr/bin/env python3
-"""Build results/RESULTS.md, results/chart.png and results/raw/ for the Kimi-graded three-adapter study.
+"""Build results/RESULTS.md, results/chart.png and results/raw/ for the LLM-graded three-adapter study.
 
-    /opt/vllm/bin/python scripts/make_results.py [--bench /dev/shm/bench/kimi_study] [--runs /dev/shm/runs/kimi_study]
-        [--data /dev/shm/data/v3_kimi] [--logs /dev/shm/logs/kimi_study] [--parity /dev/shm/bench/parity] [--out results]
+    /opt/vllm/bin/python scripts/make_results.py [--bench /dev/shm/bench/adapter_study] [--runs /dev/shm/runs/adapter_study]
+        [--data /dev/shm/data/v3_teacher] [--logs /dev/shm/logs/adapter_study] [--parity /dev/shm/bench/parity] [--out results]
 
 Reads only files the harnesses wrote -- the `*.summary.json` of bench/gpqa_diamond.py, bench/healthbench_pro.py,
-bench/ref_suites.py and bench/automationbench.sh, the `*.kimi_summary.json` of bench/kimi_answer_grade.py (Kimi-read
+bench/ref_suites.py and bench/automationbench.sh, the `*.llm_summary.json` of bench/llm_answer_grade.py (LLM-read
 final answers for GPQA / MMLU-Pro / AIME), each adapter's trainer logs (`train.jsonl`, `val.jsonl`, `rlvr_train.jsonl`,
 `judge_summary.json`), the data manifests and the parity probe summary -- and never recomputes a score.  For the
-answer-matched suites the reported score is the Kimi-read accuracy; the regex accuracy and the agreement between the
-two readers are shown beside it, and a suite whose Kimi grade is missing is flagged (regex only) rather than silently
+answer-matched suites the reported score is the LLM-read accuracy; the regex accuracy and the agreement between the
+two readers are shown beside it, and a suite whose LLM grade is missing is flagged (regex only) rather than silently
 reported.  Arms or suites without a summary render as "—"; a summary whose item count differs from the full suite is
 flagged (⚠) under "Completeness".  Raw summaries and training logs are copied under results/raw/.  Directories named
 smoke* / run1_* / _* under the bench root are never read.  results/NOTES.md, when present, is appended verbatim.
@@ -29,6 +29,7 @@ import re
 import shutil
 import statistics
 import subprocess
+import sys
 from pathlib import Path
 from typing import Dict, List, Optional, Sequence, Tuple
 
@@ -46,13 +47,14 @@ ARM_ADAPTER = {"control_t1": "control", "loop_t2": "loop_t2", "loop_t3": "loop_t
 ADAPTERS: List[Tuple[str, str]] = [("control", "control (d=1 LoRA)"), ("loop_t2", "looped T=2"), ("loop_t3", "looped T=3")]
 OWN_DEPTH = {"control": "nll_d1", "loop_t2": "nll_t2", "loop_t3": "nll_t3"}
 OWN_DEPTH_LABEL = {"control": "d=1", "loop_t2": "T=2", "loop_t3": "T=3"}
-KIMI_READ_SUITES = ("gpqa_diamond", "mmlu_pro_500", "aime_2024_official", "aime_2025_official")
-KIMI_MODEL = "moonshotai/kimi-k3.1-pro"
+LLM_READ_SUITES = ("gpqa_diamond", "mmlu_pro_500", "aime_2024_official", "aime_2025_official")
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from openrouter_client import JUDGE_EFFORT, JUDGE_LABEL, JUDGE_MODEL, JUDGE_PROVIDER, JUDGE_SHORT  # noqa: E402  (the pinned teacher / judge / grader)
 
 # (suite key, short label, protocol note).  Keys are the `suite` strings the harnesses write.
 CHART_BENCHMARKS: List[Tuple[str, str, str]] = [
-    ("gpqa_diamond", "GPQA Diamond", "198 Q, thinking xhigh, 32k cap, final answer read by Kimi"),
-    ("healthbench_professional", "HealthBench Professional †", "525 examples, thinking high, 16k cap, Kimi rubric grader (non-official)"),
+    ("gpqa_diamond", "GPQA Diamond", "198 Q, thinking xhigh, 32k cap, final answer read by the LLM grader"),
+    ("healthbench_professional", "HealthBench Professional †", "525 examples, thinking high, 16k cap, LLM rubric grader (non-official)"),
     ("automationbench_public", "AutomationBench (public) ‡", "600 tasks, api toolset, xhigh, step cap 50, unseeded sampling"),
 ]
 # Reference suites: "{cap}" is filled from each suite's summary (`max_tokens`).
@@ -62,10 +64,10 @@ REF_SUITES: List[Tuple[str, str, str]] = [
     ("humaneval_plus_think", "HumanEval+ (think)", "thinking xhigh, {cap} cap, execution"),
     ("mbpp_plus_think", "MBPP+ (think)", "thinking xhigh, {cap} cap, execution"),
     ("humanevalfix_think", "HumanEvalFix (think)", "thinking xhigh, {cap} cap, execution"),
-    ("mmlu_pro_500", "MMLU-Pro (500)", "thinking xhigh, {cap} cap, final letter read by Kimi"),
+    ("mmlu_pro_500", "MMLU-Pro (500)", "thinking xhigh, {cap} cap, final letter read by the LLM grader"),
     ("livecodebench_v6_full", "LiveCodeBench v6", "thinking xhigh, {cap} cap, execution"),
-    ("aime_2024_official", "AIME 2024", "thinking xhigh, {cap} cap, 1 trial, final integer read by Kimi"),
-    ("aime_2025_official", "AIME 2025", "thinking xhigh, {cap} cap, 1 trial, final integer read by Kimi"),
+    ("aime_2024_official", "AIME 2024", "thinking xhigh, {cap} cap, 1 trial, final integer read by the LLM grader"),
+    ("aime_2025_official", "AIME 2025", "thinking xhigh, {cap} cap, 1 trial, final integer read by the LLM grader"),
 ]
 EXPECTED_N: Dict[str, int] = {
     "gpqa_diamond": 198, "healthbench_professional": 525, "automationbench_public": 600,
@@ -79,7 +81,7 @@ SKIP_DIR_PREFIXES = ("smoke", "run1_", "_")   # smoke tests, superseded runs kep
 # kind: looped | control | rlvr;  start: first (zero-initialised adapter, step-0 row = stock) | warm (previous adapter).
 S1A = "seq 2048, 600 steps, LR 3e-5 gates / 1e-5 LoRA, lam_kl 0.15 (direct), lam_mtp 0.15, lam_dflash 0.02"
 S1B = "seq 4096, 600 steps, LR 2e-5 / 7e-6, lam_kl 0.20 (all), effort buckets; resumes the 2k ckpt_600"
-S2 = "480 prompts x G=6 rollouts, Kimi judge = reward, 250 GSPO steps, LR 1.2e-5 / 4e-6, eps_clip 0.20, beta_ref 0.04, lam_kl 0.20, lam_mtp 0.12; resumes the 4k ckpt_600"
+S2 = "480 prompts x G=6 rollouts, LLM judge = reward, 250 GSPO steps, LR 1.2e-5 / 4e-6, eps_clip 0.20, beta_ref 0.04, lam_kl 0.20, lam_mtp 0.12; resumes the 4k ckpt_600"
 SG = "seq 4096, 200 steps, LR 2e-5 / 7e-6, lam_stop 0.50; resumes Stage 2 ckpt_final -> FINAL adapter"
 STAGES: Dict[str, List[Tuple[str, str, str, str, str]]] = {
     "control": [("control_t1_2k", "Control 1A", S1A + "; --train-control-t1", "control", "first"),
@@ -102,7 +104,7 @@ NOT_RUN_FALLBACK = """\
   unprivileged container cannot run.
 * Work360, AA-Briefcase Elo, FrontierCode-AA 2.0, Chartography, AutomationBench-AA — private harnesses
   / gated; not reproducible outside their owners. (Public AutomationBench is the substitute.)
-* HealthBench Professional is run with a non-official grader (Kimi K3.1 Pro over the published rubric)."""
+* HealthBench Professional is run with a non-official grader (Qwen3.8-Max over the published rubric)."""
 
 
 def read_jsonl(path: Path) -> List[dict]:
@@ -158,7 +160,7 @@ def sha256_of(path: Path) -> str:
 
 # ----------------------------------------------------------------------------- summaries
 def load_summaries(bench: Path, arms: Sequence[str]) -> Tuple[Dict[Tuple[str, str], dict], List[str]]:
-    """(suite, arm) -> summary.  For the answer-matched suites the sibling `.kimi_summary.json` replaces the regex
+    """(suite, arm) -> summary.  For the answer-matched suites the sibling `.llm_summary.json` replaces the regex
     accuracy (kept as `acc_pct_regex`).  Duplicates: complete beats incomplete, then newest.  Returns the summaries
     and the completeness / protocol problems for the report."""
     found: Dict[Tuple[str, str], dict] = {}
@@ -185,27 +187,27 @@ def load_summaries(bench: Path, arms: Sequence[str]) -> Tuple[Dict[Tuple[str, st
         want = EXPECTED_N.get(suite)
         s["_path"] = str(p)
         s["_complete"] = want is None or int(s.get("n") or 0) == want
-        s["_kimi"] = None
-        if suite in KIMI_READ_SUITES:
-            kp = p.with_name(stem + ".kimi_summary.json")
+        s["_llm"] = None
+        if suite in LLM_READ_SUITES:
+            kp = p.with_name(stem + ".llm_summary.json")
             k = read_json(kp) if kp.is_file() else None
             if k is not None:
                 if int(k.get("n") or -1) != int(s.get("n") or -2):
-                    problems.append(f"`{suite}` / `{arm}`: the Kimi grade covers {k.get('n')} rows but the generation summary has {s.get('n')} (`{kp}`)")
+                    problems.append(f"`{suite}` / `{arm}`: the LLM grade covers {k.get('n')} rows but the generation summary has {s.get('n')} (`{kp}`)")
                 s["acc_pct_regex"] = float(s["acc_pct"])
-                s["acc_pct"] = float(k["kimi_acc_pct"])
-                s["_kimi"] = k
-                s["_kimi_path"] = str(kp)
+                s["acc_pct"] = float(k["llm_acc_pct"])
+                s["_llm"] = k
+                s["_llm_path"] = str(kp)
                 g = k.get("grader") or {}
-                if g.get("model") != KIMI_MODEL or g.get("effort") != "max":
-                    problems.append(f"`{suite}` / `{arm}`: Kimi grade made with {g} (protocol: {KIMI_MODEL}, effort max)")
+                if g.get("model") != JUDGE_MODEL or g.get("effort") != "max":
+                    problems.append(f"`{suite}` / `{arm}`: LLM grade made with {g} (protocol: {JUDGE_MODEL}, effort max)")
             else:
                 s["acc_pct_regex"] = float(s["acc_pct"])
-                problems.append(f"`{suite}` / `{arm}`: **regex score only** -- the Kimi-read grade (`{kp.name}`) is missing")
+                problems.append(f"`{suite}` / `{arm}`: **regex score only** -- the LLM-read grade (`{kp.name}`) is missing")
         if suite == "healthbench_professional":
             grader = str(s.get("grader") or "")
-            if KIMI_MODEL not in grader:
-                problems.append(f"`{suite}` / `{arm}`: graded by `{grader[:80]}` instead of the protocol's Kimi grader")
+            if JUDGE_MODEL not in grader:
+                problems.append(f"`{suite}` / `{arm}`: graded by `{grader[:80]}` instead of the protocol's LLM grader")
         key = (suite, arm)
         if key in found:
             prev = found[key]
@@ -344,8 +346,8 @@ def training_section(runs: Path, logs: Path) -> str:
             if m:
                 counts[adapter] = m.group(1)
                 break
-    lines.append("Three adapters, one per arm, trained with the **same** recipe (`scripts/run_v3_recipe.sh`, driven by `scripts/run_kimi_study.sh`): "
-                 "Stage 1A (600 steps) → Stage 1B (600) → Stage 2 GSPO RL on Kimi-judged rollouts (250) → v3.1 stop-guard (200) = 1,650 optimizer "
+    lines.append("Three adapters, one per arm, trained with the **same** recipe (`scripts/run_v3_recipe.sh`, driven by `scripts/run_adapter_study.sh`): "
+                 "Stage 1A (600 steps) → Stage 1B (600) → Stage 2 GSPO RL on LLM-judged rollouts (250) → v3.1 stop-guard (200) = 1,650 optimizer "
                  "steps each, identical data, learning rates, loss weights, seeds and caps. The only differences are the depth flags in the table. "
                  "Trainable parameters per adapter (trainer banner): " + (", ".join(f"{a} {c}" for a, c in counts.items()) if counts else "not found in the logs at render time") + ".")
     lines.append("")
@@ -397,7 +399,7 @@ def training_section(runs: Path, logs: Path) -> str:
                       f"${float(api['cost_usd']):.2f}" if api.get("cost_usd") is not None else "—"])
     if jrows:
         lines.append("")
-        lines.append("Stage 2 rollouts and the Kimi judge (`rollouts_verified.jsonl`, `judge_summary.json`; the judge verdict is the reward, the execution verdict is logged beside it):")
+        lines.append("Stage 2 rollouts and the LLM judge (`rollouts_verified.jsonl`, `judge_summary.json`; the judge verdict is the reward, the execution verdict is logged beside it):")
         lines.append("")
         lines.append(md_table(["adapter", "rollout depth T", "GSPO trajectories", "positive adv", "negative adv", "verdicts", "judge = execution", "judge PASS / exec FAIL", "judge FAIL / exec PASS", "exec fallback", "unparsed", "judge cost"],
                               jrows, ["---"] + ["---:"] * 11))
@@ -432,8 +434,8 @@ def data_section(data: Path, teacher_dir: Path) -> str:
         rows = tm.get("rows_on_disk") or {}
         api = tm.get("api") or {}
         pool = tm.get("pool") or {}
-        lines.append(f"Teacher: **Kimi K3.1 Pro** (`{t.get('model', KIMI_MODEL)}` via OpenRouter, provider `{t.get('provider', 'Moonshot AI')}`, "
-                     f"reasoning effort `{t.get('effort', 'max')}`), `scripts/distill_kimi_traces.py`: {nfmt(rows.get('think'))} thinking traces and "
+        lines.append(f"Teacher: **{JUDGE_LABEL}** (`{t.get('model', JUDGE_MODEL)}` via OpenRouter, provider `{t.get('provider', JUDGE_PROVIDER)}`, "
+                     f"reasoning effort `{t.get('effort', 'max')}`), `scripts/distill_teacher_traces.py`: {nfmt(rows.get('think'))} thinking traces and "
                      f"{nfmt(rows.get('direct'))} direct answers kept" + (f" over a pool of {nfmt(pool.get('total_clean_prompts'))} decontaminated prompts ({pool.get('scrubbed_contaminated')} scrubbed)" if pool.get("total_clean_prompts") else "")
                      + (f"; {nfmt(api.get('calls'))} API calls, ${float(api['cost_usd']):.2f}" if api.get("cost_usd") is not None else "")
                      + (f"; finished {tm['finished_utc']}" if tm.get("finished_utc") else "; **teacher run not finished at render time**") + ". "
@@ -473,13 +475,13 @@ def data_section(data: Path, teacher_dir: Path) -> str:
 # ----------------------------------------------------------------------------- like-for-like evidence
 def grading_agreement_rows(summaries: Dict[Tuple[str, str], dict], arms: Sequence[str]) -> List[List[str]]:
     rows = []
-    for suite in KIMI_READ_SUITES:
+    for suite in LLM_READ_SUITES:
         for arm in arms:
             s = summaries.get((suite, arm))
-            if not s or not s.get("_kimi"):
+            if not s or not s.get("_llm"):
                 continue
-            k = s["_kimi"]
-            rows.append([suite, arm, fmt(k.get("kimi_acc_pct")), fmt(k.get("prog_acc_pct")), f"{k.get('agreement')}/{k.get('n')}", str(k.get("kimi_no_answer")), str(k.get("no_final_section")),
+            k = s["_llm"]
+            rows.append([suite, arm, fmt(k.get("llm_acc_pct")), fmt(k.get("prog_acc_pct")), f"{k.get('agreement')}/{k.get('n')}", str(k.get("llm_no_answer")), str(k.get("no_final_section")),
                          str(k.get("unparsed_or_failed_calls")), f"${float((k.get('api') or {}).get('cost_usd', 0)):.2f}"])
     return rows
 
@@ -551,9 +553,9 @@ def parity_section(bench: Path, parity: Path, runs: Path, summaries: Dict[Tuple[
     grows = grading_agreement_rows(summaries, arms)
     if grows:
         lines.append("")
-        lines.append("Kimi-read final answers vs the regex scorer (`*.kimi_summary.json`; the Kimi-read accuracy is the reported score):")
+        lines.append("LLM-read final answers vs the regex scorer (`*.llm_summary.json`; the LLM-read accuracy is the reported score):")
         lines.append("")
-        lines.append(md_table(["suite", "arm", "Kimi acc %", "regex acc %", "agreement", "Kimi: no answer", "no final section", "failed calls", "cost"], grows, ["---", "---"] + ["---:"] * 7))
+        lines.append(md_table(["suite", "arm", "LLM acc %", "regex acc %", "agreement", "LLM: no answer", "no final section", "failed calls", "cost"], grows, ["---", "---"] + ["---:"] * 7))
     hb = [(a, summaries.get(("healthbench_professional", a))) for a in arms]
     if any(s for _a, s in hb):
         g = next((s for _a, s in hb if s), None)
@@ -600,7 +602,7 @@ def build_scorecard_svg(rows: List[Tuple[str, str, str]], summaries: Dict[Tuple[
         ns = {s.get("n") for a in arms if (s := summaries.get((suite, a))) is not None}
         n = EXPECTED_N.get(suite) or (next(iter(ns)) if ns else None)
         incomplete = any(not s.get("_complete", True) for a in arms if (s := summaries.get((suite, a))) is not None)
-        regex_only = suite in KIMI_READ_SUITES and any(s.get("_kimi") is None for a in arms if (s := summaries.get((suite, a))) is not None)
+        regex_only = suite in LLM_READ_SUITES and any(s.get("_llm") is None for a in arms if (s := summaries.get((suite, a))) is not None)
         data.append({"suite": suite, "label": label, "n": n, "vals": vals, "toks": toks, "incomplete": incomplete, "regex_only": regex_only})
 
     present = [v for d in data for v in d["vals"].values() if v is not None]
@@ -645,7 +647,7 @@ def build_scorecard_svg(rows: List[Tuple[str, str, str]], summaries: Dict[Tuple[
         if d["incomplete"]:
             cat_line += " · ⚠ partial run"
         if d["regex_only"]:
-            cat_line += " · ⚠ regex score (Kimi grade pending)"
+            cat_line += " · ⚠ regex score (LLM grade pending)"
         warn = d["incomplete"] or d["regex_only"]
         parts.append(f'<text x="{col_bench}" y="{ry + 8}" font-family="{FONT_SANS}" font-size="17" font-weight="700" fill="{TXT}">{_esc(d["label"].replace(" †", "").replace(" ‡", ""))}</text>')
         parts.append(f'<text x="{col_bench}" y="{ry + 29}" font-family="{FONT_SANS}" font-size="13.5" fill="{C_CORAL if warn else SUB}">{_esc(cat_line)}</text>')
@@ -723,12 +725,12 @@ def build_scorecard_svg(rows: List[Tuple[str, str, str]], summaries: Dict[Tuple[
 def render_chart(rows: List[Tuple[str, str, str]], summaries: Dict[Tuple[str, str], dict], out_svg: Path, out_png: Path, *, demo: bool = False) -> None:
     svg = build_scorecard_svg(
         rows, summaries,
-        kicker="LOOPING RETROFIT ON FROZEN QWEN4-35B-A3B  ·  KIMI K3.1 PRO TEACHER + GRADER" + ("  ·  DEMO LAYOUT, SYNTHETIC NUMBERS" if demo else ""),
+        kicker=f"LOOPING RETROFIT ON FROZEN QWEN4-35B-A3B  ·  {JUDGE_SHORT.upper()} TEACHER + GRADER" + ("  ·  DEMO LAYOUT, SYNTHETIC NUMBERS" if demo else ""),
         title="55M-param loop adapter: stock vs 2 and 3 passes" + (" (DEMO)" if demo else ""),
         subtitle="Three matched adapters (control d=1, T=2, T=3): same SFT, RL and stop-guard; same BF16 base, sampling and caps; one engine per topology.",
-        footer_left="† HealthBench: non-official grader (Kimi K3.1 Pro)  ·  ‡ AutomationBench: public Zapier set, not AutomationBench-AA",
+        footer_left=f"† HealthBench: non-official grader ({JUDGE_SHORT})  ·  ‡ AutomationBench: public Zapier set, not AutomationBench-AA",
         footer_right=f"results/RESULTS.md  ·  commit {git_rev()}",
-        note="Tokens = mean new tokens per item (stock → best looped arm); GPQA/MMLU-Pro/AIME answers read by Kimi; code by execution; LoopCD off (omega 0.0).",
+        note="Tokens = mean new tokens per item (stock → best looped arm); GPQA/MMLU-Pro/AIME answers read by the LLM grader; code by execution; LoopCD off (omega 0.0).",
     )
     out_svg.write_text(svg, encoding="utf-8")
     if shutil.which("rsvg-convert") is None:
@@ -757,11 +759,11 @@ def not_run_text(handoff: Path) -> str:
 
 def main() -> None:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("--bench", default="/dev/shm/bench/kimi_study")
-    ap.add_argument("--runs", default="/dev/shm/runs/kimi_study")
-    ap.add_argument("--data", default="/dev/shm/data/v3_kimi")
-    ap.add_argument("--teacher-dir", default="/dev/shm/data/kimi_traces")
-    ap.add_argument("--logs", default="/dev/shm/logs/kimi_study")
+    ap.add_argument("--bench", default="/dev/shm/bench/adapter_study")
+    ap.add_argument("--runs", default="/dev/shm/runs/adapter_study")
+    ap.add_argument("--data", default="/dev/shm/data/v3_teacher")
+    ap.add_argument("--teacher-dir", default="/dev/shm/data/teacher_traces")
+    ap.add_argument("--logs", default="/dev/shm/logs/adapter_study")
     ap.add_argument("--parity", default="/dev/shm/bench/parity")
     ap.add_argument("--out", default=str(ROOT / "results"))
     ap.add_argument("--handoff", default=str(ROOT / "resume_from_here.md"), help="Handoff document whose §5.5 is quoted verbatim")
@@ -783,20 +785,20 @@ def main() -> None:
         for suite, _l, _n in all_rows:
             base = rng.uniform(35, 92)
             for a in arms:
-                demo[(suite, a)] = {"suite": suite, "arm": a, "acc_pct": round(min(100.0, base + rng.uniform(-6, 6)), 2), "_kimi": {},
+                demo[(suite, a)] = {"suite": suite, "arm": a, "acc_pct": round(min(100.0, base + rng.uniform(-6, 6)), 2), "_llm": {},
                                     "mean_tokens": round(rng.uniform(300, 30000), 1), "n": EXPECTED_N.get(suite, 100), "_path": "demo", "_complete": True}
         render_chart(all_rows, demo, out / "chart_demo.svg", out / "chart_demo.png", demo=True)
         print(f"[results] demo layout written to {out / 'chart_demo.png'} (synthetic numbers; no RESULTS.md, chart.png untouched)")
         return
 
-    # ---- raw copies (summaries, Kimi grade summaries, training logs, judge summaries, manifests, parity)
+    # ---- raw copies (summaries, LLM grade summaries, training logs, judge summaries, manifests, parity)
     raw = out / "raw"
     for (suite, arm), s in sorted(summaries.items()):
         dst = raw / arm / Path(s["_path"]).name
         dst.parent.mkdir(parents=True, exist_ok=True)
         shutil.copy2(s["_path"], dst)
-        if s.get("_kimi_path"):
-            shutil.copy2(s["_kimi_path"], dst.parent / Path(s["_kimi_path"]).name)
+        if s.get("_llm_path"):
+            shutil.copy2(s["_llm_path"], dst.parent / Path(s["_llm_path"]).name)
     for adapter, _lab in ADAPTERS:
         for stage, _l, _m, _k, _st in STAGES[adapter]:
             sd = runs / adapter / stage
@@ -829,10 +831,10 @@ def main() -> None:
     # ---- markdown
     now = dt.datetime.now(dt.timezone.utc).strftime("%Y-%m-%d %H:%M UTC")
     md: List[str] = []
-    md.append("# Looped Qwen4-35B-A3B: 1x control / 2x / 3x gated-workspace adapters — results (Kimi-graded study)\n")
+    md.append("# Looped Qwen4-35B-A3B: 1x control / 2x / 3x gated-workspace adapters — results (LLM-graded study)\n")
     md.append(f"Generated {now} by `scripts/make_results.py` at commit `{git_rev()}` from the summaries under `{bench}` (copies in `results/raw/`). "
               f"Model: `Qwen/Qwen4-35B-A3B` (BF16, 40 layers; prelude 0-11 once, core 12-27 looped T times, coda 28-39 once). "
-              "Protocol: `results/PROTOCOL_kimi_study.md`.\n")
+              "Protocol: `results/PROTOCOL_adapter_study.md`.\n")
     md.append("![results chart](chart.png)\n")
 
     md.append("## Arms\n")
@@ -857,7 +859,7 @@ def main() -> None:
     md.append("\n`stock` is the base model (also the 1x row: T=1 with the zero-initialised adapter is the stock network, see the parity section). "
               "`loop_t2` and `loop_t3` are **separate adapters**, each trained at a single depth (every SFT step and every RL rollout at T=2, "
               "respectively T=3) and served at that depth. `control_t1` is the matched single-pass adapter: the same LoRA ranks, data, learning rates, "
-              "and the same Stage 1A → 1B → Stage 2 RL → stop-guard chain (1,650 optimizer steps, Kimi-judged RL rewards), with the loop switched off "
+              "and the same Stage 1A → 1B → Stage 2 RL → stop-guard chain (1,650 optimizer steps, LLM-judged RL rewards), with the loop switched off "
               "(d=1, inter-pass channel shut). Looped-vs-control therefore measures looping alone at equal budget; every arm-vs-stock difference "
               "includes the adapter training. One vLLM engine per topology; LoopCD omega 0.0 (plain T-pass refinement, what was trained).\n")
 
@@ -869,7 +871,7 @@ def main() -> None:
         for a in arms:
             s = summaries.get((suite, a))
             v = score_of(s)
-            flag = "" if s is None else (("" if s.get("_complete", True) else " ⚠") + (" (regex)" if (suite in KIMI_READ_SUITES and s.get("_kimi") is None) else ""))
+            flag = "" if s is None else (("" if s.get("_complete", True) else " ⚠") + (" (regex)" if (suite in LLM_READ_SUITES and s.get("_llm") is None) else ""))
             cells.append("—" if v is None else f"{v:.1f}{flag}")
         vals = {a: score_of(summaries.get((suite, a))) for a in arms}
 
@@ -878,10 +880,10 @@ def main() -> None:
 
         rows.append([label, note] + cells + [d("loop_t2", "stock"), d("loop_t3", "stock"), d("control_t1", "stock"), d("loop_t2", "control_t1"), d("loop_t3", "control_t1")])
     md.append(md_table(head, rows, ["---", "---"] + ["---:"] * (len(head) - 2)))
-    md.append("\nGPQA Diamond, MMLU-Pro and AIME: the score is the accuracy of the **final answer read off by Kimi K3.1 Pro** (extraction only, exact match "
+    md.append("\nGPQA Diamond, MMLU-Pro and AIME: the score is the accuracy of the **final answer read off by Qwen3.8-Max (0902)** (extraction only, exact match "
               "with the gold key; a completion whose `<think>` never closes has no answer); the regex scorer's accuracy and the agreement between the two "
-              "readers are in the like-for-like section. \"(regex)\" marks a cell whose Kimi grade was missing at render time. "
-              "† HealthBench Professional: non-official grader — Kimi K3.1 Pro answers the simple-evals rubric template verbatim, one call per rubric item "
+              "readers are in the like-for-like section. \"(regex)\" marks a cell whose LLM grade was missing at render time. "
+              "† HealthBench Professional: non-official grader — Qwen3.8-Max (0902) answers the simple-evals rubric template verbatim, one call per rubric item "
               "(official grader: GPT-5.4 low, internal implementation); paired across arms, not comparable with the published chart. "
               "‡ AutomationBench: public Zapier set (6 domains × 100 tasks, `api` toolset, step cap 50, `reasoning_effort=xhigh`), not the private "
               "AutomationBench-AA variant; the harness sends no seed, so its sampling is unpaired across arms, unlike the offline suites (seed 42+i per item). "
@@ -964,7 +966,7 @@ def main() -> None:
               "`gdn_prefill_backend=triton`, FP8 indexer KV, PLE n-gram table on host/disk, no prefix caching, seed 0; the OpenAI server runs with "
               "`--tokenizer-mode qwen4` for every arm. Looped and control arms load the vendored `LoopedQwen4MoeForCausalLM` plugin "
               "(`VLLM_LOOPED_CKPT`, `VLLM_LOOPED_NUM_PASSES`, `VLLM_LOOPED_CONTROL_T1`, `VLLM_LOOPED_CD_OMEGA=0.0`).")
-    md.append(f"* LLM grading and teaching: `{KIMI_MODEL}` via OpenRouter, provider pinned to Moonshot AI, `reasoning_effort=max` (the highest level), "
+    md.append(f"* LLM grading and teaching: `{JUDGE_MODEL}` via OpenRouter, provider pinned to {JUDGE_PROVIDER}, `reasoning_effort={JUDGE_EFFORT}` (the highest level), "
               "endpoint-default sampling, a deterministic seed per call, every call logged with response id, usage and cost; the key is handed to processes on "
               "stdin and never enters the grader sandbox. No verdict anywhere in this study comes from Qwen4.")
     md.append("* Code grading (reference suites, RL rollouts' execution verdicts) runs as the unprivileged `grader` user; every generated-code interpreter is capped "

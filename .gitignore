@@ -237,4 +237,4 @@ __marimo__/
 
 # trained adapters are distributed via the Hugging Face repo, never committed
 results/adapters/
-results/adapters_kimi/
+results/adapters_*/

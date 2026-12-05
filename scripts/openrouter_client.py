@@ -1,20 +1,20 @@
 #!/usr/bin/env python3
-"""Shared OpenRouter client for the Kimi K3.1 Pro teacher / judge / grader.
+"""Shared OpenRouter client for the Qwen3.8-Max (0902) teacher / judge / grader.
 
 Every LLM-generated or LLM-judged artefact of the study (SFT teacher traces, RLVR rewards, HealthBench
 rubric grades, GPQA / MMLU-Pro / AIME answer extraction) goes through this module, so the model, the
 serving provider and the reasoning effort are pinned in exactly one place and every call is recorded.
 
 Pinned settings (identical for every arm; never vary them between arms):
-  model     ``moonshotai/kimi-k3.1-pro``
-  provider  ``Moonshot AI`` with ``allow_fallbacks=false`` (OpenRouter never substitutes another host or
+  model     ``qwen/qwen3.8-max-0902``
+  provider  ``Alibaba`` with ``allow_fallbacks=false`` (OpenRouter never substitutes another host or
             quantisation; a response whose ``provider`` field differs is reported with ``provider_ok=False``)
-  effort    ``reasoning_effort="max"`` (Moonshot's highest level of its low / high / max scale)
+  effort    ``reasoning_effort="max"`` (the highest level of OpenRouter's effort scale for this endpoint; see the effort probe)
   sampling  no ``temperature`` / ``top_p`` / ``top_k`` is sent, so the endpoint's own defaults apply; a
             per-call ``seed`` is sent for best-effort reproducibility
 
 Key handling: the key is read from ``OPENROUTER_API_KEY`` (exported only by ``. scripts/openrouter_env.sh``)
-or from the first line of stdin (``KimiClient.key_from_stdin()``, used under ``scripts/as_grader.sh`` so the
+or from the first line of stdin (``OpenRouterClient.key_from_stdin()``, used under ``scripts/as_grader.sh`` so the
 key never enters the sandbox's environment, argv or any child process that executes generated code).
 The module never logs, stores or raises the key.
 
@@ -39,9 +39,11 @@ from typing import Any, Callable, Dict, Iterable, List, Optional, Sequence
 import requests
 
 OPENROUTER_BASE = "https://openrouter.ai/api/v1"
-KIMI_MODEL = "moonshotai/kimi-k3.1-pro"
-KIMI_PROVIDER = "Moonshot AI"
-KIMI_EFFORT = "max"
+JUDGE_MODEL = "qwen/qwen3.8-max-0902"
+JUDGE_PROVIDER = "Alibaba"
+JUDGE_EFFORT = "max"
+JUDGE_LABEL = "Qwen3.8-Max (0902)"  # prose name of the pinned model (RESULTS.md, protocol)
+JUDGE_SHORT = "Qwen3.8-Max"  # short form for the chart kicker / footer
 
 RETRYABLE_STATUS = {408, 409, 425, 429, 500, 502, 503, 504, 520, 521, 522, 523, 524, 529}
 
@@ -51,7 +53,7 @@ class InsufficientCredits(RuntimeError):
 
 
 @dataclass
-class KimiResult:
+class OpenRouterResult:
     ok: bool
     content: str = ""
     reasoning: str = ""
@@ -66,10 +68,10 @@ class KimiResult:
     error: Optional[str] = None
     request_sha: str = ""
     seed: Optional[int] = None
-    effort: str = KIMI_EFFORT
+    effort: str = JUDGE_EFFORT
     tag: Optional[str] = None
-    pinned_provider: str = KIMI_PROVIDER
-    pinned_model: str = KIMI_MODEL
+    pinned_provider: str = JUDGE_PROVIDER
+    pinned_model: str = JUDGE_MODEL
 
     @property
     def provider_ok(self) -> bool:
@@ -100,14 +102,14 @@ def stable_unit(*parts: Any) -> float:
     return int(h[:12], 16) / float(16**12)
 
 
-class KimiClient:
+class OpenRouterClient:
     def __init__(
         self,
         api_key: str,
         *,
-        model: str = KIMI_MODEL,
-        provider: str = KIMI_PROVIDER,
-        effort: str = KIMI_EFFORT,
+        model: str = JUDGE_MODEL,
+        provider: str = JUDGE_PROVIDER,
+        effort: str = JUDGE_EFFORT,
         stream: bool = True,
         timeout_connect: float = 30.0,
         timeout_read: float = 900.0,
@@ -168,11 +170,11 @@ class KimiClient:
                 if d["remaining"] >= min_remaining:
                     return d
                 self.log(
-                    f"[kimi_client] credits remaining ${d['remaining']:.2f} < ${min_remaining:.2f}; "
+                    f"[openrouter_client] credits remaining ${d['remaining']:.2f} < ${min_remaining:.2f}; "
                     f"waiting {poll_s:.0f}s for a top-up (total_usage ${float(d.get('total_usage', 0)):.2f})"
                 )
             except Exception as exc:  # network blip while polling: keep waiting
-                self.log(f"[kimi_client] /credits poll failed ({type(exc).__name__}); retrying in {poll_s:.0f}s")
+                self.log(f"[openrouter_client] /credits poll failed ({type(exc).__name__}); retrying in {poll_s:.0f}s")
             time.sleep(poll_s)
 
     # ------------------------------------------------------------------ requests
@@ -219,7 +221,7 @@ class KimiClient:
         seed: Optional[int] = None,
         response_format: Optional[dict] = None,
         tag: Optional[str] = None,
-    ) -> KimiResult:
+    ) -> OpenRouterResult:
         body = self.build_body(messages, max_tokens=max_tokens, seed=seed, response_format=response_format)
         req_sha = hashlib.sha256(json.dumps(body, sort_keys=True, ensure_ascii=False).encode("utf-8")).hexdigest()[:16]
         last_err = "no attempt made"
@@ -238,22 +240,22 @@ class KimiClient:
             except _Retryable as exc:
                 last_err = str(exc)
                 delay = min(120.0, 4.0 * (2 ** (attempt - 1))) * (0.75 + 0.5 * random.random())
-                self.log(f"[kimi_client] attempt {attempt}/{self.max_attempts} failed ({last_err[:160]}); retry in {delay:.0f}s")
+                self.log(f"[openrouter_client] attempt {attempt}/{self.max_attempts} failed ({last_err[:160]}); retry in {delay:.0f}s")
                 time.sleep(delay)
             except _Fatal as exc:
                 last_err = str(exc)
                 break
-        res = KimiResult(ok=False, error=last_err[:500], attempts=min(attempt, self.max_attempts))
+        res = OpenRouterResult(ok=False, error=last_err[:500], attempts=min(attempt, self.max_attempts))
         res.latency_s = round(time.time() - t0, 3)
         res.request_sha, res.seed, res.effort, res.tag = req_sha, seed, self.effort, tag
         res.pinned_provider, res.pinned_model = self.provider, self.model
         self._account(res)
         return res
 
-    def complete_many(self, jobs: Iterable[dict], workers: int = 16) -> List[KimiResult]:
+    def complete_many(self, jobs: Iterable[dict], workers: int = 16) -> List[OpenRouterResult]:
         """Run ``complete(**job)`` for every job in a thread pool; results keep the input order."""
         jobs = list(jobs)
-        out: List[Optional[KimiResult]] = [None] * len(jobs)
+        out: List[Optional[OpenRouterResult]] = [None] * len(jobs)
 
         def _run(i: int) -> None:
             out[i] = self.complete(**jobs[i])
@@ -263,7 +265,7 @@ class KimiClient:
         return [r for r in out if r is not None]
 
     # ------------------------------------------------------------------ internals
-    def _one_attempt(self, body: dict) -> KimiResult:
+    def _one_attempt(self, body: dict) -> OpenRouterResult:
         try:
             r = self._session().post(
                 f"{OPENROUTER_BASE}/chat/completions",
@@ -285,7 +287,7 @@ class KimiClient:
                 return self._read_stream(r)
             return self._read_json(r.json())
 
-    def _read_json(self, obj: dict) -> KimiResult:
+    def _read_json(self, obj: dict) -> OpenRouterResult:
         if obj.get("error"):
             _raise_for_error_obj(obj["error"])
         ch = (obj.get("choices") or [{}])[0]
@@ -295,7 +297,7 @@ class KimiClient:
             reasoning = "".join(
                 str(d.get("text") or "") for d in (msg.get("reasoning_details") or []) if isinstance(d, dict)
             )
-        res = KimiResult(
+        res = OpenRouterResult(
             ok=True,
             content=msg.get("content") or "",
             reasoning=reasoning,
@@ -308,7 +310,7 @@ class KimiClient:
         res.cost = _cost_of(res.usage)
         return res
 
-    def _read_stream(self, r: requests.Response) -> KimiResult:
+    def _read_stream(self, r: requests.Response) -> OpenRouterResult:
         content: List[str] = []
         reasoning: List[str] = []
         reasoning_details: List[str] = []
@@ -354,7 +356,7 @@ class KimiClient:
             raise _Retryable(f"stream transport: {type(exc).__name__}")
         if not done and finish is None:
             raise _Retryable("stream ended without [DONE] or finish_reason")
-        res = KimiResult(
+        res = OpenRouterResult(
             ok=True,
             content="".join(content),
             reasoning="".join(reasoning) if reasoning else "".join(reasoning_details),
@@ -367,7 +369,7 @@ class KimiClient:
         res.cost = _cost_of(usage)
         return res
 
-    def _account(self, res: KimiResult) -> None:
+    def _account(self, res: OpenRouterResult) -> None:
         with self._lock:
             self.total_calls += 1
             if not res.ok:
@@ -448,7 +450,7 @@ def _cost_of(usage: dict) -> Optional[float]:
         return None
 
 
-def result_summary(res: KimiResult) -> dict:
+def result_summary(res: OpenRouterResult) -> dict:
     """Compact per-call provenance stored next to every kept teacher row / judge verdict."""
     return {
         "model": res.model,

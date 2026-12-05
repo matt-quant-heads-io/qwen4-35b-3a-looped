@@ -1,14 +1,14 @@
 #!/usr/bin/env python3
-"""Kimi K3.1 Pro final-answer extraction for the answer-matched suites (GPQA Diamond, MMLU-Pro, AIME).
+"""Qwen3.8-Max (0902) final-answer extraction for the answer-matched suites (GPQA Diamond, MMLU-Pro, AIME).
 
 These suites are scored by matching the model's final answer against the gold key. The programmatic scorer
 reads the answer with regular expressions (\\boxed{}, "answer is", trailing letter / integer); this pass asks
-Kimi -- the study's single LLM grader -- to EXTRACT the final answer the response commits to (never to solve
+the study's single LLM grader (scripts/openrouter_client.py: Qwen3.8-Max, reasoning_effort max) to EXTRACT the final answer the response commits to (never to solve
 the problem), compares it with the gold key, and stores both verdicts side by side so the agreement between
-the two readers is measured. The Kimi-read accuracy is the reported number; the regex accuracy is kept next
+the two readers is measured. The LLM-read accuracy is the reported number; the regex accuracy is kept next
 to it. A thinking completion whose <think> block never closed has no final answer (as in the regex scorer).
 
-  printf '%s\\n' "$OPENROUTER_API_KEY" | /opt/vllm/bin/python bench/kimi_answer_grade.py --api-key-stdin \\
+  printf '%s\\n' "$OPENROUTER_API_KEY" | /opt/vllm/bin/python bench/llm_answer_grade.py --api-key-stdin \\
       --kind gpqa --rows /dev/shm/bench/stock/gpqa_diamond/gpqa_diamond_stock.jsonl
   ... --kind mmlu_pro --rows <ref_out>/mmlu_pro_500_<tag>.jsonl --cache-dir <ref_out>/_cache
   ... --kind aime --rows <ref_out>/aime_2024_official_<tag>.jsonl --cache-dir <ref_out>/_cache
@@ -28,7 +28,7 @@ ROOT = HERE.parent
 sys.path.insert(0, str(HERE))
 sys.path.insert(0, str(ROOT / "scripts"))
 from common import VENDOR, write_jsonl  # noqa: E402
-from kimi_client import KimiClient, result_summary, stable_seed  # noqa: E402
+from openrouter_client import OpenRouterClient, result_summary, stable_seed  # noqa: E402
 
 EXTRACT_SYSTEM = (
     "You are an answer-extraction assistant for an exam grader. You are shown the final section of a model's "
@@ -98,16 +98,16 @@ def main() -> None:
     args = ap.parse_args()
 
     rows_path = Path(args.rows)
-    out_rows = rows_path.with_name(rows_path.stem + ".kimi_grades.jsonl")
-    out_sum = rows_path.with_name(rows_path.stem + ".kimi_summary.json")
+    out_rows = rows_path.with_name(rows_path.stem + ".llm_grades.jsonl")
+    out_sum = rows_path.with_name(rows_path.stem + ".llm_summary.json")
     if out_sum.exists() and not args.force:
-        print(f"[kimi-grade] {out_sum} exists; skipping", flush=True)
+        print(f"[llm-grade] {out_sum} exists; skipping", flush=True)
         return
     rows = [json.loads(l) for l in rows_path.read_text().split("\n") if l.strip()]
     if args.limit:
         rows = rows[: args.limit]
-    key = KimiClient.key_from_stdin() if args.api_key_stdin else KimiClient.key_from_env()
-    client = KimiClient(key, ledger_path=str(rows_path.with_name(rows_path.stem + ".kimi_ledger.jsonl")))
+    key = OpenRouterClient.key_from_stdin() if args.api_key_stdin else OpenRouterClient.key_from_env()
+    client = OpenRouterClient(key, ledger_path=str(rows_path.with_name(rows_path.stem + ".llm_ledger.jsonl")))
     del key
 
     # (question, gold, body, programmatic verdict) per row
@@ -142,7 +142,7 @@ def main() -> None:
                      "max_tokens": args.max_tokens, "seed": stable_seed("answer_extract", args.kind, rows_path.stem, rec["id"]), "tag": f"{rows_path.stem}::{rec['id']}",
                      "response_format": {"type": "json_object"}})
         job_idx.append(i)
-    print(f"[kimi-grade] {rows_path.name}: {len(recs)} rows, {len(jobs)} extraction calls ({len(recs) - len(jobs)} without a final section)", flush=True)
+    print(f"[llm-grade] {rows_path.name}: {len(recs)} rows, {len(jobs)} extraction calls ({len(recs) - len(jobs)} without a final section)", flush=True)
     results = client.complete_many(jobs, workers=args.workers)
     n_unparsed = 0
     for i, res in zip(job_idx, results):
@@ -161,30 +161,30 @@ def main() -> None:
                 n_unparsed += 1
         else:
             n_unparsed += 1
-        rec["kimi_extracted"] = extracted
-        rec["kimi_evidence"] = evidence
-        rec["kimi"] = result_summary(res)
-        rec["kimi_error"] = res.error
+        rec["llm_extracted"] = extracted
+        rec["llm_evidence"] = evidence
+        rec["llm"] = result_summary(res)
+        rec["llm_error"] = res.error
     for rec in recs:
-        rec.setdefault("kimi_extracted", None)
-        rec["kimi_correct"] = (rec["kimi_extracted"] is not None) and (rec["kimi_extracted"] == rec["gold"])
-        rec["agree"] = rec["kimi_correct"] == rec["prog_correct"]
+        rec.setdefault("llm_extracted", None)
+        rec["llm_correct"] = (rec["llm_extracted"] is not None) and (rec["llm_extracted"] == rec["gold"])
+        rec["agree"] = rec["llm_correct"] == rec["prog_correct"]
         rec.pop("body", None)
         rec.pop("question", None)
     n = len(recs)
     summary = {
         "kind": args.kind, "rows": str(rows_path), "n": n,
-        "kimi_correct": sum(r["kimi_correct"] for r in recs), "kimi_acc_pct": round(100.0 * sum(r["kimi_correct"] for r in recs) / max(1, n), 2),
+        "llm_correct": sum(r["llm_correct"] for r in recs), "llm_acc_pct": round(100.0 * sum(r["llm_correct"] for r in recs) / max(1, n), 2),
         "prog_correct": sum(r["prog_correct"] for r in recs), "prog_acc_pct": round(100.0 * sum(r["prog_correct"] for r in recs) / max(1, n), 2),
-        "agreement": sum(r["agree"] for r in recs), "no_final_section": sum(1 for r in recs if r.get("kimi") is None),
-        "kimi_no_answer": sum(1 for r in recs if r.get("kimi") is not None and r["kimi_extracted"] is None), "unparsed_or_failed_calls": n_unparsed,
+        "agreement": sum(r["agree"] for r in recs), "no_final_section": sum(1 for r in recs if r.get("llm") is None),
+        "llm_no_answer": sum(1 for r in recs if r.get("llm") is not None and r["llm_extracted"] is None), "unparsed_or_failed_calls": n_unparsed,
         "grader": {"model": client.model, "provider": client.provider, "effort": client.effort, "role": "final-answer extraction only; gold comparison is exact match"},
         "api": client.stats(), "finished_utc": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
     }
     write_jsonl(out_rows, recs)
     out_sum.write_text(json.dumps(summary, indent=1) + "\n")
     client.close()
-    print(f"[kimi-grade] {rows_path.name}: kimi {summary['kimi_acc_pct']}% vs regex {summary['prog_acc_pct']}% (agree {summary['agreement']}/{n}; no answer {summary['kimi_no_answer']}; cost ${summary['api']['cost_usd']})", flush=True)
+    print(f"[llm-grade] {rows_path.name}: llm {summary['llm_acc_pct']}% vs regex {summary['prog_acc_pct']}% (agree {summary['agreement']}/{n}; no answer {summary['llm_no_answer']}; cost ${summary['api']['cost_usd']})", flush=True)
 
 
 if __name__ == "__main__":

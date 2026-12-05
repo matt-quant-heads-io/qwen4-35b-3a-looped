@@ -45,11 +45,11 @@ mkdir -p "${RUNS}" "${LOGS}"
 IFS=',' read -r -a GPU_ARR <<< "${GPUS}"
 WORLD="${#GPU_ARR[@]}"
 
-# Per-adapter overrides for the three-adapter Kimi study (scripts/run_kimi_study.sh): whitespace-separated
+# Per-adapter overrides for the three-adapter study (scripts/run_adapter_study.sh): whitespace-separated
 # flags appended AFTER the recipe's own flags of every SFT-style stage (stage1a/1b, control, stopguard), of
 # the rollouts and of the update -- argparse keeps the last occurrence, so the shared hyperparameters above
 # remain the single source and only the named flags differ between adapters (e.g. RECIPE_EXTRA_SFT="--force-passes 2",
-# RECIPE_EXTRA_ROLLOUTS="--t2-prob 1.0 --judge kimi --api-key-stdin", RECIPE_EXTRA_UPDATE="--policy-control-t1").
+# RECIPE_EXTRA_ROLLOUTS="--t2-prob 1.0 --judge llm --api-key-stdin", RECIPE_EXTRA_UPDATE="--policy-control-t1").
 read -r -a EXTRA_SFT <<< "${RECIPE_EXTRA_SFT:-}"
 read -r -a EXTRA_ROLLOUTS <<< "${RECIPE_EXTRA_ROLLOUTS:-}"
 read -r -a EXTRA_UPDATE <<< "${RECIPE_EXTRA_UPDATE:-}"

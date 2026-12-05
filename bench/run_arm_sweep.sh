@@ -4,11 +4,11 @@
 #   hb       bench/healthbench_pro.py generate -> <bench>/healthbench/healthbench_pro_<tag>.responses.jsonl (shared dir)
 #   ref      bench/ref_suites.py (grader sandbox, grader-owned dir) -> <bench>/<tag>/ref_suites/<suite>_<tag>.summary.json
 #   ab       bench/automationbench.sh          -> <bench>/<tag>/automationbench/automationbench_<tag>.summary.json
-#   hbgrade  bench/healthbench_pro.py grade --grader kimi (arm-independent, no GPU: Kimi K3.1 Pro grades every rubric
+#   hbgrade  bench/healthbench_pro.py grade --grader llm (arm-independent, no GPU: Qwen3.8-Max (0902) grades every rubric
 #            item of every responses file in <bench>/healthbench that has no summary yet; the OpenRouter key is read
 #            through scripts/openrouter_env.sh and piped on stdin)
-#   kimigrade bench/kimi_answer_grade.py for this arm's GPQA, MMLU-Pro-500 and AIME rows (needs its gpqa + ref steps; no GPU):
-#            Kimi reads off each completion's final answer, the regex verdict is stored beside it
+#   llmgrade bench/llm_answer_grade.py for this arm's GPQA, MMLU-Pro-500 and AIME rows (needs its gpqa + ref steps; no GPU):
+#            The LLM grader reads off each completion's final answer, the regex verdict is stored beside it
 # Finished steps are skipped (the harnesses also skip finished arms / suites), so the script can be re-run;
 # split the steps of one arm over two GPUs by running two instances with disjoint --steps. Instances that
 # share a GPU serialise on <locks>/gpu<N>.lock and start a step only after two idle readings of the GPU
@@ -58,7 +58,7 @@ case "${MODE}" in   # the same rules as bench/common.py ArmSpec.parse and bench/
   *) die "unknown mode ${MODE}" ;;
 esac
 for s in ${STEPS//,/ }; do
-  case "${s}" in gpqa|hb|ref|ab|hbgrade|kimigrade) ;; *) die "unknown step '${s}' (gpqa|hb|ref|ab|hbgrade|kimigrade)" ;; esac
+  case "${s}" in gpqa|hb|ref|ab|hbgrade|llmgrade) ;; *) die "unknown step '${s}' (gpqa|hb|ref|ab|hbgrade|llmgrade)" ;; esac
 done
 [[ "${STEPS}" != *ab* || -n "${PORT}" ]] || die "--port is required for the ab step"
 for p in "${WAIT_PIDS[@]}"; do [[ "${p}" =~ ^[0-9]+$ ]] || die "--wait-pid must be an integer, got '${p}'"; done
@@ -204,17 +204,17 @@ for step in ${STEPS//,/ }; do
       ;;
     hbgrade)
       out="${BENCH}/healthbench"
-      run_with_key "${LOGS}/bench_hb_grade.log" "${PY}" -u bench/healthbench_pro.py grade --grader kimi --api-key-stdin --judge-workers "${JUDGE_WORKERS:-48}" --out "${out}"
+      run_with_key "${LOGS}/bench_hb_grade.log" "${PY}" -u bench/healthbench_pro.py grade --grader llm --api-key-stdin --judge-workers "${JUDGE_WORKERS:-48}" --out "${out}"
       ;;
-    kimigrade)
+    llmgrade)
       gp="${BENCH}/${TAG}/gpqa_diamond/gpqa_diamond_${TAG}.jsonl"
-      [[ -f "${gp}" ]] || die "kimigrade: ${gp} missing (run the gpqa step first)"
-      run_with_key "${LOGS}/bench_kimigrade_${TAG}.log" "${PY}" -u bench/kimi_answer_grade.py --api-key-stdin --kind gpqa --rows "${gp}" --workers "${JUDGE_WORKERS:-48}"
+      [[ -f "${gp}" ]] || die "llmgrade: ${gp} missing (run the gpqa step first)"
+      run_with_key "${LOGS}/bench_llmgrade_${TAG}.log" "${PY}" -u bench/llm_answer_grade.py --api-key-stdin --kind gpqa --rows "${gp}" --workers "${JUDGE_WORKERS:-48}"
       for s in mmlu_pro_500 aime_2024_official aime_2025_official; do
         rows="${BENCH}/${TAG}/ref_suites/${s}_${TAG}.jsonl"
-        [[ -f "${rows}" ]] || die "kimigrade: ${rows} missing (run the ref step first)"
+        [[ -f "${rows}" ]] || die "llmgrade: ${rows} missing (run the ref step first)"
         kind=mmlu_pro; [[ "${s}" == aime* ]] && kind=aime
-        run_with_key "${LOGS}/bench_kimigrade_${TAG}.log" "${PY}" -u bench/kimi_answer_grade.py --api-key-stdin --kind "${kind}" --suite "${s}" --rows "${rows}" --cache-dir "${BENCH}/${TAG}/ref_suites/_cache" --workers "${JUDGE_WORKERS:-48}"
+        run_with_key "${LOGS}/bench_llmgrade_${TAG}.log" "${PY}" -u bench/llm_answer_grade.py --api-key-stdin --kind "${kind}" --suite "${s}" --rows "${rows}" --cache-dir "${BENCH}/${TAG}/ref_suites/_cache" --workers "${JUDGE_WORKERS:-48}"
       done
       chown -R grader:grader "${BENCH}/${TAG}/ref_suites" 2>/dev/null || true   # the ref step's sandbox owns that tree
       ;;

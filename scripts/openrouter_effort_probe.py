@@ -1,15 +1,15 @@
 #!/usr/bin/env python3
-"""Verify the Kimi K3.1 Pro reasoning-effort knob with repeated samples before pinning it.
+"""Verify the Qwen3.8-Max (0902) reasoning-effort knob with repeated samples before pinning it.
 
-For each effort spelling (Moonshot's low / high / max and OpenRouter's xhigh) the probe sends N independent
+For each effort spelling (low / high / max / xhigh, the values OpenRouter accepts for reasoning_effort) the probe sends N independent
 samples of the same prompts (one pool-style olympiad math item with a known integer answer, one unit-tested
 coding item) and records reasoning tokens, cost, latency and execution-verified correctness per call.  The
 pinned level for the study must be the one with the highest mean reasoning tokens; a single-sample comparison
 cannot establish that because the endpoint samples at its default temperature.
 
   . scripts/openrouter_env.sh
-  printf '%s\\n' "$OPENROUTER_API_KEY" | scripts/as_grader.sh /opt/vllm/bin/python -u scripts/kimi_effort_probe.py \\
-      --api-key-stdin --out /dev/shm/data/kimi_traces/effort_probe.json --n 5
+  printf '%s\\n' "$OPENROUTER_API_KEY" | scripts/as_grader.sh /opt/vllm/bin/python -u scripts/openrouter_effort_probe.py \\
+      --api-key-stdin --out /dev/shm/data/teacher_traces/effort_probe.json --n 5
 """
 from __future__ import annotations
 
@@ -25,7 +25,7 @@ VENDOR = ROOT / "third_party" / "loopedqwen"
 for p in (ROOT / "scripts", VENDOR, VENDOR / "scripts"):
     sys.path.insert(0, str(p))
 
-from kimi_client import KIMI_MODEL, KIMI_PROVIDER, KimiClient, result_summary, stable_seed  # noqa: E402
+from openrouter_client import JUDGE_MODEL, JUDGE_PROVIDER, OpenRouterClient, result_summary, stable_seed  # noqa: E402
 from train_v3_rlvr import build_verified_math_rlvr_items, verify_rlvr_item  # noqa: E402
 
 
@@ -37,10 +37,12 @@ def main() -> None:
     ap.add_argument("--code-pool", default="/dev/shm/data/v3_bugopt/rlvr_pool.jsonl")
     ap.add_argument("--workers", type=int, default=20)
     ap.add_argument("--max-tokens", type=int, default=12288)
+    ap.add_argument("--model", default=JUDGE_MODEL)
+    ap.add_argument("--provider", default=JUDGE_PROVIDER)
     ap.add_argument("--api-key-stdin", action="store_true")
     args = ap.parse_args()
 
-    key = KimiClient.key_from_stdin() if args.api_key_stdin else KimiClient.key_from_env()
+    key = OpenRouterClient.key_from_stdin() if args.api_key_stdin else OpenRouterClient.key_from_env()
 
     # Probe prompts: a math item from the SAME generator family as the pool but a different seed (not a
     # training prompt), and the first unit-tested KodCode item of the code pool.
@@ -48,10 +50,10 @@ def main() -> None:
     code_item = next(json.loads(ln) for ln in open(args.code_pool) if ln.strip() and '"kodcode"' in ln)
     prompts = {"math_boxed": math_item, "kodcode": code_item}
 
-    out = {"model": KIMI_MODEL, "provider": KIMI_PROVIDER, "n_per_cell": args.n, "max_tokens": args.max_tokens, "prompts": {k: v["prompt"][:400] for k, v in prompts.items()}, "cells": {}, "calls": []}
+    out = {"model": args.model, "provider": args.provider, "n_per_cell": args.n, "max_tokens": args.max_tokens, "prompts": {k: v["prompt"][:400] for k, v in prompts.items()}, "cells": {}, "calls": []}
     t0 = time.time()
     for effort in [e.strip() for e in args.efforts.split(",") if e.strip()]:
-        client = KimiClient(key, effort=effort, timeout_read=900.0)
+        client = OpenRouterClient(key, model=args.model, provider=args.provider, effort=effort, timeout_read=900.0)
         jobs = [
             {"messages": [{"role": "user", "content": it["prompt"]}], "max_tokens": args.max_tokens, "seed": stable_seed("effort_probe", effort, name, i), "tag": f"{effort}::{name}::{i}"}
             for name, it in prompts.items()
