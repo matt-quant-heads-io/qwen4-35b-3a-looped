@@ -629,6 +629,16 @@ tokens to the right) act per token. Files: `/dev/shm/bench/parity/*.json`; the d
   partial output (harness and server logs, no export, no summary) is kept under
   `loop_t3/_superseded_dummykey_401/automationbench/` with a `STOPPED_README.txt`. The T=2 placeholder-key run on GPU 5
   runs on. Nothing else running was stopped.
+  **Real-key rerun, stock (read 16:51 UTC).** The stock real-key run (GPU 0, port 8004, 11:47:19–16:51:19 UTC, 4.63 h)
+  completed: 318/600 = 53.0 % pass (mean assertion score 84.12 %); by domain finance 53, HR 56, marketing 61,
+  operations 63, sales 47, support 38 of 100 each; 22 in-world OpenAI calls, 0 key errors; mean 9,079 output tokens
+  and 14.9 steps per task, none at the 50-step cap. The harness finished its 570 groups (600 rollouts) at 16:25 UTC
+  with 15 tasks aborted, then -- upstream behaviour, not the wrapper's -- re-ran those 15 in a second pass
+  (`Processing 15 groups (15 total rollouts)` in `auto-bench_stock.log`), after which 1 task remained aborted; the
+  export and the summary (`stock/automationbench/automationbench_stock.{json,summary.json}`, written by the wrapper
+  when the harness exited) are the state after that pass. The T=3 LoopCD AutomationBench run took GPU 0 at 16:52:19
+  UTC (port 8009). At 16:34 UTC the loop_t2 real-key run (GPU 1) was at 398/570 groups and the loop_t3 run (GPU 3) at
+  279/570.
 * Keys: `OPENROUTER_API_KEY` is read only by `scripts/openrouter_env.sh` and handed to processes on stdin; `HF_TOKEN`
   only by `scripts/hf_env.sh`; `OPENAI_API_KEY` only by `scripts/openai_env.sh`, into the AutomationBench harness process
   for its in-world tools (the model under test receives a placeholder; no grader uses it). None enters the grader sandbox
