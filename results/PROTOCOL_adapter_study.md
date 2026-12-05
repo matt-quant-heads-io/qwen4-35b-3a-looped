@@ -399,7 +399,10 @@ tokens to the right) act per token. Files: `/dev/shm/bench/parity/*.json`; the d
   formula on random tensors. The arm's GPU smoke (two steps, eval every step: the step-0 identity `nll_t2 = nll_t3 =
   nll_base_t1`, the sidecar, the `residual_gates.*` tensors and a two-item GPQA serving check with `mode=residual_refine`
   in the load line), its training, parity probe and sweeps are chained behind the first GPU to free up; their times and
-  outcomes are appended here as they happen.
+  outcomes are appended here as they happen. The author confirmed the design as implemented and ordered the training at
+  ≈ 14:30 UTC ("Stand as implemented start the training"); at that time every GPU was occupied by a running benchmark
+  job (none is stopped for it), so the chain starts on the first of GPU 0 (the stock AutomationBench run) or GPU 6 (the
+  T=3 reference-suite sweep) to finish.
 * The T=2 arm's reference-suites step was started twice; only the second start generated anything. The first (09:15 UTC)
   died while vLLM's engine core initialised, with `FileNotFoundError` on the adapter checkpoint: the trainer writes its
   checkpoints with mode 0600 and the suites run as the unprivileged grader account, so no completion was produced and no
