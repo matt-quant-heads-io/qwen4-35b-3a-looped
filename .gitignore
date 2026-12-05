@@ -234,3 +234,7 @@ __marimo__/
 /third_party/loopedqwen/data/qwen4_35b_traces
 /third_party/loopedqwen/data/*.parquet
 /third_party/loopedqwen/runs/qwen4_35b_v41/
+
+# trained adapters are distributed via the Hugging Face repo, never committed
+results/adapters/
+results/adapters_kimi/
