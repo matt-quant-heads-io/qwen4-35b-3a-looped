@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
-"""Qwen3.8-Max (0902) final-answer extraction for the answer-matched suites (GPQA Diamond, MMLU-Pro, AIME).
+"""LLM final-answer extraction for the answer-matched suites (GPQA Diamond, MMLU-Pro, AIME) by the study's pinned grader.
 
 These suites are scored by matching the model's final answer against the gold key. The programmatic scorer
 reads the answer with regular expressions (\\boxed{}, "answer is", trailing letter / integer); this pass asks
-the study's single LLM grader (scripts/openrouter_client.py: Qwen3.8-Max, reasoning_effort max) to EXTRACT the final answer the response commits to (never to solve
+the study's single LLM grader (scripts/openrouter_client.py pins model, host and reasoning effort) to EXTRACT the final answer the response commits to (never to solve
 the problem), compares it with the gold key, and stores both verdicts side by side so the agreement between
 the two readers is measured. The LLM-read accuracy is the reported number; the regex accuracy is kept next
 to it. A thinking completion whose <think> block never closed has no final answer (as in the regex scorer).

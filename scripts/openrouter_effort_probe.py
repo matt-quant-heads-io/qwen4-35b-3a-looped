@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
-"""Verify the Qwen3.8-Max (0902) reasoning-effort knob with repeated samples before pinning it.
+"""Verify the pinned grader model's reasoning-effort knob with repeated samples before pinning it (written for the Qwen3.8-Max 0902 pin;
+the DeepSeek V4.1 Flash pin of 2026-12-05 was probed on two prompts x five spellings x two samples, see the protocol).
 
 For each effort spelling (low / high / max / xhigh, the values OpenRouter accepts for reasoning_effort) the probe sends N independent
 samples of the same prompts (one pool-style olympiad math item with a known integer answer, one unit-tested

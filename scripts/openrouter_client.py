@@ -1,15 +1,21 @@
 #!/usr/bin/env python3
-"""Shared OpenRouter client for the Qwen3.8-Max (0902) teacher / judge / grader.
+"""Shared OpenRouter client for the study's LLM grader (DeepSeek V4.1 Flash, 2026-10-17 snapshot).
 
-Every LLM-generated or LLM-judged artefact of the study (SFT teacher traces, RLVR rewards, HealthBench
-rubric grades, GPQA / MMLU-Pro / AIME answer extraction) goes through this module, so the model, the
-serving provider and the reasoning effort are pinned in exactly one place and every call is recorded.
+Every LLM-judged artefact of the study (HealthBench rubric grades, GPQA / MMLU-Pro / AIME answer extraction) goes
+through this module, so the model, the serving host and the reasoning effort are pinned in exactly one place and
+every call is recorded. (The same module served the Qwen3.8-Max 0902 teacher / judge / grader of the earlier
+segments; that pin was replaced on the author's instruction on 2026-12-05 -- results/PROTOCOL_adapter_study.md §7.)
 
 Pinned settings (identical for every arm; never vary them between arms):
-  model     ``qwen/qwen3.8-max-0902``
-  provider  ``Alibaba`` with ``allow_fallbacks=false`` (OpenRouter never substitutes another host or
-            quantisation; a response whose ``provider`` field differs is reported with ``provider_ok=False``)
-  effort    ``reasoning_effort="max"`` (the highest level of OpenRouter's effort scale for this endpoint; see the effort probe)
+  model     ``deepseek/deepseek-v4.1-flash-1017`` (the dated snapshot; the undated id and ``deepseek-flash-latest``
+            can move under a study)
+  provider  ``Google`` (Vertex AI, global) with ``allow_fallbacks=false`` (OpenRouter never substitutes another host;
+            a response whose ``provider`` field differs is reported with ``provider_ok=False``). DeepSeek's own
+            endpoint is excluded by the account's "no paid-model training" guardrail, so a third-party host of the
+            same snapshot is pinned; Google supports ``seed``, ``reasoning_effort`` and ``response_format`` and
+            declares no quantisation to OpenRouter.
+  effort    ``reasoning_effort="max"`` (this endpoint accepts low / medium / high / max / xhigh; "max" gave the highest
+            mean reasoning-token count in the probe of 2026-12-05 and is the study's "highest level")
   sampling  no ``temperature`` / ``top_p`` / ``top_k`` is sent, so the endpoint's own defaults apply; a
             per-call ``seed`` is sent for best-effort reproducibility
 
@@ -39,11 +45,11 @@ from typing import Any, Callable, Dict, Iterable, List, Optional, Sequence
 import requests
 
 OPENROUTER_BASE = "https://openrouter.ai/api/v1"
-JUDGE_MODEL = "qwen/qwen3.8-max-0902"
-JUDGE_PROVIDER = "Alibaba"
+JUDGE_MODEL = "deepseek/deepseek-v4.1-flash-1017"
+JUDGE_PROVIDER = "Google"
 JUDGE_EFFORT = "max"
-JUDGE_LABEL = "Qwen3.8-Max (0902)"  # prose name of the pinned model (RESULTS.md, protocol)
-JUDGE_SHORT = "Qwen3.8-Max"  # short form for the chart kicker / footer
+JUDGE_LABEL = "DeepSeek V4.1 Flash (1017)"  # prose name of the pinned model (RESULTS.md, protocol)
+JUDGE_SHORT = "DeepSeek V4.1 Flash"  # short form for the chart kicker / footer
 
 RETRYABLE_STATUS = {408, 409, 425, 429, 500, 502, 503, 504, 520, 521, 522, 523, 524, 529}
 

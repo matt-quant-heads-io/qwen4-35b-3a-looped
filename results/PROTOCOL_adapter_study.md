@@ -60,8 +60,8 @@ section 3). Deviations, all stated so an auditor can weigh them:
 5. **Pool sizes from the recorded command** (`--n-code 1800 --n-bugfix 1100 --n-math 1000 --n-agent 700`, the
    `runpod_qwen4_35b_smart.py` defaults) rather than the distillation script's own larger defaults.
 6. **No RL stage, no stop-guard, no LLM judge.** The article's adapter is SFT-only; the earlier plan's RL stage,
-   stop-guard and Qwen3.8-Max judge were dropped with the redesign. Qwen3.8-Max 0902 remains the *grader* of the
-   suites that need one (section 5) and nothing else.
+   stop-guard and LLM judge were dropped with the redesign. An LLM remains only as the *grader* of the suites that
+   need one (section 5): Qwen3.8-Max 0902 until 2026-12-05 12:20 UTC, DeepSeek V4.1 Flash (1017) from then on (§7).
 
 Hyperparameters are never changed between arms. The second adapter pair the author asked for ("6-mixer") is not part
 of this document until its mixer set is confirmed.
@@ -183,12 +183,12 @@ Grading — no verdict comes from Qwen4:
 | GPQA, MMLU-Pro, AIME | **The LLM grader reads off the final answer** (`bench/llm_answer_grade.py`: extraction only, never solving; a response whose `<think>` never closes has no answer), exact match with the gold key; the regex scorer's verdict is stored beside it and agreement is reported |
 | HealthBench Professional | **The LLM grader answers the simple-evals rubric template verbatim**, one call per rubric item (cap 16,384 tokens for reasoning + verdict), one re-sample with a different seed for an unreadable verdict; a rubric item still without a verdict counts as *not met* and is reported as `unparsed_grades` (`bench/healthbench_pro.py grade --grader llm`); every call's reasoning and verdict are stored |
 
-The LLM grader is `qwen/qwen3.8-max-0902` via OpenRouter, provider pinned to Alibaba (`allow_fallbacks: false`),
-`reasoning_effort: max`, pinned once in `scripts/openrouter_client.py`. Smoke tests on the installed code (copies of
-stock rows; outputs under `/dev/shm/bench/_smoke_*`, which `make_results.py` never reads): HealthBench grader on 3
-examples, 8 rubric calls, all verdicts parsed, $0.024; extraction on 8 rows per suite: GPQA 8 / 8, AIME 2024 8 / 8
-(one completion whose `<think>` never closed is "no answer" for both readers), MMLU-Pro 8 / 8 agreement with the regex
-scorer, $0.013–0.020 per 8 rows.
+The LLM grader is `deepseek/deepseek-v4.1-flash-1017` (DeepSeek V4.1 Flash, the 2026-10-17 snapshot) via OpenRouter,
+host pinned to Google (Vertex AI, global; `allow_fallbacks: false`), `reasoning_effort: max`, pinned once in
+`scripts/openrouter_client.py` (§7 records why this host and the grader it replaced). Smoke tests on the installed code
+(copies of stock rows; outputs under `/dev/shm/bench/_smoke_*`, which `make_results.py` never reads): HealthBench grader
+on 2 examples, 7 rubric calls, all verdicts parsed, $0.0066; GPQA extraction on 6 rows: 6 / 6 agreement with the regex
+scorer, $0.0016; AIME 2024 and MMLU-Pro extraction smokes on 6 rows each: {{SMOKE_AIME_MMLU}}.
 
 ## 6. Trainer / serving parity and causality (`bench/parity_probe_torch.py`, `bench/parity_probe_vllm.py`, `bench/parity_summary.py`)
 
@@ -216,10 +216,10 @@ tokens to the right) act per token. Files: `/dev/shm/bench/parity/*.json`; the d
 * The data, rows, anchors and both training runs are seeded (seed 42 everywhere upstream's recipe seeds; the trainer's
   data order from seed 42 + 100). vLLM sampling is seeded per request; bf16 kernels on different batch compositions
   are not bit-reproducible, so the distilled traces are reproducible in distribution.
-* Every grader call carries a stable seed derived from its purpose and inputs; OpenRouter / Alibaba do not promise
+* Every grader call carries a stable seed derived from its purpose and inputs; OpenRouter and the host do not promise
   bit-exact determinism, so every call is logged (ledgers: model, provider, response id, usage, cost, latency, request
-  hash) and verdict texts are stored with the graded rows. Grader costs measured on the smokes: HealthBench ≈ $0.003
-  per rubric call; answer extraction ≈ $0.0016 per row. Self-distillation, anchors and training cost GPU time only.
+  hash) and verdict texts are stored with the graded rows. Grader costs measured on the DeepSeek smokes: HealthBench
+  ≈ $0.001 per rubric call; answer extraction ≈ $0.0003 per row. Self-distillation, anchors and training cost GPU time only.
 * HealthBench grading of the stock arm ran twice, and only the second pass is used. The first pass (06:43–07:05 UTC,
   per-call cap 6,144 tokens) scored 60.53 % with 9 of 1,135 rubric items unparsed: seven calls failed on all eight
   retries with `malformed SSE chunk` because the stream reader split decoded text with Python's line splitter, which
@@ -227,8 +227,22 @@ tokens to the right) act per token. Files: `/dev/shm/bench/parity/*.json`; the d
   reasoning and returned no verdict. The reader now splits on newlines only (`scripts/openrouter_client.py`) and the
   cap is 16,384 (`grader_max_tokens` in every summary). The second pass (07:10–07:23 UTC, same seeds, same template,
   same grader) scored 61.2 % with 0 unparsed items, 1 re-sample and 0 failed calls ($5.78); the first pass is kept
-  under `/dev/shm/bench/adapter_study/healthbench/_superseded_cap6144_streambug/` (summary, grades, grader calls,
-  log). The loop arms are graded once, with the fixed reader and the 16,384 cap, so all three arms share one setting.
+  under `/dev/shm/bench/adapter_study/healthbench/_superseded_grader_qwen3.8max/_superseded_cap6144_streambug/` (summary,
+  grades, grader calls, log). Both Qwen3.8-Max passes were superseded by the grader change below; the loop arms were never
+  graded by Qwen3.8-Max. All three arms are graded once by the final grader with the fixed reader and the 16,384 cap.
+* **Grader replaced (2026-12-05 12:20 UTC, author's instruction: "Use deepseek 4.1 flash via open router key as the
+  grader").** The LLM grader changed from Qwen3.8-Max 0902 (Alibaba) to DeepSeek V4.1 Flash, snapshot 2026-10-17
+  (`deepseek/deepseek-v4.1-flash-1017`, the dated id rather than the movable undated one). DeepSeek's own endpoint is
+  excluded by the OpenRouter account's guardrail against providers that may train on paid inputs ("Paid model training
+  violation (account settings)" in the routing error), so the pin is the Google (Vertex AI, global) host of the same
+  snapshot with `allow_fallbacks: false`; OpenRouter reports no quantisation for it, and it accepts `seed`,
+  `response_format` and every effort spelling (probe of 2 prompts × 5 spellings × 2 samples: 68–184 reasoning tokens
+  per call, `max` the highest mean, so `max` stays the pinned level). Everything graded before the change is kept and
+  superseded: the stock HealthBench gradings (two Qwen3.8-Max passes: 60.53 % with the broken reader, 61.2 % with the
+  fixed one, $5.78 for the second) under `healthbench/_superseded_grader_qwen3.8max/`, and the stock extraction summaries
+  (GPQA 82.32 %, MMLU-Pro 81.2 %, AIME 2024 / 2025 93.33 / 96.67 %, 191 / 498 / 30 / 30 agreements with the regex
+  scorer, $1.39) under `stock/_superseded_grader_qwen3.8max/`. All three arms are graded by the new grader with the
+  same seeds, template and caps, so every reported LLM-graded number comes from one grader.
 * The T=2 arm's reference-suites step was started twice; only the second start generated anything. The first (09:15 UTC)
   died while vLLM's engine core initialised, with `FileNotFoundError` on the adapter checkpoint: the trainer writes its
   checkpoints with mode 0600 and the suites run as the unprivileged grader account, so no completion was produced and no
@@ -274,7 +288,7 @@ tokens to the right) act per token. Files: `/dev/shm/bench/parity/*.json`; the d
 One training run per adapter (no seed replication); the 48-row validation set makes `ckpt_best` a noisy choice among
 seven evaluated steps, the same for both arms. The BF16 base differs numerically from the FP8 base of the article,
 so absolute numbers are not comparable with the article's. HealthBench and the answer-matched suites use a
-non-official LLM grader (Qwen3.8-Max 0902) rather than the benchmarks' reference graders; agreement with the
+non-official LLM grader (DeepSeek V4.1 Flash 1017) rather than the benchmarks' reference graders; agreement with the
 programmatic scorers is reported where one exists, and the grader's own reasoning is sampled, so verdicts are
 reproducible in distribution, not bit for bit. The distillation prompt pool does not overlap the benchmarks
 (89 contaminated prompts were scrubbed by the pool assembler) and no benchmark text is used in training.

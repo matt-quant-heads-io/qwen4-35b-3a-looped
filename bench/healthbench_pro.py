@@ -4,14 +4,15 @@
 Protocol: the `simple-evals` HealthBench rubric evaluation (one grader call per rubric item, JSON
 `{"explanation", "criteria_met"}`; per-example score = points of met items / total positive points,
 clipped to [0, 1]; the reported number is the mean over examples).  OpenAI's official numbers use an
-internal implementation with GPT-5.4 (low) as grader.  There is no key for that model here, so the
-grader is the *stock* Qwen4-35B-A3B at reasoning_effort=low, greedy -- the same grader for every arm,
-so arms are comparable with each other, but the absolute score is NOT comparable to the published
-chart and is labelled "non-official grader" in the report.
+internal implementation with GPT-5.4 (low) as grader.  This study's grader (`--grader llm`, the default) is the
+study's single pinned LLM grader from scripts/openrouter_client.py (model, host and reasoning effort are pinned
+there), answering GRADER_TEMPLATE verbatim through OpenRouter -- the same grader for every arm, so arms are
+comparable with each other, but the absolute score is NOT comparable to the published chart and is labelled
+"non-official grader" in the report.  `--grader stock` is the retired in-engine grader (stock Qwen4-35B-A3B, greedy).
 
 Phase 1 (one engine topology per run):
     /opt/vllm/bin/python bench/healthbench_pro.py generate --arms "stock|stock|1|none" --out results/bench
-Phase 2 (stock engine; grades every <out>/healthbench_pro_<tag>.responses.jsonl that has no summary):
+Phase 2 (no GPU with --grader llm; grades every <out>/healthbench_pro_<tag>.responses.jsonl that has no summary):
     /opt/vllm/bin/python bench/healthbench_pro.py grade --out results/bench
 
 Dataset: `/dev/shm/data/public_benchmarks/healthbench_professional_eval.jsonl` (openai/healthbench-professional).
@@ -180,7 +181,7 @@ def cmd_grade(args: argparse.Namespace) -> None:
         return
     use_llm = args.grader == "llm"
     if use_llm:
-        # Qwen3.8-Max (0902; OpenRouter, pinned provider, reasoning_effort max) answers the verbatim simple-evals
+        # The pinned LLM grader (scripts/openrouter_client.py: model, host, reasoning effort) answers the verbatim simple-evals
         # GRADER_TEMPLATE once per rubric item; every call's reasoning, verdict and provenance is stored.
         sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
         from openrouter_client import OpenRouterClient, result_summary, stable_seed
@@ -296,7 +297,7 @@ def main() -> None:
     r.add_argument("--model", default=DEFAULT_MODEL)
     r.add_argument("--data", default=DATA)
     r.add_argument("--out", required=True)
-    r.add_argument("--grader", default="llm", choices=["llm", "stock"], help="llm: Qwen3.8-Max (0902) via OpenRouter (scripts/openrouter_client.py); stock: the old in-engine stock-model grader")
+    r.add_argument("--grader", default="llm", choices=["llm", "stock"], help="llm: the pinned LLM grader via OpenRouter (scripts/openrouter_client.py); stock: the retired in-engine stock-model grader")
     r.add_argument("--grader-max-tokens", type=int, default=16384,
                    help="Per-call cap (LLM: reasoning + JSON verdict). 6144 left 2 of 1,135 stock calls with reasoning only and no verdict")
     r.add_argument("--judge-workers", type=int, default=48, help="Concurrent LLM grader calls")

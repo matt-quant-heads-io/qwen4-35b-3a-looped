@@ -84,13 +84,13 @@ TRAIN_FLAGS = ("core L12..27, mixers L15/19/23/27 (`--mixer-source core_exit`), 
                "(gates x12), warm-up 15, cosine, weight decay 0.01, lam_kl 0.18, lam_stop 0.04, ret_frac 0.22, anchor dropout 0.20 (inert while LoRA is "
                "frozen), `--pin-layers all`, seed 42, eval every 40 steps and at step 60, budget guard loop_gain >= 0.001 at step 60 on the arm's own depth")
 
-NOT_RUN_FALLBACK = """\
+NOT_RUN_FALLBACK = f"""\
 * VideoIndex v1.1 — removed from scope by the user (data deleted).
 * DeepSWE v1.1, Terminal-Bench 4.1, NL2Repo, APEX-Agents v1.1 — need Docker/container sandboxes this
   unprivileged container cannot run.
 * Work360, AA-Briefcase Elo, FrontierCode-AA 2.0, Chartography, AutomationBench-AA — private harnesses
   / gated; not reproducible outside their owners. (Public AutomationBench is the substitute.)
-* HealthBench Professional is run with a non-official grader (Qwen3.8-Max over the published rubric)."""
+* HealthBench Professional is run with a non-official grader ({JUDGE_SHORT} over the published rubric)."""
 
 
 def read_jsonl(path: Path) -> List[dict]:
@@ -185,8 +185,8 @@ def load_summaries(bench: Path, arms: Sequence[str]) -> Tuple[Dict[Tuple[str, st
                 s["_llm"] = k
                 s["_llm_path"] = str(kp)
                 g = k.get("grader") or {}
-                if g.get("model") != JUDGE_MODEL or g.get("effort") != "max":
-                    problems.append(f"`{suite}` / `{arm}`: LLM grade made with {g} (protocol: {JUDGE_MODEL}, effort max)")
+                if g.get("model") != JUDGE_MODEL or g.get("effort") != JUDGE_EFFORT or g.get("provider") != JUDGE_PROVIDER:
+                    problems.append(f"`{suite}` / `{arm}`: LLM grade made with {g} (protocol: {JUDGE_MODEL} @ {JUDGE_PROVIDER}, effort {JUDGE_EFFORT})")
             else:
                 s["acc_pct_regex"] = float(s["acc_pct"])
                 problems.append(f"`{suite}` / `{arm}`: **regex score only** -- the LLM-read grade (`{kp.name}`) is missing")
@@ -809,10 +809,10 @@ def main() -> None:
 
         rows.append([label, note] + cells + [d("loop_t2", "stock"), d("loop_t3", "stock"), d("loop_t3", "loop_t2")])
     md.append(md_table(head, rows, ["---", "---"] + ["---:"] * (len(head) - 2)))
-    md.append("\nGPQA Diamond, MMLU-Pro and AIME: the score is the accuracy of the **final answer read off by Qwen3.8-Max (0902)** (extraction only, exact match "
+    md.append(f"\nGPQA Diamond, MMLU-Pro and AIME: the score is the accuracy of the **final answer read off by {JUDGE_LABEL}** (extraction only, exact match "
               "with the gold key; a completion whose `<think>` never closes has no answer); the regex scorer's accuracy and the agreement between the two "
               "readers are in the like-for-like section. \"(regex)\" marks a cell whose LLM grade was missing at render time. "
-              "† HealthBench Professional: non-official grader — Qwen3.8-Max (0902) answers the simple-evals rubric template verbatim, one call per rubric item "
+              f"† HealthBench Professional: non-official grader — {JUDGE_LABEL} answers the simple-evals rubric template verbatim, one call per rubric item "
               "(official grader: GPT-5.4 low, internal implementation); paired across arms, not comparable with the published chart. "
               "‡ AutomationBench: public Zapier set (6 domains × 100 tasks, `api` toolset, step cap 50, `reasoning_effort=xhigh`), not the private "
               "AutomationBench-AA variant; the harness sends no seed, so its sampling is unpaired across arms, unlike the offline suites (seed 42+i per item). "

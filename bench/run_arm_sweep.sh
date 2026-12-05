@@ -4,7 +4,7 @@
 #   hb       bench/healthbench_pro.py generate -> <bench>/healthbench/healthbench_pro_<tag>.responses.jsonl (shared dir)
 #   ref      bench/ref_suites.py (grader sandbox, grader-owned dir) -> <bench>/<tag>/ref_suites/<suite>_<tag>.summary.json
 #   ab       bench/automationbench.sh          -> <bench>/<tag>/automationbench/automationbench_<tag>.summary.json
-#   hbgrade  bench/healthbench_pro.py grade --grader llm (arm-independent, no GPU: Qwen3.8-Max (0902) grades every rubric
+#   hbgrade  bench/healthbench_pro.py grade --grader llm (arm-independent, no GPU: the pinned LLM grader grades every rubric
 #            item of every responses file in <bench>/healthbench that has no summary yet; the OpenRouter key is read
 #            through scripts/openrouter_env.sh and piped on stdin)
 #   llmgrade bench/llm_answer_grade.py for this arm's GPQA, MMLU-Pro-500 and AIME rows (needs its gpqa + ref steps; no GPU):
