@@ -493,6 +493,34 @@ tokens to the right) act per token. Files: `/dev/shm/bench/parity/*.json`; the d
   `/dev/shm/runs/adapter_study/glm_t2/launch_command.txt`) started on GPU 7 at 14:51:05 UTC at ≈ 940 training tokens/s;
   the budget guard (`loop_gain_t2 ≥ 0.001` at step 60) and the evaluation rows every 40 steps are reported with the
   arm's results.
+  **Budget guard (read 15:30 UTC).** The guard did not fire: against `nll_base_t1 = 0.16613`, step 40 gave `nll_t2 =
+  0.16242` (`loop_gain_t2 = 0.00371`) and step 60 `nll_t2 = 0.16157` (`loop_gain_t2 = 0.00456` ≥ 0.001; mean |damp
+  gate| 0.0129, mean `lora_b` rms 2.7 × 10⁻⁴, ≈ 995 training tokens/s), so training continues to step 240.
+* **Rapid-MLX ablation (author's instruction of 2026-12-05, ≈ 14:50 UTC; design §1, harness §5).** Implemented between
+  the instruction and 15:35 UTC in commits c3e62cf (this protocol's GLM smoke record), 5746c28 (`vendor(loopedqwen)`:
+  the plugin's `qwen4_ablation` module and the `install_from_env()` call at the end of `register()`; `UPSTREAM.md`)
+  and 0d03d73 (`study:` arm grammar, engine readback, smoke, decode profile, launchers, CPU test, results section,
+  §1/§4/§5/§8 of this protocol); fast-forwarded into the main checkout and pushed at 15:36 UTC. The two scripts that
+  running jobs execute (`bench/run_arm_sweep.sh`, `bench/automationbench.sh`) were replaced by atomic rename, so the
+  running LoopCD sweeps and AutomationBench runs kept the copies they had open; no job was stopped. Checks before the
+  launch: `tests/test_ablation_cpu.py` passed (the grammar, including the rejection of `ple=on`, budgets that are not
+  a multiple of 4, LoopCD on the stock model, duplicate and unknown keys; the PLE identity wrapper on a stand-in layer
+  that also mutates its input; the indexer budget check raising on a mismatch and refusing a second expectation;
+  kernel attribution and Kineto-trace parsing on a synthetic trace); both bash drivers accepted the new specs and
+  rejected the same invalid ones under `--dry-run`; `scripts/make_results.py` rendered the new section against the
+  live benchmark directory (both arms "not run yet"); a fresh process importing the installed plugin with neither
+  variable set reported `install_from_env() -> {}`. Launch: the chain (`ablation_chain.sh`, a scratchpad helper
+  outside git; log `/dev/shm/logs/adapter_study/ablation_chain.log`; pid 629744) started at 15:38:14 UTC and waits for
+  GPU 4's loopcd_t2 sweep (pid 590873) to end; then `ablation_arm.sh smoke` on GPU 4 (dense engine at 69,632, stock,
+  PLE-off; nothing is queued if it fails -- the dense budget's top-k path, k = 17,408 blocks through the fallback
+  kernel, is the untested part; a failure there means a smaller budget, labelled as such and never "dense"); on a pass
+  it queues the `abl_denseqsa` gpqa,hb,ref sweep on GPU 2 behind the loopcd_t3 sweep (pid 590853, port 8013), the
+  `abl_nople` AutomationBench on GPU 1 behind the loop_t2 real-key run (pid 550378, port 8014) and the `abl_denseqsa`
+  AutomationBench on GPU 3 behind the loop_t3 real-key run (pid 550393, port 8015), runs the decode-profile rows on
+  GPU 4 (stock, both lesions, loop_t2, loop_t3, stock + MTP draft; glm_t2 once its adapter exists), then the
+  `abl_nople` gpqa,hb,ref sweep on GPU 4 (port 8012), its grading (`finish nople`: pinned grader under the grading
+  lock, then the second grader) and, after the dense sweep ends, `finish denseqsa`. Outcomes (smoke verdict, times,
+  any fallback) are appended here as they happen.
 * The T=2 arm's reference-suites step was started twice; only the second start generated anything. The first (09:15 UTC)
   died while vLLM's engine core initialised, with `FileNotFoundError` on the adapter checkpoint: the trainer writes its
   checkpoints with mode 0600 and the suites run as the unprivileged grader account, so no completion was produced and no
