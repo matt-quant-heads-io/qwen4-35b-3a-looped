@@ -639,6 +639,16 @@ tokens to the right) act per token. Files: `/dev/shm/bench/parity/*.json`; the d
   when the harness exited) are the state after that pass. The T=3 LoopCD AutomationBench run took GPU 0 at 16:52:19
   UTC (port 8009). At 16:34 UTC the loop_t2 real-key run (GPU 1) was at 398/570 groups and the loop_t3 run (GPU 3) at
   279/570.
+  **Placeholder-key T=2 run finished; superseded (17:03 UTC).** The placeholder-key loop_t2 run on GPU 5 (port 8002,
+  09:36:39–17:03 UTC, 6.9 h) finished on its own: 304/600 = 50.67 % (mean assertion score 82.99 %), 1 aborted; 21
+  agent calls to api.openai.com and 22 tool results carrying an OpenAI authentication error (8 tasks touched; the
+  extra result comes from an in-world tool whose fallback reads `OPENAI_API_KEY` without an api.openai.com URL in its
+  arguments). It was moved to `loop_t2/_superseded_dummykey_401/automationbench/` at 17:14 UTC and its summary rebuilt
+  with the current wrapper (`--summary-only`) so that the key-error counts are recorded; `loop_t2/automationbench/`
+  stays absent until the real-key run (GPU 1, `automationbench.realkey/`, 398/570 groups at 16:34 UTC) finishes and is
+  moved into place. The T=2 LoopCD AutomationBench run took GPU 5 at 17:04:11 UTC (port 8010). `finish_one_arm.sh 2`,
+  which had waited for this run, completed its idempotent pass at 17:12 UTC with nothing left to grade (loop_t2's
+  suites were graded earlier under both graders).
 * Keys: `OPENROUTER_API_KEY` is read only by `scripts/openrouter_env.sh` and handed to processes on stdin; `HF_TOKEN`
   only by `scripts/hf_env.sh`; `OPENAI_API_KEY` only by `scripts/openai_env.sh`, into the AutomationBench harness process
   for its in-world tools (the model under test receives a placeholder; no grader uses it). None enters the grader sandbox
