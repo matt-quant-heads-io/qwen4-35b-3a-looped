@@ -188,7 +188,8 @@ host pinned to Google (Vertex AI, global; `allow_fallbacks: false`), `reasoning_
 `scripts/openrouter_client.py` (§7 records why this host and the grader it replaced). Smoke tests on the installed code
 (copies of stock rows; outputs under `/dev/shm/bench/_smoke_*`, which `make_results.py` never reads): HealthBench grader
 on 2 examples, 7 rubric calls, all verdicts parsed, $0.0066; GPQA extraction on 6 rows: 6 / 6 agreement with the regex
-scorer, $0.0016; AIME 2024 and MMLU-Pro extraction smokes on 6 rows each: {{SMOKE_AIME_MMLU}}.
+scorer, $0.0016; AIME 2024 on 6 rows: 5 extraction calls (one completion whose `<think>` never closed is "no answer" for both
+readers), 6 / 6 agreement, $0.0021; MMLU-Pro on 6 rows: 6 / 6 agreement, $0.0013.
 
 ## 6. Trainer / serving parity and causality (`bench/parity_probe_torch.py`, `bench/parity_probe_vllm.py`, `bench/parity_summary.py`)
 
