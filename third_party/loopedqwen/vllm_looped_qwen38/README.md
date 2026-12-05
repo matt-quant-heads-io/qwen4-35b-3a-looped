@@ -3,6 +3,7 @@
 Standalone `vllm.general_plugins` package for **Looped Qwen3.8-27B** (`LoopedQwen3_5ForCausalLM` / `LoopedQwen3_5ForConditionalGeneration`) and **Looped Qwen3.8-Flash-Next** (`LoopedQwen4ExpForCausalLM` / `LoopedQwen4ExpForConditionalGeneration`).
 
 - **Zero base-weight duplication:** Extra recurrent passes share pass-0 projections by reference (`0` extra GB of trunk weights; works cleanly with BF16, FP8, and quantized weights).
+- **Fused 2-kernel Tensor-Core `addmm` LoRA (`SlicedLoRALinear`):** Multi-slice and partial-slice projections (`qkv_proj`, `in_proj_qkvz`, `in_proj_ba`, `gate_up_proj`) pre-pack rank-concatenated / block-diagonal `(_fused_a_t, _fused_b_t)` buffers at load/reload time so every wrapped linear executes in 2 `BF16` Tensor-Core GEMMs (`torch.mm` + `torch.addmm`) with `0` `.clone()` copies (`7–13 -> 2` kernels per wrapper) while preserving `a_t_*`/`b_t_*` `data_ptr()` invariance across CUDA-Graph hot-swaps.
 - **Auto-downloaded `240 MB` `v3.1` adapter:** When `VLLM_LOOPED_CKPT` is unset, `vllm_looped_qwen38` automatically downloads `v3.1/ckpt_200.safetensors` + `v3.1/ckpt_200.json` from [`sliderforthewin/Looped-Qwen3.8-27B`](https://huggingface.co/sliderforthewin/Looped-Qwen3.8-27B) via `huggingface_hub`.
 - **Native V1 Hybrid KV + GatedDeltaNet Cache + `LoopCD-Hidden`:** Defaults to `T=3` with `LoopCD-Hidden` (`omega=0.15, ref="prev", rms_match=True`), full continuous batching, prefix caching, and CUDA Graphs.
 

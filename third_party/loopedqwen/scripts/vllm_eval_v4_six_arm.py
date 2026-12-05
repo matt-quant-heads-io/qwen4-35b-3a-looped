@@ -626,7 +626,15 @@ def run_worker(args: argparse.Namespace) -> None:
     tok = load_tokenizer_safe(args.model)
     vram_gb = torch.cuda.get_device_properties(0).total_memory / (1024**3)
     max_model_len = min(args.think_cap + 4096, 40960)
-    max_num_seqs = 64 if vram_gb >= 120 else (28 if vram_gb >= 90 else 16)
+    m_low = args.model.lower()
+    is_q4 = ("qwen4" in m_low) or ("flash" in m_low)
+    if is_q4:
+        # With 20.5 GB PLE pinned in host UVA (`engram_config.cpu_offload=True`) + FP8 indexer KV,
+        # 40L/56L/72L Qwen4-35B-A3B uses only ~12-20 KB KV/tok -> ~48 GB free KV HBM on H100 NVL,
+        # allowing all 30/33/60/80-item reasoning suites to decode in a single concurrent batch wave!
+        max_num_seqs = 128 if vram_gb >= 120 else (104 if vram_gb >= 90 else 80)
+    else:
+        max_num_seqs = 64 if vram_gb >= 120 else (28 if vram_gb >= 90 else 16)
 
     print(
         f"[worker init] T={args.num_passes} control_t1={args.control_t1} init_ckpt={init_ckpt} "
@@ -634,8 +642,6 @@ def run_worker(args: argparse.Namespace) -> None:
         flush=True,
     )
     topo_tag = f"T{1 if args.control_t1 else args.num_passes}_ctrl{int(args.control_t1)}"
-    m_low = args.model.lower()
-    is_q4 = ("qwen4" in m_low) or ("flash" in m_low)
     loop_arch = (
         "LoopedQwen4MoeForCausalLM"
         if ("qwen4" in m_low and "flash" not in m_low)
@@ -646,8 +652,9 @@ def run_worker(args: argparse.Namespace) -> None:
         trust_remote_code=True,
         dtype="auto" if "fp8" in m_low else "bfloat16",
         max_model_len=max_model_len,
-        gpu_memory_utilization=0.90 if is_q4 else 0.92,
+        gpu_memory_utilization=0.93 if is_q4 else 0.92,
         max_num_seqs=max_num_seqs,
+        max_num_batched_tokens=16384 if is_q4 else 8192,
         enable_prefix_caching=False,
         compilation_config={
             "mode": 0,
@@ -659,9 +666,30 @@ def run_worker(args: argparse.Namespace) -> None:
         additional_config={"gdn_prefill_backend": "triton"},
     )
     if is_q4:
-        try:
-            llm = LLM(**llm_kw, attention_config={"indexer_kv_dtype": "fp8"})
-        except TypeError:
+        q4_extra_candidates = [
+            {"attention_config": {"indexer_kv_dtype": "fp8"}, "engram_config": {"cpu_offload": True}},
+            {"attention_config": {"indexer_kv_dtype": "fp8"}},
+            {},
+        ]
+        llm = None
+        for extra_kw in q4_extra_candidates:
+            trial_kw = dict(llm_kw)
+            if "engram_config" not in extra_kw:
+                # Without 20.5 GB host-pinned PLE offload, tighten batch concurrency on 80-94 GB GPUs
+                trial_kw["max_num_seqs"] = 112 if vram_gb >= 120 else (64 if vram_gb >= 90 else 44)
+                trial_kw["gpu_memory_utilization"] = 0.92
+            try:
+                llm = LLM(**trial_kw, **extra_kw)
+                print(
+                    f"[worker init] Qwen4 fast engine options active: {extra_kw} "
+                    f"(max_num_seqs={trial_kw['max_num_seqs']})",
+                    flush=True,
+                )
+                break
+            except (TypeError, ValueError) as exc:
+                print(f"[worker init] Candidate {extra_kw} rejected ({type(exc).__name__}: {exc}); trying fallback...", flush=True)
+                continue
+        if llm is None:
             llm = LLM(**llm_kw)
     else:
         llm = LLM(**llm_kw)
@@ -761,7 +789,7 @@ def run_worker(args: argparse.Namespace) -> None:
                     if (thinking and not raw_txt.lstrip().startswith("<think>"))
                     else raw_txt
                 )
-                ok = bool(grade_v4(sname, it, full_txt, thinking=thinking))
+                ok = (fin == "stop") and bool(grade_v4(sname, it, full_txt, thinking=thinking))
                 if ok:
                     n_pass += 1
                 qid = str(it.get("question_id") or it.get("task_id") or it.get("id") or i)
@@ -982,10 +1010,11 @@ def main() -> None:
         t2_arms = [s for s in t2_arms if s.split("|", 1)[0] in keep_arms]
         t3_arms = [s for s in t3_arms if s.split("|", 1)[0] in keep_arms]
 
+    w3_cd_ref = "first" if "qwen4" in str(args.model).lower() else "prev"
     job_map = {
-        "w1": ("w1_T1_ctrl1", t1_arms, ["--control-t1", "--num-passes", "1", "--arms", ";".join(t1_arms)], "Worker-1 (64L Single-Pass Arms)"),
-        "w2": ("w2_T2_ctrl0", t2_arms, ["--num-passes", "2", "--cd-ref", "first", "--arms", ";".join(t2_arms)], "Worker-2 (80L Looped T=2 Arms)"),
-        "w3": ("w3_T3_ctrl0", t3_arms, ["--num-passes", "3", "--cd-ref", "prev", "--arms", ";".join(t3_arms)], "Worker-3 (96L Looped T=3 Arms)"),
+        "w1": ("w1_T1_ctrl1", t1_arms, ["--control-t1", "--num-passes", "1", "--arms", ";".join(t1_arms)], "Worker-1 (Single-Pass Arms)"),
+        "w2": ("w2_T2_ctrl0", t2_arms, ["--num-passes", "2", "--cd-ref", "first", "--arms", ";".join(t2_arms)], "Worker-2 (Looped T=2 Arms)"),
+        "w3": ("w3_T3_ctrl0", t3_arms, ["--num-passes", "3", "--cd-ref", w3_cd_ref, "--arms", ";".join(t3_arms)], f"Worker-3 (Looped T=3 Arms, cd_ref={w3_cd_ref})"),
     }
     req_order = [k.strip() for k in args.worker_order.split(",") if k.strip() in job_map]
     worker_jobs = [(job_map[k][0], job_map[k][2], job_map[k][3]) for k in req_order if job_map[k][1]]

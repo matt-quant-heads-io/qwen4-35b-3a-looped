@@ -483,6 +483,89 @@ class TestDeferredHCVllmShareAndOrder(unittest.TestCase):
         self.assertIs(dst.mlp.experts.gate, dst.mlp.gate)
         self.assertIsNot(src.mlp.experts.gate, dst.mlp.gate)
 
+    def test_vllm_qwen4_engram_and_delayed_hc_mixer_slot(self) -> None:
+        try:
+            import torch
+        except ImportError:
+            self.skipTest("torch not installed")
+        import sys
+        import types
+        from vllm_looped_qwen38 import _register_qwen4_vllm_config_maps
+        from vllm_looped_qwen38.layers import HCPreFoldedCrossPassMixer
+
+        # 1. Verify sparse mixer `has_mixer_slot` stays False on non-mixer GDN layers and flips True on QSA boundary load
+        mix_gdn = HCPreFoldedCrossPassMixer(hidden_size=16, hc_count=4, rank=4)
+        self.assertIsNone(mix_gdn.has_mixer_slot)
+        mix_gdn.load_from_ckpt({}, step_idx=0, p_idx=0, rem_idx=0, per_pass=False, delta_rms_match=True)
+        self.assertFalse(mix_gdn.has_mixer_slot)
+
+        mix_qsa = HCPreFoldedCrossPassMixer(hidden_size=16, hc_count=4, rank=4)
+        mix_qsa.load_from_ckpt(
+            {
+                "core_steps.3.mixer.norm.weight": torch.ones(64),
+                "core_steps.3.mixer.mix_a": torch.randn(4, 64),
+                "core_steps.3.mixer.mix_b": torch.randn(64, 4),
+                "core_steps.3.mixer.gamma": torch.randn(64),
+                "core_steps.3.mixer.delta_kappa": torch.zeros(64),
+            },
+            step_idx=3,
+            p_idx=0,
+            rem_idx=0,
+            per_pass=False,
+            delta_rms_match=True,
+        )
+        self.assertTrue(mix_qsa.has_mixer_slot)
+
+        # 2. Verify _register_qwen4_vllm_config_maps populates MODELS_CONFIG_MAP and _NGRAM_LAYER_FIELDS
+        fake_vllm = types.ModuleType("vllm")
+        fake_cfg_pkg = types.ModuleType("vllm.config")
+        fake_engram = types.ModuleType("vllm.config.engram")
+        fake_engram._NGRAM_LAYER_FIELDS = {"Qwen4ExpForCausalLM": "ple_layer_ids"}
+        fake_me = types.ModuleType("vllm.model_executor")
+        fake_models = types.ModuleType("vllm.model_executor.models")
+        fake_mcfg = types.ModuleType("vllm.model_executor.models.config")
+        fake_mcfg.MODELS_CONFIG_MAP = {
+            "Qwen4ExpForCausalLM": "HybridConfigSentinel",
+            "Qwen4ExpForConditionalGeneration": "HybridCondSentinel",
+        }
+        saved = {
+            k: sys.modules.get(k)
+            for k in (
+                "vllm",
+                "vllm.config",
+                "vllm.config.engram",
+                "vllm.model_executor",
+                "vllm.model_executor.models",
+                "vllm.model_executor.models.config",
+            )
+        }
+        try:
+            sys.modules["vllm"] = fake_vllm
+            sys.modules["vllm.config"] = fake_cfg_pkg
+            sys.modules["vllm.config.engram"] = fake_engram
+            sys.modules["vllm.model_executor"] = fake_me
+            sys.modules["vllm.model_executor.models"] = fake_models
+            sys.modules["vllm.model_executor.models.config"] = fake_mcfg
+            _register_qwen4_vllm_config_maps()
+            for cname in (
+                "LoopedQwen4ExpForCausalLM",
+                "LoopedQwen4ExpForConditionalGeneration",
+                "LoopedQwen4MoeForCausalLM",
+                "LoopedQwen4MoeForConditionalGeneration",
+            ):
+                self.assertEqual(fake_engram._NGRAM_LAYER_FIELDS.get(cname), "ple_layer_ids")
+            self.assertEqual(fake_mcfg.MODELS_CONFIG_MAP["LoopedQwen4MoeForCausalLM"], "HybridConfigSentinel")
+            self.assertEqual(
+                fake_mcfg.MODELS_CONFIG_MAP["LoopedQwen4MoeForConditionalGeneration"],
+                "HybridCondSentinel",
+            )
+        finally:
+            for k, v in saved.items():
+                if v is None:
+                    sys.modules.pop(k, None)
+                else:
+                    sys.modules[k] = v
+
 
 if __name__ == "__main__":
     unittest.main()

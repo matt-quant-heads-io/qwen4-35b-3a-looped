@@ -116,3 +116,32 @@ At `T=4`, mean generated tokens fell from 19,567 to 9,605 (~51% fewer than stock
 ### Follow-up: does looping itself help self-rewriting?
 
 A successful gate edit establishes that the loop offers a useful place to intervene. To measure whether recurrence makes self-editing more effective, run four arms on a new locked set: one pass before and after self-editing, and two passes before and after self-editing. Give each model the same bounded edit family on a late coda projection active at both depths, with matched search budgets. Verify the edit changes the projection output in each arm. Compare the gain from editing at two passes minus the gain from editing at one pass, with a paired interval over problems. Report wall-clock cost at each depth alongside fixed-token-budget accuracy.
+
+---
+
+## 7. On-Policy Self-Distillation (OPSD) + Dual Progressive Margin for Looped Adapters
+
+**Source & motivation:** Community feedback from a builder extending our looped-adapter setup onto **Gemma 4**, pointing to **Self-Distilled Reasoner: On-Policy Self-Distillation for Large Language Models (`OPSD`)** ([Zhao et al., `arXiv:2601.18734`](https://arxiv.org/abs/2601.18734) / [post link](https://t.co/6ugEsxohGA)):
+
+> *"Hey Jason, I'm building on your looped-adapter setup (on Gemma 4) and tried On-Policy Self-Distillation, which worked noticeably better than SFT without off-policy drift. With your fast rollouts + Dual Progressive Margin, might be worth a shot too"*
+
+### Why OPSD Directly Targets Our SFT Off-Policy Drift
+- **The off-policy mismatch in looped SFT:** During offline teacher-forced SFT (`v3` Stage 1 on Qwen, `R5-A` and `v4.1` on DeepSeek-V4.1), Pass `T` is supervised on `T=1` stock reasoning traces (`~18k` tokens), whereas at inference Pass `T` naturally compresses `<think>` chains by `30%–53%` (`~9k–14k` tokens) and visits a different hidden-state trajectory. Over-stepping offline SFT causes formatting/tool-call drift (e.g., `Agentic19` churn between `R5-A` and `v4.1`, or `Direct` prose regressions before retention), while pure sparse-reward RLVR (`GSPO`) gets zero gradient signal on hard problems where all $G$ rollouts fail unit tests.
+- **How OPSD fixes both:**
+  1. **On-policy student rollouts ($y \sim \pi_\theta(\cdot \mid x, T)$):** The looped student (`T=2` or `T=3`, seeing only problem prompt $x$) generates its own compact `<think>` rollout at **`500–1,100 tok/s` batch** via our `FULL_DECODE_ONLY` CUDA-Graph + fused BF16 `addmm` LoRA `vLLM` stack.
+  2. **Privileged in-context teacher ($p_{\text{priv}}(\cdot \mid x, y^\star, y_{<t})$):** The frozen `T=1` base model (seeing both prompt $x$ and a verified reference solution / unit-test fix $y^\star$ in its prompt context) scores the **student's exact generated rollout tokens** $y_{1..L}$ in a single cheap forward pass — providing dense, token-level directional supervision on failed and passing rollouts alike, with zero distribution mismatch.
+
+### Pairing OPSD With Dual Progressive Margin (`Pass T < Pass T-1 < Pass 0`)
+- Standard OPSD minimizes per-token reverse/generalized JSD $D(p_T(\cdot \mid x, y_{<t}) \,\|\, p_{\text{priv}}(\cdot \mid x, y^\star, y_{<t}))$ on student-sampled prefixes $y_{<t}$.
+- In our looped architecture, evaluating the student on its own rollout $[x, y]$ produces `Pass 0` (`d=1`, stock unprivileged base on $[x, y]$), `Pass T-1`, and `Pass T` logits in one forward sweep. Replacing ground-truth NLL in our detached chunked-head loss ([`LOOP_VRAM_AND_VLLM_CUDAGRAPH_OPTIMIZATIONS.md`](https://github.com/jasontitus/mlx-stq-trainer/blob/main/docs/LOOP_VRAM_AND_VLLM_CUDAGRAPH_OPTIMIZATIONS.md)) with privileged-teacher KL yields an **On-Policy Progressive Margin**:
+  $$\mathcal{L}_{\text{OPSD-Loop}} = \bar{D}_T + \lambda_1 \max\!\bigl(0,\, \bar{D}_T - \mathrm{sg}(\bar{D}_{d=1}) + m_1\bigr) + \lambda_2 \max\!\bigl(0,\, \bar{D}_T - \mathrm{sg}(\bar{D}_{T-1}) + m_2\bigr)$$
+  where $\bar{D}_p = \frac{1}{|y|}\sum_{t \in y} D_{\text{KL}}\!\bigl(p_p(\cdot \mid x, y_{<t}) \,\|\, p_{\text{priv}}(\cdot \mid x, y^\star, y_{<t})\bigr)$ (computed via top-128 sparse logits + tail mass).
+- Every extra recurrent pass is explicitly forced to extract *more* of the privileged reference solution's signal from problem $x$ alone than shallower passes, without ever forcing the student onto off-policy teacher token sequences.
+
+### Pilot Protocol
+1. **Fast validation on `Qwen3.8-27B` / `Qwen4-35B-A3B` (then `DeepSeek-V4.1`):** Start from the Open-Channel SFT checkpoint (`T=3`, `L_readout` frozen), 512 decontaminated hard coding + multi-turn repo-bugfix prompts with verified reference solutions $y^\star$ (held-out disjoint from `lcb53`, `AIME 2025`, `GPQA`, and `Agentic19`).
+2. **3-way controlled comparison at matched rollout/token budget:**
+   - Arm A: Offline SFT + Dual Progressive Margin on verified $y^\star$ traces (current `v4.1` recipe).
+   - Arm B: OPSD without progressive margin ($\lambda_1 = \lambda_2 = 0$).
+   - Arm C: **OPSD + Dual Progressive Margin** ($\lambda_1, \lambda_2 > 0$) + `20%` online unprivileged `s_0` KL retention on multi-turn tool calls.
+3. **Endpoints:** Paired Pass@1 and token count on uncapped `LiveCodeBench v6` (`64k`), `AIME 2025`, and multi-turn `Agentic19` repo bugfixing (specifically testing whether OPSD eliminates the SFT coding-vs-agentic trade-off).

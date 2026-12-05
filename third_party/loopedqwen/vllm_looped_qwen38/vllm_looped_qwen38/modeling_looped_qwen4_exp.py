@@ -970,18 +970,28 @@ def _build_qwen4_loop_classes(
                 pass_layers = self.loop_pass_layers[p - 1]
                 pass_mixers = self.cross_pass_mixers[p - 1]
                 if self._uses_deferred_hc:
+                    bo = None
+                    inj = None
                     for i in range(ce - cs):
-                        x = pass_mixers[i](x, m_prev)
+                        if pass_mixers[i].has_mixer_slot is not False:
+                            if bo is not None and i > 0:
+                                x = pass_layers[i - 1].mlp_hyper_connection.combine(x, bo, inj)
+                                bo = None
+                                inj = None
+                            x = pass_mixers[i](x, m_prev)
                         x, bo, inj = pass_layers[i](
                             hidden_states=x,
-                            prev_block_output=None,
-                            prev_injection=None,
+                            prev_block_output=bo,
+                            prev_injection=inj,
                             positions=positions,
                             input_ids=None,
                             query_start_loc=None,
                             ngram_context=None,
                         )
-                        x = pass_layers[i].mlp_hyper_connection.combine(x, bo, inj)
+                    if bo is not None and (ce - cs) > 0:
+                        x = pass_layers[ce - cs - 1].mlp_hyper_connection.combine(x, bo, inj)
+                        bo = None
+                        inj = None
                 else:
                     for i in range(ce - cs):
                         x = pass_mixers[i](x, m_prev)
@@ -1059,7 +1069,8 @@ def _build_qwen4_loop_classes(
                         ngram_context=None,
                     )
                 final_mixer = self.hyper_connection_mixer
-                assert final_mixer is not None
+                if final_mixer is None:
+                    raise RuntimeError("hyper_connection_mixer must not be None on deferred-HC model")
                 multi_hidden, sample_hidden_states, _ = final_mixer.combine_and_mix(
                     hidden_states, block_output, injection
                 )

@@ -38,7 +38,7 @@ def esc(s: str) -> str:
     return html.escape(s, quote=True)
 
 
-def svg_shell(h: int, kicker: str, title: str, subtitle: str, body: str, footer: str) -> str:
+def svg_shell(h: int, kicker: str, title: str, subtitle: str, body: str, footer: str, badge: str = "POST-UPDATE DATA · DEC 4 v4.1") -> str:
     return f"""<svg xmlns="http://www.w3.org/2000/svg" width="{W}" height="{h}" viewBox="0 0 {W} {h}">
   <defs>
     <linearGradient id="bgGrad" x1="0" y1="0" x2="1" y2="1">
@@ -71,8 +71,10 @@ def svg_shell(h: int, kicker: str, title: str, subtitle: str, body: str, footer:
   <rect width="{W}" height="{h}" fill="url(#topGlow)"/>
   <rect x="36" y="30" width="11" height="11" rx="3" fill="{C_CYAN}"/>
   <text x="56" y="40" font-family="{FONT_MONO}" font-size="13" font-weight="700" letter-spacing="1.4" fill="{C_CYAN}">{esc(kicker)}</text>
-  <text x="36" y="76" font-family="{FONT_SANS}" font-size="27" font-weight="800" fill="{TEXT}" letter-spacing="-0.4">{esc(title)}</text>
-  <text x="36" y="104" font-family="{FONT_SANS}" font-size="15.5" fill="{LIGHT}">{esc(subtitle)}</text>
+  <rect x="694" y="21" width="330" height="26" rx="13" fill="#064E3B" stroke="{C_GREEN}" stroke-width="1.2"/>
+  <text x="859" y="38" text-anchor="middle" font-family="{FONT_MONO}" font-size="11.2" font-weight="700" letter-spacing="0.6" fill="{C_GREEN}">{esc(badge)}</text>
+  <text x="36" y="76" font-family="{FONT_SANS}" font-size="26.5" font-weight="800" fill="{TEXT}" letter-spacing="-0.4">{esc(title)}</text>
+  <text x="36" y="104" font-family="{FONT_SANS}" font-size="15.2" fill="{LIGHT}">{esc(subtitle)}</text>
   <line x1="36" y1="122" x2="1024" y2="122" stroke="{BORDER}" stroke-width="1"/>
   {body}
   <text x="36" y="{h - 20}" font-family="{FONT_MONO}" font-size="11.5" fill="{SUB}">{esc(footer)}</text>
@@ -94,9 +96,9 @@ def build_chart_08_ablation() -> str:
     parts.append(f'<text x="76" y="248" font-family="{FONT_SANS}" font-size="12.5" fill="{SUB}">RMS-matched entry + 150 frozen-LoRA steps widens carry 6.2x</text>')
 
     gate_rows = [
-        ("v3.1 (narrow carry)", 1.54, 4.1, C_STOCK, "1.54% (4.1% max)"),
-        ("v4 Phase-A (0 LoRAs)", 9.12, 34.6, "url(#cyanGrad)", "9.12% (34.6% max)"),
-        ("v4.1 Final (Open-Ch)", 9.47, 37.1, "url(#greenGrad)", "9.47% (37.1% max)"),
+        ("v3.1 (Pre-Update)", 1.54, 4.1, C_STOCK, "1.54% (4.1% max)"),
+        ("v4 Ph-A (Post-Upd)", 9.12, 34.6, "url(#cyanGrad)", "9.12% (34.6% max)"),
+        ("v4.1 Final (Post-Upd)", 9.47, 37.1, "url(#greenGrad)", "9.47% (37.1% max)"),
     ]
     for idx, (lbl, mean_v, _max_v, col, tag) in enumerate(gate_rows):
         y = 272 + idx * 46
@@ -174,14 +176,14 @@ def build_chart_08_ablation() -> str:
 def build_chart_09_v41_scorecard() -> str:
     parts = []
     # Legend row
-    parts.append(f'<rect x="36" y="138" width="16" height="14" rx="3" fill="{C_STOCK}"/>')
-    parts.append(f'<text x="58" y="150" font-family="{FONT_SANS}" font-size="14" font-weight="600" fill="{LIGHT}">Stock Qwen3.8-27B (64L)</text>')
-    parts.append(f'<rect x="262" y="138" width="16" height="14" rx="3" fill="url(#amberGrad)"/>')
-    parts.append(f'<text x="284" y="150" font-family="{FONT_SANS}" font-size="14" font-weight="600" fill="{LIGHT}">Matched T=1 LoRA (64L)</text>')
-    parts.append(f'<rect x="492" y="138" width="16" height="14" rx="3" fill="url(#violetGrad)"/>')
-    parts.append(f'<text x="514" y="150" font-family="{FONT_SANS}" font-size="14" font-weight="600" fill="{C_VIOLET}">v3.1 Looped T=3+CD (96L)</text>')
-    parts.append(f'<rect x="738" y="138" width="16" height="14" rx="3" fill="url(#greenGrad)"/>')
-    parts.append(f'<text x="760" y="150" font-family="{FONT_SANS}" font-size="14" font-weight="700" fill="{C_GREEN}">v4.1 Open-Channel T=3+CD (96L)</text>')
+    parts.append(f'<rect x="36" y="138" width="15" height="14" rx="3" fill="{C_STOCK}"/>')
+    parts.append(f'<text x="56" y="150" font-family="{FONT_SANS}" font-size="13.2" font-weight="600" fill="{LIGHT}">Stock 27B (64L)</text>')
+    parts.append(f'<rect x="202" y="138" width="15" height="14" rx="3" fill="url(#amberGrad)"/>')
+    parts.append(f'<text x="222" y="150" font-family="{FONT_SANS}" font-size="13.2" font-weight="600" fill="{LIGHT}">Post-Upd Matched T=1 (64L)</text>')
+    parts.append(f'<rect x="448" y="138" width="15" height="14" rx="3" fill="url(#violetGrad)"/>')
+    parts.append(f'<text x="468" y="150" font-family="{FONT_SANS}" font-size="13.2" font-weight="600" fill="{C_VIOLET}">Pre-Upd v3.1 T=3+CD (96L)</text>')
+    parts.append(f'<rect x="698" y="138" width="15" height="14" rx="3" fill="url(#greenGrad)"/>')
+    parts.append(f'<text x="718" y="150" font-family="{FONT_SANS}" font-size="13.2" font-weight="700" fill="{C_GREEN}">Post-Upd v4.1 Open-Ch T=3+CD</text>')
 
     parts.append(f'<rect x="36" y="168" width="988" height="668" rx="14" fill="{PANEL}" stroke="{BORDER}" stroke-width="1.2"/>')
     parts.append(f'<text x="58" y="200" font-family="{FONT_MONO}" font-size="12.5" font-weight="700" letter-spacing="1" fill="{C_CYAN}">BENCHMARK SUITE (28K CAP)</text>')

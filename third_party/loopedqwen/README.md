@@ -6,6 +6,7 @@
 - **Download Mac `.dmg` & Installers:** [**GitHub Releases (`v3.1.2` Latest)**](https://github.com/jasontitus/loopedqwen/releases/latest) · [**Changelog & Resolved Issues**](CHANGELOG.md)
 - **Weights & MTP Sidecar:** [`sliderforthewin/Looped-Qwen3.8-27B`](https://huggingface.co/sliderforthewin/Looped-Qwen3.8-27B)
 - **Developer Plugins:** [`plugins/looped_qwen38/`](plugins/looped_qwen38/README.md) (`mlx-serve` `v0.3.5`) · [`vllm_looped_qwen38/`](vllm_looped_qwen38/README.md) (`vLLM` `v0.3.1`)
+- **Qwen 4 (`qwen4_moe` / `qwen4_exp`) Engineering Playbooks:** [`docs/QWEN4_ENGINE_OPTIMIZATIONS.md`](docs/QWEN4_ENGINE_OPTIMIZATIONS.md) *(Hopper/Blackwell `vLLM` + Triton SFT optimizations)* · [`docs/QWEN4_35B_LOOP_PLAN.md`](docs/QWEN4_35B_LOOP_PLAN.md) *(40L `Qwen4-35B-A3B` Open-Channel `v4` architecture)*
 
 > [!IMPORTANT]
 > **Updated in [`v3.1.2`](https://github.com/jasontitus/loopedqwen/releases/tag/v3.1.2) (`liblooped_qwen38` `v0.3.5`):**

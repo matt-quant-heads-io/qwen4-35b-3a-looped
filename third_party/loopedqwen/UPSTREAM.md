@@ -1,8 +1,9 @@
 # Vendored: jasontitus/loopedqwen
 
 - Upstream: https://github.com/jasontitus/loopedqwen
-- Commit: `c9a1f1c5fc6b196d554186c6d0b84cdfd6157d56`
-  ("Check vllm.models.qwen4_exp in plugin register()", 2026-12-04 05:00:44 -0800)
+- Commit: `33bc0dacf2509f761767db10661c7701b78a5907`
+  ("docs(qwen4-35b): finalize complete 6-arm (48/48) scorecard + 2x Retina Qwen4 and 4-family charts",
+  2026-12-04 16:45:45 -0800)
 - History of the pin: first vendored at `c0cb48b` (04:23 -0800, the commit named in the plan).
   That revision binds the vLLM plugin onto `vllm.model_executor.models.qwen4_moe` /
   `qwen4_exp`, but the `vllm/vllm-openai:qwen4` image (digest `sha256:63a160da…`, pushed
@@ -13,6 +14,24 @@
   `scripts/runpod_qwen4_35b_smart.py`, `tests/test_qwen4_35b_loop.py`,
   `vllm_looped_qwen38/vllm_looped_qwen38/__init__.py`,
   `vllm_looped_qwen38/vllm_looped_qwen38/modeling_looped_qwen4_exp.py`.
+- Second move, `c9a1f1c` -> `33bc0da` (2026-12-05): upstream published the released Looped-Qwen4-35B-A3B
+  adapter's scorecard (`docs/SCORECARD_QWEN4_35B.md`, mirrored in `runs/qwen4_35b_v41/`) and taught the vLLM
+  plugin to serve adapters whose cross-pass mixers sit only on the four QSA boundary layers (`layers.py`
+  `has_mixer_slot`, deferred Hyper-Connection combine in `modeling_looped_qwen4_exp.py`); it also added
+  `scripts/build_qwen4_anchor_rows.py` (the rows builder the released adapter was trained from) and recorded
+  that adapter's exact training command in `scripts/runpod_qwen4_35b_smart.py`. The 24 files upstream changed
+  between the two commits were taken verbatim, except the two that also carry local patches
+  (`vllm_looped_qwen38/vllm_looped_qwen38/__init__.py` and `modeling_looped_qwen4_exp.py`), which were 3-way
+  merged (`git merge-file`, base `c9a1f1c`). The one conflict hunk (`__init__.py`) was resolved by taking
+  upstream's `_register_qwen4_vllm_config_maps()` whole: it fills the same engine config maps for the looped
+  architectures as the local `_alias_qwen4_engine_defaults()` patch did, so that patch is retired and the file
+  is identical to upstream again. `diff -r` against the upstream tree then differs only in the locally patched
+  files listed below, this file and the `.gitignore` rename; upstream's `runs/qwen4_35b_v41/` (a mirror of the
+  scorecard) is present in working copies but excluded from this repository by its `.gitignore`.
+  Upstream's own `tests/test_vllm_flash_plugin.py` + `tests/test_qwen4_35b_loop.py` give 8 passed, 1 skipped,
+  1 failed here; the failure (`test_vllm_flash_plugin_end_to_end`, which expects `core_start` 16 for a 48-layer
+  override and gets 24) is identical on the pristine 33bc0da tree with this vLLM build, and the 40-layer
+  geometry this study serves resolves to core 12..28 with 8 coda layers.
 - License: MIT (see `LICENSE` in this directory, copied unchanged from upstream)
 - Model card / weights for the Qwen3.8-27B reference adapter this code produced:
   https://huggingface.co/sliderforthewin/Looped-Qwen3.8-27B
@@ -41,4 +60,10 @@ from this repository's git. Nothing else was renamed or edited. The Qwen4-35B-A3
 
 Any change to a vendored file is made in its own commit whose message starts with
 `vendor(loopedqwen):` so the diff against upstream stays reviewable with
-`git log -- third_party/loopedqwen`. At vendoring time there are none.
+`git log -- third_party/loopedqwen`. Patched files at the second pin move (each change in its own
+`vendor(loopedqwen)` commit): `scripts/distill_qwen4_35b_traces.py` (pool sharding, `--engram-disk-offload`),
+`scripts/prepare_qwen4_35b_mlx.py` (16-bit conversion), `scripts/train_flash_loop.py` (`--distributed`,
+`--optim-recipe v3`), `scripts/train_v3_rlvr.py` (`--recipe v3`, sandbox limits, `--judge llm`) and
+`vllm_looped_qwen38/vllm_looped_qwen38/{modeling_looped_qwen3_5.py, modeling_looped_qwen4_exp.py}` (child
+logger `vllm.<module>`, so the adapter-load line reaches the engine logs the benchmark drivers check; the former
+`__init__.py` patch was retired at the second pin move, see above).
