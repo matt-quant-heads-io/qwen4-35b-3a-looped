@@ -52,7 +52,8 @@ case "$WHAT" in
     for row in $ROWS; do
       ARM=$(arm_of "$row") || { echo "unknown profile row '$row'"; rc=1; continue; }
       if [[ "$row" == glm_t2 && ! -f "$R/glm_t2/GLM_T2_READY" ]]; then echo "[$(ts)] glm_t2 not trained yet; skipping its profile row"; continue; fi
-      if [[ -f "$OUT/decode_profile_$row.json" ]]; then echo "[$(ts)] $row: profile exists, skipping"; continue; fi
+      TAGF=${ARM%%|*}; [[ "$row" == stock_mtp1 ]] && TAGF=stock_mtp1     # decode_profile.py names its JSON after the arm tag (abl_nople, not nople)
+      if [[ -f "$OUT/decode_profile_$TAGF.json" ]]; then echo "[$(ts)] $row: profile exists ($OUT/decode_profile_$TAGF.json), skipping"; continue; fi
       EXTRA=(); [[ "$row" == stock_mtp1 ]] && EXTRA=(--mtp 1 --tag stock_mtp1)
       LOG=$LOGS/profile_$row.log
       echo "[$(ts)] decode profile $row (arm '$ARM') on GPU $GPU; log $LOG"
