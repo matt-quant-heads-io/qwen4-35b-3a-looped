@@ -266,30 +266,46 @@ class LoopedQwen4Exp(nn.Module):
             else next(self.text_model.parameters()).device
         )
 
-        # 3. Build 4-stream WorkspaceEntry + macro-block CrossPassMixers
-        self.workspace_entry = FourStreamWorkspaceEntry(
-            hc_count=loop_cfg.hc_count,
-            hidden_size=loop_cfg.hidden_size,
-            rank=loop_cfg.entry_rank,
-            max_extra_passes=loop_cfg.max_extra_passes,
-            per_pass_conditioning=loop_cfg.per_pass_conditioning,
-            s_hat_mode=loop_cfg.s_hat_mode,
-            delta_rms_match=loop_cfg.delta_rms_match,
-        ).to(dev)
+        # 3. Recurrence scaffold, by `loop_cfg.mode`:
+        #    gated_workspace -- 4-stream WorkspaceEntry + macro-block CrossPassMixers (Open-Channel, upstream default);
+        #    residual_refine -- no entry, no mixers: extra pass `p` re-runs the Core on its own previous output and writes
+        #      back a gated residual update `s_p = s_{p-1} + g_p * (F_p(s_{p-1}) - s_{p-1})` with one zero-initialised fp32
+        #      gate vector per extra-pass slot (exported as `residual_gates.{slot}`, exactly what the vllm_looped_qwen38
+        #      plugin's `residual_refine` mode serves), so step 0 is the exact stock T=1 network.
+        self.workspace_entry: Optional[FourStreamWorkspaceEntry] = None
+        self.cross_pass_mixers = nn.ModuleDict()
+        self.residual_gates = nn.ParameterList()
+        if loop_cfg.mode == "gated_workspace":
+            self.workspace_entry = FourStreamWorkspaceEntry(
+                hc_count=loop_cfg.hc_count,
+                hidden_size=loop_cfg.hidden_size,
+                rank=loop_cfg.entry_rank,
+                max_extra_passes=loop_cfg.max_extra_passes,
+                per_pass_conditioning=loop_cfg.per_pass_conditioning,
+                s_hat_mode=loop_cfg.s_hat_mode,
+                delta_rms_match=loop_cfg.delta_rms_match,
+            ).to(dev)
 
-        self.cross_pass_mixers = nn.ModuleDict(
-            {
-                str(lid): GroupedCrossPassMixer(
-                    hc_count=loop_cfg.hc_count,
-                    hidden_size=loop_cfg.hidden_size,
-                    rank=loop_cfg.mixer_rank,
-                    max_extra_passes=loop_cfg.max_extra_passes,
-                    per_pass_conditioning=loop_cfg.per_pass_conditioning,
-                    delta_rms_match=loop_cfg.delta_rms_match,
-                ).to(dev)
-                for lid in loop_cfg.mixer_layers
-            }
-        )
+            self.cross_pass_mixers = nn.ModuleDict(
+                {
+                    str(lid): GroupedCrossPassMixer(
+                        hc_count=loop_cfg.hc_count,
+                        hidden_size=loop_cfg.hidden_size,
+                        rank=loop_cfg.mixer_rank,
+                        max_extra_passes=loop_cfg.max_extra_passes,
+                        per_pass_conditioning=loop_cfg.per_pass_conditioning,
+                        delta_rms_match=loop_cfg.delta_rms_match,
+                    ).to(dev)
+                    for lid in loop_cfg.mixer_layers
+                }
+            )
+        else:
+            self.residual_gates = nn.ParameterList(
+                [
+                    nn.Parameter(torch.zeros(loop_cfg.stream_dim, dtype=torch.float32, device=dev))
+                    for _ in range(loop_cfg.max_extra_passes)
+                ]
+            )
 
         # 4. Attach Stem LoRA adapters strictly to Core (`core_start..core_end`) and Coda (`core_end..coda_end`)
         self._core_loras: List[HorizonLoRALinear] = []
@@ -594,6 +610,9 @@ class LoopedQwen4Exp(nn.Module):
         use_ckpt = bool(self.training and self.loop_cfg.grad_checkpoint)
         mixer_set = set(self.loop_cfg.mixer_layers)
         n_layers = int(self.config.num_hidden_layers)
+        is_residual = self.loop_cfg.mode == "residual_refine"
+        if is_residual and (anchor_only or force_carry):
+            raise ValueError("anchor_only / force_carry are WorkspaceEntry ablations; mode 'residual_refine' has no entry")
 
         # --- Matched T=1 Control Arm (`control_t1=True`): 1 pass with active Core + Coda LoRA ---
         if control_t1:
@@ -700,35 +719,39 @@ class LoopedQwen4Exp(nn.Module):
                     last_pass_topk = []
 
             p_eff, r_eff = self.loop_cfg.pass_indices(p, T)
-            anc_det = anchor_h.detach()
-            we_has_grad = anc_det.requires_grad or s_prev.requires_grad or any(
-                prm.requires_grad for prm in self.workspace_entry.parameters()
-            )
-            if use_ckpt and we_has_grad:
-                x_p = grad_checkpoint(
-                    lambda a_in, s_in, _pe=p_eff, _re=r_eff: self.workspace_entry(
-                        a_in,
-                        s_in,
-                        _pe,
-                        _re,
+            if is_residual:
+                # Plain recurrence (plugin `residual_refine`): pass `p` re-runs the Core on its own previous output.
+                x_p = s_prev
+            else:
+                anc_det = anchor_h.detach()
+                we_has_grad = anc_det.requires_grad or s_prev.requires_grad or any(
+                    prm.requires_grad for prm in self.workspace_entry.parameters()
+                )
+                if use_ckpt and we_has_grad:
+                    x_p = grad_checkpoint(
+                        lambda a_in, s_in, _pe=p_eff, _re=r_eff: self.workspace_entry(
+                            a_in,
+                            s_in,
+                            _pe,
+                            _re,
+                            zero_gates=zero_gates,
+                            anchor_only=anchor_only,
+                            force_carry=force_carry,
+                        ),
+                        anc_det,
+                        s_prev,
+                        use_reentrant=False,
+                    )
+                else:
+                    x_p = self.workspace_entry(
+                        anc_det,
+                        s_prev,
+                        p_eff,
+                        r_eff,
                         zero_gates=zero_gates,
                         anchor_only=anchor_only,
                         force_carry=force_carry,
-                    ),
-                    anc_det,
-                    s_prev,
-                    use_reentrant=False,
-                )
-            else:
-                x_p = self.workspace_entry(
-                    anc_det,
-                    s_prev,
-                    p_eff,
-                    r_eff,
-                    zero_gates=zero_gates,
-                    anchor_only=anchor_only,
-                    force_carry=force_carry,
-                )
+                    )
 
             next_mixer_taps: Dict[int, torch.Tensor] = {}
             h_cur = x_p
@@ -779,6 +802,14 @@ class LoopedQwen4Exp(nn.Module):
                     record_topk_into=last_pass_topk if p == T - 1 else None,
                 )
             prev_mixer_taps = next_mixer_taps
+            if is_residual:
+                # Gated residual write-back, computed as the serving plugin computes it (fp32, cast back to the stream dtype):
+                # s_p = s_{p-1} + g_p * (F_p(s_{p-1}) - s_{p-1}).  g_p = 0 (initialisation, or `zero_gates`) is the identity.
+                if zero_gates:
+                    h_cur = s_prev
+                else:
+                    s_f = s_prev.float()
+                    h_cur = (s_f + self.residual_gates[p_eff] * (h_cur.float() - s_f)).to(h_cur.dtype)
             s_prev = h_cur
 
         self._set_core_lora_state(False)
@@ -895,10 +926,13 @@ class LoopedQwen4Exp(nn.Module):
         still serialize and load complete checkpoints cleanly.
         """
         out: List[Tuple[str, nn.Parameter]] = []
-        for n, p in self.workspace_entry.named_parameters():
-            out.append((f"workspace_entry.{n}", p))
+        if self.workspace_entry is not None:
+            for n, p in self.workspace_entry.named_parameters():
+                out.append((f"workspace_entry.{n}", p))
         for n, p in self.cross_pass_mixers.named_parameters():
             out.append((f"cross_pass_mixers.{n}", p))
+        for i, p in enumerate(self.residual_gates):
+            out.append((f"residual_gates.{i}", p))
         n_layers = int(self.config.num_hidden_layers)
         coda_end = min(n_layers, self.loop_cfg.core_end + self.loop_cfg.coda_lora_layers)
         for lid in range(self.loop_cfg.core_start, coda_end):
@@ -924,8 +958,23 @@ class LoopedQwen4Exp(nn.Module):
                 mod.rem_delta.requires_grad_(flag)
 
     def gate_diagnostics(self) -> Dict[str, float]:
-        """Return live inter-pass gate openness (`|tanh(g_state)|`, `|gamma|`) and LoRA RMS."""
+        """Return live inter-pass gate openness (`|tanh(g_state)|`, `|gamma|`) and LoRA RMS.
+
+        In mode `residual_refine` the gates are the per-pass residual gates: mean / max |g| and the signed mean over the
+        trained slots (`0..max_trained_slot`; slot 0 is the one every extra pass uses when max_trained_passes == 2).
+        """
         with torch.no_grad():
+            if self.workspace_entry is None:
+                lbs = [mod.lora_b.float().pow(2).mean().sqrt() for mod in (self._core_loras + self._coda_loras)]
+                lb_rms = float((sum(lbs) / len(lbs)).item()) if lbs else 0.0
+                slots = list(self.residual_gates)[: self.loop_cfg.max_trained_slot + 1]
+                g = torch.stack([x.detach().float() for x in slots]) if slots else torch.zeros(1, 1)
+                return {
+                    "mean_abs_rgate": round(float(g.abs().mean().item()), 5),
+                    "max_abs_rgate": round(float(g.abs().max().item()), 5),
+                    "mean_rgate": round(float(g.mean().item()), 5),
+                    "mean_lora_b_rms": round(lb_rms, 6),
+                }
             gs, gm = self.workspace_entry.effective_gates(0, 0)
             tgs = torch.tanh(gs).abs()
             tgm = torch.tanh(gm).abs() if self.loop_cfg.delta_rms_match else gm.abs()
@@ -948,9 +997,12 @@ class LoopedQwen4Exp(nn.Module):
         """Freeze `workspace_entry` + all `cross_pass_mixers` (and optionally per-pass `pass_delta`/`rem_delta`)
         while keeping Core + Coda `(lora_a, lora_b)` trainable for continual adapter merging.
         """
-        for p in self.workspace_entry.parameters():
-            p.requires_grad_(False)
+        if self.workspace_entry is not None:
+            for p in self.workspace_entry.parameters():
+                p.requires_grad_(False)
         for p in self.cross_pass_mixers.parameters():
+            p.requires_grad_(False)
+        for p in self.residual_gates:
             p.requires_grad_(False)
         for mod in self._core_loras + self._coda_loras:
             mod.lora_a.requires_grad_(True)
@@ -1009,7 +1061,9 @@ class LoopedQwen4Exp(nn.Module):
         slow_gate_params: List[nn.Parameter] = []
 
         for name, param in self.trainable_named_parameters():
-            if name.endswith("g_state_base"):
+            if name.endswith("g_state_base") or name.startswith("residual_gates."):
+                # residual_refine's per-pass gates take the state-gate rate: like `g_state_base` they set how much of the
+                # previous pass's result reaches the next pass.
                 state_gate_params.append(param)
                 gate_params.append(param)
             elif name.endswith("g_mix_base"):
@@ -1140,7 +1194,7 @@ class LoopedQwen4Exp(nn.Module):
             "num_tensors": len(sd_v3),
             "num_parameters": int(sum(t.numel() for t in sd_v3.values())),
             "loop_config": {
-                "mode": "gated_workspace",
+                "mode": str(lcfg.mode),
                 "core_start": int(lcfg.core_start),
                 "core_end": int(lcfg.core_end),
                 "num_passes": int(lcfg.num_passes),
@@ -1256,7 +1310,8 @@ class LoopedQwen4Exp(nn.Module):
                 for k, p in param_map.items():
                     if k in loaded and tuple(loaded[k].shape) == tuple(p.shape):
                         p.copy_(loaded[k].to(device=p.device, dtype=p.dtype))
-        self.workspace_entry._eval_zero_cache.clear()
+        if self.workspace_entry is not None:
+            self.workspace_entry._eval_zero_cache.clear()
         for m in self.cross_pass_mixers.values():
             m._eval_zero_cache.clear()
         for mod in self._core_loras + self._coda_loras:
@@ -1356,6 +1411,12 @@ def infer_loop_config_from_ckpt(
     """Construct `LoopNextConfig` from `.json` metadata or directly from safetensor shapes when `.json` is absent."""
     eff_meta = dict(meta or {})
     lc_sub = dict(eff_meta["loop_config"]) if isinstance(eff_meta.get("loop_config"), dict) else eff_meta
+    rg_slots = [int(k.split(".")[1]) for k in tensors if k.startswith("residual_gates.") and k.split(".")[1].isdigit()]
+    if rg_slots:
+        # `residual_gates.{slot}` tensors exist only in mode residual_refine (one slot per extra pass)
+        lc_sub.setdefault("mode", "residual_refine")
+        lc_sub.setdefault("mixer_layers", [])
+        lc_sub.setdefault("max_passes", max(rg_slots) + 2)
     if is_alesha_v3_state_dict(tensors):
         eff_meta.setdefault("version", 3)
         lc_sub.setdefault("mode", "gated_workspace")

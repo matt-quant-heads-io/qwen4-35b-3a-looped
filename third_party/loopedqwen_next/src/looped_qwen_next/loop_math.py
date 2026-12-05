@@ -69,9 +69,19 @@ class LoopNextConfig:
     loop_cd_rms_mode: str = "per_stream"  # "per_stream" ([..., 4, D]) | "global" ([..., 4*D], alesha-pro v3)
     delta_rms_match: bool = False
     anchor_dropout: float = 0.0
+    # "gated_workspace": Open-Channel recurrence (WorkspaceEntry + cross-pass mixers), the upstream design.
+    # "residual_refine": plain recurrence with one zero-initialised fp32 gate vector per extra pass over the 4-stream residual,
+    #   s_p = s_{p-1} + g_p * (F_p(s_{p-1}) - s_{p-1}); no entry, no mixers (the serving plugin's `residual_refine` mode).
+    mode: str = "gated_workspace"
 
     def __post_init__(self) -> None:
         self.mixer_layers = tuple(int(x) for x in self.mixer_layers)
+        if self.mode not in ("gated_workspace", "residual_refine"):
+            raise ValueError(f"mode must be 'gated_workspace' or 'residual_refine', got {self.mode!r}")
+        if self.mode == "residual_refine" and self.mixer_layers:
+            raise ValueError(
+                f"mode 'residual_refine' has no cross-pass mixers; pass mixer_layers=() (got {self.mixer_layers})"
+            )
         if self.core_start <= 0 or self.core_start > self.core_end:
             raise ValueError(f"Require 0 < core_start <= core_end, got {self.core_start}..{self.core_end}")
         if self.num_passes < 1:
@@ -122,6 +132,8 @@ class LoopNextConfig:
     def from_dict(cls, raw: dict, **overrides) -> "LoopNextConfig":
         has_nested = isinstance(raw, dict) and "loop_config" in raw
         d = dict(raw["loop_config"] if has_nested else (raw or {}))
+        if d.get("mode") == "residual_refine":
+            d.setdefault("mixer_layers", ())  # never let the v3 default below install mixers on a residual_refine adapter
         top_ver = raw.get("version") if isinstance(raw, dict) else None
         is_v3_schema = bool(
             top_ver == 3

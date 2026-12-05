@@ -196,6 +196,8 @@ def evaluate_validation_ablations(
         "nll_anchor_only_t2": dict(num_passes=2, anchor_only=True, control_t1=False),
         "nll_t3": dict(num_passes=3, anchor_only=False, control_t1=False),
     }
+    if model.loop_cfg.mode == "residual_refine":
+        arms.pop("nll_anchor_only_t2")  # no WorkspaceEntry -> no anchor-only ablation (and no state_gain_t2)
     sums = {k: 0.0 for k in arms}
     total_tok = 0
 
@@ -224,7 +226,8 @@ def evaluate_validation_ablations(
 
     metrics = {k: (v / max(1, total_tok)) for k, v in sums.items()}
     metrics["loop_gain_t2"] = metrics["nll_base_t1"] - metrics["nll_t2"]
-    metrics["state_gain_t2"] = metrics["nll_anchor_only_t2"] - metrics["nll_t2"]
+    if "nll_anchor_only_t2" in metrics:
+        metrics["state_gain_t2"] = metrics["nll_anchor_only_t2"] - metrics["nll_t2"]
     metrics["loop_gain_t3"] = metrics["nll_base_t1"] - metrics["nll_t3"]
 
     if was_training:
@@ -243,15 +246,16 @@ def run_h200_preflight_gate(
     stream_dim = model.loop_cfg.stream_dim
     model.eval()
     ah = torch.randn((1, min(pack_len, 2048), stream_dim), dtype=torch.bfloat16, device=device)
+    is_residual = model.loop_cfg.mode == "residual_refine"  # no WorkspaceEntry: the step-0 identity is T=k == T=1 outright
     with torch.no_grad():
         h1 = model.forward_from_anchor(ah, num_passes=1).last_hidden_state
         h2 = model.forward_from_anchor(ah, num_passes=2).last_hidden_state
-        h2_ao = model.forward_from_anchor(ah, num_passes=2, anchor_only=True).last_hidden_state
+        h2_ao = h1 if is_residual else model.forward_from_anchor(ah, num_passes=2, anchor_only=True).last_hidden_state
         h3 = model.forward_from_anchor(ah, num_passes=3).last_hidden_state
-        h3_ao = model.forward_from_anchor(ah, num_passes=3, anchor_only=True).last_hidden_state
+        h3_ao = h1 if is_residual else model.forward_from_anchor(ah, num_passes=3, anchor_only=True).last_hidden_state
         lora_b_rms = float(model.gate_diagnostics().get("mean_lora_b_rms", 0.0))
-        ref2 = h2_ao if lora_b_rms > 0.0 else h1
-        ref3 = h3_ao if lora_b_rms > 0.0 else h1
+        ref2 = h2_ao if (lora_b_rms > 0.0 and not is_residual) else h1
+        ref3 = h3_ao if (lora_b_rms > 0.0 and not is_residual) else h1
         max_diff_12 = float((ref2 - h2).abs().max().item())
         max_diff_13 = float((ref3 - h3).abs().max().item())
         if max_diff_12 > 1e-4 or max_diff_13 > 1e-4:
@@ -299,7 +303,7 @@ def run_h200_preflight_gate(
     model.zero_grad(set_to_none=True)
 
     if gate_gnorm <= 0.0:
-        raise AssertionError("Step-0 gate gradient norm is zero — WorkspaceEntry is disconnected!")
+        raise AssertionError("Step-0 gate gradient norm is zero — the recurrence gates (WorkspaceEntry / residual gates) are disconnected!")
 
     tok_s = pack_len / max(elapsed, 1e-6)
     peak_gib = (torch.cuda.max_memory_allocated(device) / (1024**3)) if device.type == "cuda" else 0.0
@@ -362,6 +366,10 @@ def parse_args() -> argparse.Namespace:
     ap.add_argument("--coda-lora-layers", type=int, default=8, help="Coda LoRA layers starting at core_end (8 -> L32..39, leaving L40..47 frozen)")
     ap.add_argument("--gate-lora-rank", type=int, default=8, help="Core MoE router LoRA rank")
     ap.add_argument("--mixer-layers", type=str, default="19,23,27,31")
+    ap.add_argument("--loop-mode", choices=["gated_workspace", "residual_refine"], default="gated_workspace",
+                    help="gated_workspace: Open-Channel WorkspaceEntry + cross-pass mixers (default). residual_refine: plain "
+                         "recurrence with one zero-initialised gate vector per extra pass over the 4-stream residual and no "
+                         "entry / mixers (requires --mixer-layers '' and --anchor-dropout 0); served by the plugin's residual_refine mode")
     ap.add_argument("--mixer-source", choices=["layer_tap", "core_exit"], default="layer_tap", help="Cross-pass mixer source ('core_exit' required for Hibana & vLLM v3 export)")
     ap.add_argument("--eval-every", type=int, default=50)
     ap.add_argument("--abort-check-step", type=int, default=75)
@@ -420,6 +428,13 @@ def main() -> None:
     )
 
     mixer_layers = tuple(int(x) for x in args.mixer_layers.split(",") if x.strip())
+    if args.loop_mode == "residual_refine":
+        if mixer_layers:
+            raise SystemExit("--loop-mode residual_refine has no cross-pass mixers: pass --mixer-layers '' explicitly")
+        if args.anchor_dropout > 0.0:
+            raise SystemExit("--anchor-dropout is a WorkspaceEntry (Phase B) mechanism: use --anchor-dropout 0 with --loop-mode residual_refine")
+        if args.control_t1:
+            raise SystemExit("--control-t1 is not defined for --loop-mode residual_refine")
     pass_choices = [int(x) for x in args.train_passes.split(",") if x.strip()]
     if args.select_depth and (args.select_depth not in (2, 3) or args.select_depth not in pass_choices):
         raise SystemExit(f"--select-depth {args.select_depth} must be a trained depth in (2, 3); train-passes={pass_choices}")
@@ -447,6 +462,7 @@ def main() -> None:
         loop_cd_ref="first",
         delta_rms_match=bool(args.delta_rms_match),
         anchor_dropout=float(args.anchor_dropout),
+        mode=args.loop_mode,
     )
     model = LoopedQwen4Exp(base_lm, loop_cfg)
     if args.warmstart_lora:

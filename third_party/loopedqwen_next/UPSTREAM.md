@@ -37,3 +37,18 @@ diff against upstream stays reviewable with `git log -- third_party/loopedqwen_n
   as separate adapters), so each arm must be selected and guarded on its own depth: with `--select-depth N` both
   the selection NLL and the guard gain are read at depth N (`nll_tN` / `loop_gain_tN`). The flag must name a
   trained depth in {2, 3}; nothing else in the training loop changes.
+* `--loop-mode residual_refine` (default `gated_workspace` = upstream behaviour) in `scripts/train_fp8_sft.py`, with the
+  matching `LoopNextConfig.mode` field and `LoopedQwen4Exp` branches in `src/looped_qwen_next/loop_math.py` and
+  `src/looped_qwen_next/model.py`. The study's GLM-5.4-style arm (author's instruction of 2026-12-05 12:56 UTC) needs the
+  recurrence the serving plugin already implements as its `residual_refine` mode but the trainer did not: plain recurrence
+  (extra pass `p` re-runs the core on its own previous output; no `WorkspaceEntry`, no cross-pass mixers) with one
+  zero-initialised fp32 gate vector per extra-pass slot over the 4-stream residual, `s_p = s_{p-1} + g_p * (F_p(s_{p-1}) -
+  s_{p-1})`, exported as `residual_gates.{slot}` (the plugin's key, slot clamped like the LoRA pass slots), `mode` written to
+  the `alesha_v3` sidecar from the config instead of the hard-coded `gated_workspace`, and `mode` / `mixer_layers` / `max_passes`
+  inferred from `residual_gates.*` when a sidecar is missing. In this mode `all_loop_named_parameters`, `parameter_groups`
+  (the gates join the state-gate group), `gate_diagnostics` (mean / max |g|), `freeze_recurrence_scaffold_` and
+  `load_loop_checkpoint` handle the absent entry; `anchor_only` / `force_carry` raise (they are entry ablations), so
+  `evaluate_validation_ablations` drops `nll_anchor_only_t2` / `state_gain_t2` and the preflight gate's identity check compares
+  T=k with T=1 directly. The training script refuses `--mixer-layers` other than empty, `--anchor-dropout > 0` and
+  `--control-t1` in this mode. Nothing changes for `gated_workspace` adapters: the entry / mixer code paths are the upstream
+  ones, moved under an `if`.
