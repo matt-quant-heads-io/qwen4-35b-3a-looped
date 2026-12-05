@@ -512,6 +512,24 @@ tokens to the right) act per token. Files: `/dev/shm/bench/parity/*.json`; the d
   **Budget guard (read 15:30 UTC).** The guard did not fire: against `nll_base_t1 = 0.16613`, step 40 gave `nll_t2 =
   0.16242` (`loop_gain_t2 = 0.00371`) and step 60 `nll_t2 = 0.16157` (`loop_gain_t2 = 0.00456` ≥ 0.001; mean |damp
   gate| 0.0129, mean `lora_b` rms 2.7 × 10⁻⁴, ≈ 995 training tokens/s), so training continues to step 240.
+  **Training complete, parity passed, sweeps launched (17:20–17:30 UTC).** Training ended at step 240 at 17:20 UTC (2
+  h 29 min, ≈ 33 s/step, 930–1,010 training tokens/s; final-step loss 0.14881, CE 0.14787, KL 0.00508; three passes
+  over the supervised rows). `ckpt_best` is the final step: on the validation set `nll_base_t1 = 0.16613`, `nll_t2 =
+  0.16032` (loop gain 0.00582) and `nll_t3 = 0.15991` (0.00623 at an extra pass the adapter was not trained for; the
+  arm is served at T=2 only). Sidecar `ckpt_best_alesha_v3.json`: 691 tensors, 13,378,176 parameters, sha256
+  1237392b…9aa5ce, `mode=residual_refine`, core 12–28, entry rank 128, no mixer layers, LoRA rank 16 / alpha 32, coda
+  LoRA rank 16 on 8 layers, gate LoRA rank 16. For comparison, the Phase A adapters (gated workspace, 26,133,120
+  parameters) reached loop gains of 0.00824 (T=2, best step 240) and 0.00806 (T=3, best step 160) on the same
+  validation set. The chain secured the adapter under `results/adapters_study/glm_t2/` (gitignored) and wrote
+  `GLM_T2_READY` at 17:22:06 UTC; the arm's AutomationBench started on GPU 6 at 17:22:26 UTC (port 8012, real in-world
+  key, `sweep_glm_t2_ab.log`). Parity probe (GPU 7, 17:22–17:30 UTC, exit 0;
+  `/dev/shm/bench/parity/summary_glm_t2.json`): over 62,780 tokens of 48 held-out items the trainer's live forward at
+  T=2 gives NLL 0.16032 (anchor forward identical) and the vLLM plugin 0.15969, a difference of 0.00063 against
+  0.00065 for the stock model on the same items (per-item mean |Δ| 0.00305, max 0.01988; stock 0.00284 / 0.01729), so
+  the adapter is served as trained; the causality checks were deterministic with unchanged prefixes at T=1/2/3 and the
+  kernel unit tests passed as before. The GPQA, HealthBench and reference-suite sweep started on GPU 7 at 17:30:27 UTC
+  (port 8011, `sweep_glm_t2_gpqa_hb_ref.log`; ≈ 5 h expected). Grading (pinned grader llmgrade + hbgrade under the
+  shared lock, then the second grader) follows when the sweep ends and is recorded below.
 * **Rapid-MLX ablation (author's instruction of 2026-12-05, ≈ 14:50 UTC; design §1, harness §5).** Implemented between
   the instruction and 15:35 UTC in commits c3e62cf (this protocol's GLM smoke record), 5746c28 (`vendor(loopedqwen)`:
   the plugin's `qwen4_ablation` module and the `install_from_env()` call at the end of `register()`; `UPSTREAM.md`)
