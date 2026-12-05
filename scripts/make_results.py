@@ -44,7 +44,7 @@ ARMS: List[Tuple[str, str]] = [
     ("loop_t3", "3x"),
 ]
 ARM_SPEC = {"stock": ("stock", 1), "loop_t2": ("looped", 2), "loop_t3": ("looped", 3), "loopcd_t2": ("looped", 2), "loopcd_t3": ("looped", 3),
-            "glm_t2": ("looped", 2), "abl_nople": ("stock", 1), "abl_denseqsa": ("stock", 1)}
+            "glm_t2": ("looped", 2), "abl_nople": ("stock", 1), "abl_qsa8k": ("stock", 1)}
 # LoopCD arms (author's instruction 2026-12-05 12:56 UTC): the trained adapters served at their own depth with the serving plugin's
 # inference-time LoopCD-Hidden at the reference write-up's per-depth setting (docs/SCORECARD_QWEN4_35B.md §2: T=2 omega 0.20,
 # T=3 omega 0.15, reference pass "first"; thinking-mode generation only, the direct-answer suites run with omega 0).  Reported in
@@ -70,16 +70,16 @@ GLM_ADAPTER = {"glm_t2": "glm_t2"}   # benchmark arm tag -> training directory n
 # x.com/rapidmlx/status/2128922602962104701, which attributes Qwen4-35B-A3B's local slowness to its 4-lane Hyper-Connections, its
 # PLE n-gram table and its QSA sparse attention).  Inference-time lesions of the STOCK model, scored with the full protocol beside
 # stock: the PLE table's contribution knocked out (arm option ple=off: the layer runs, its output is replaced by its input) and the
-# QSA sparse attention made dense (qsa_budget=dense: indexer budget = the engine's context length, so the top-k selection covers every
-# position; the indexer still runs).  The Hyper-Connections cannot be removed without retraining and are profiled instead
+# QSA indexer budget raised from 2,048 to 8,192 tokens (qsa_budget=8192: the largest this vLLM build's top-k kernels support, k = 2,048
+# blocks of 4; dense attention for sequences up to 8,192 tokens, 4x the sparse budget beyond; the indexer still runs).  The Hyper-Connections cannot be removed without retraining and are profiled instead
 # (bench/decode_profile.py: batch-1 decode ms/token, memory, kernel-time share by component).  (tag, label, option key, option value,
 # what it ablates)
 ABLATION_ARMS: List[Tuple[str, str, str, str, str]] = [
     ("abl_nople", "stock − PLE", "ple", "off", "PLE n-gram table contribution knocked out (layer runs, output replaced by its input)"),
-    ("abl_denseqsa", "stock, dense QSA", "qsa_budget", "dense", "QSA indexer budget = the engine's context length (every position attended; indexer kept)"),
+    ("abl_qsa8k", "stock, QSA budget 8,192", "qsa_budget", "8192", "QSA indexer budget 2,048 → 8,192 tokens (the largest the shipped top-k kernels support; dense up to 8,192 tokens, 4× beyond; indexer kept)"),
 ]
 # decode-profile rows (bench/decode_profile.py, one JSON per row under <bench>/decode_profile/): (tag, label)
-PROFILE_ROWS: List[Tuple[str, str]] = [("stock", "stock (1x)"), ("abl_nople", "stock − PLE"), ("abl_denseqsa", "stock, dense QSA"), ("loop_t2", "2x"),
+PROFILE_ROWS: List[Tuple[str, str]] = [("stock", "stock (1x)"), ("abl_nople", "stock − PLE"), ("abl_qsa8k", "stock, QSA 8,192"), ("loop_t2", "2x"),
                                        ("loop_t3", "3x"), ("glm_t2", "2x GLM-style"), ("stock_mtp1", "stock + MTP draft (1 token; speed only)")]
 PROFILE_CATEGORIES: List[Tuple[str, str]] = [
     ("hyper_connections", "Hyper-Connection gated residuals (mix / combine, grouped norm)"), ("moe", "MoE (experts, router, shared expert)"),
@@ -1028,10 +1028,10 @@ def engine_ablation_lines(logs: Path, bench: Path, tag: str) -> Dict[str, List[s
 
 
 def check_ablation_summaries(summaries: Dict[Tuple[str, str], dict], ab: Dict[Tuple[str, str], dict]) -> List[str]:
-    """Protocol checks: each ablation arm's summaries record exactly its own switch (and a budget that covers the engine's context for the
-    dense arm), stock mode at one pass, LoopCD off; the main arms' summaries record no switch."""
+    """Protocol checks: each ablation arm's summaries record exactly its own switch (and the arm's budget value for the QSA arm), stock
+    mode at one pass, LoopCD off; the main arms' summaries record no switch."""
     problems: List[str] = []
-    for tag, _lab, key, _val, _desc in ABLATION_ARMS:
+    for tag, _lab, key, val, _desc in ABLATION_ARMS:
         for (suite, arm), s in sorted(ab.items()):
             if arm != tag:
                 continue
@@ -1046,8 +1046,8 @@ def check_ablation_summaries(summaries: Dict[Tuple[str, str], dict], ab: Dict[Tu
                     problems.append(f"`{suite}` / `{arm}`: summary records ple={ple!r} (this arm changes only the QSA budget)")
                 if not budget:
                     problems.append(f"`{suite}` / `{arm}`: summary records no qsa_budget")
-                elif s.get("max_model_len") and int(budget) < int(s["max_model_len"]):
-                    problems.append(f"`{suite}` / `{arm}`: qsa_budget {budget} < the engine's max_model_len {s['max_model_len']} -- not dense")
+                elif int(budget) != int(val):
+                    problems.append(f"`{suite}` / `{arm}`: qsa_budget {budget} != the arm's {val}")
             if float(s.get("cd_omega") or 0.0) != 0.0:
                 problems.append(f"`{suite}` / `{arm}`: summary records cd_omega={s.get('cd_omega')} (the ablation arms run with LoopCD off)")
             if (str(s.get("mode")), str(s.get("passes"))) != ("stock", "1"):
@@ -1157,8 +1157,10 @@ def ablation_section(summaries: Dict[Tuple[str, str], dict], ab: Dict[Tuple[str,
                  "n-gram table (\"+11 GB RAM\") and QSA sparse attention (indexer overhead). Two of the three can be switched off at inference without "
                  "retraining, so they are run as **lesions of the stock model** through the study's full protocol -- same prompts, seeds, caps, sampling and "
                  "graders as the main arms -- and compared with stock: `abl_nople` knocks the PLE table's contribution out (the layer still runs; its output is "
-                 "replaced by its input), `abl_denseqsa` raises the QSA indexer budget to the engine's context length so the top-k selection covers every "
-                 "position (dense attention through the sparse kernel; the indexer still runs). A lesion measures how much the trained network **depends** on a "
+                 "replaced by its input), `abl_qsa8k` raises the QSA indexer budget from 2,048 to 8,192 tokens -- the largest this vLLM build's top-k kernels "
+                 "support (k = 2,048 blocks of 4; a budget covering the 24,576–69,632-token contexts, the originally intended dense arm, is not possible "
+                 "without new kernels) -- so attention is dense for sequences up to 8,192 tokens and four times less sparse beyond (the indexer still "
+                 "runs). A lesion measures how much the trained network **depends** on a "
                  "component, not what a model trained without it would score. The Hyper-Connections cannot be removed from a trained network, so their cost "
                  "is measured instead (below), together with the decode cost of the loop arms (T=2, T=3, the GLM-style arm) and of stock with its own MTP head "
                  "as a draft. Everything here is PyTorch (vLLM CUDA kernels on this instance's GPUs; no MLX is used anywhere in the study): "
@@ -1176,8 +1178,9 @@ def ablation_section(summaries: Dict[Tuple[str, str], dict], ab: Dict[Tuple[str,
                      "; ".join(f"{k}: {', '.join(v)}" for k, v in eng.items()) or "—", str(n_sum)])
     lines.append(md_table(["arm", "label", "arm option", "what it ablates", "ple recorded", "qsa_budget recorded (engine context)",
                            "engine evidence (plugin / readback lines in the step logs)", "summaries found"], rows, ["---"] * 7 + ["---:"]))
-    lines.append("\nThe dense arm's budget equals each engine's context length (GPQA 40,960, HealthBench 24,576, reference suites 69,632, AutomationBench 65,536), "
-                 "so it is recorded per suite; a budget of 2,048 is the checkpoint's own.\n")
+    lines.append("\nThe QSA arm's budget is 8,192 tokens in every engine: this vLLM build's top-k kernels support k = 512, 1,024 or 2,048 blocks of 4 tokens "
+                 "only (budgets 2,048 / 4,096 / 8,192), so a budget covering the 24,576–69,632-token contexts is not possible without new kernels; 2,048 is "
+                 "the checkpoint's own.\n")
 
     def cell(s: Optional[dict], suite: str) -> str:
         v = score_of(s)
@@ -1593,7 +1596,7 @@ def main() -> None:
               "refinement, what was trained); the LoopCD arms, the same adapters with inference-time LoopCD-Hidden on, have a section of their own below, "
               "and so does the GLM-5.4-style arm, a separately trained adapter of a different recurrence (plain recurrence with damp gates and trained LoRA, "
               "the plugin's `residual_refine` mode). The Rapid-MLX ablation section runs two inference-time lesions of the stock model (PLE table knocked out; "
-              "dense QSA attention) and a batch-1 decode profile of every topology.\n")
+              "QSA budget raised to 8,192 tokens) and a batch-1 decode profile of every topology.\n")
 
     md.append("## Headline table (accuracy / score, %)\n")
     head = ["benchmark", "protocol"] + [lab for _a, lab in ARMS] + ["Δ 2x−stock", "Δ 3x−stock", "Δ 3x−2x"]
@@ -1698,7 +1701,7 @@ def main() -> None:
     md.append("## GLM-5.4-style arm (plain recurrence with damp gates and LoRA, trained separately)\n")
     md.append(glm_section(summaries, glm, second, glm_second, all_rows, logs, runs, parity, glm_problems))
     md.append("")
-    md.append("## Rapid-MLX ablation (PLE table knocked out, dense QSA attention; batch-1 decode profile)\n")
+    md.append("## Rapid-MLX ablation (PLE table knocked out, QSA budget 8,192; batch-1 decode profile)\n")
     md.append(ablation_section(summaries, abl, second, abl_second, all_rows, logs, bench, abl_problems))
     md.append("")
     md.append("## Protocol\n")

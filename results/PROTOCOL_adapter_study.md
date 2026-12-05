@@ -156,16 +156,19 @@ protocol beside stock -- same prompts, seeds, caps, sampling, both graders -- an
   `VLLM_QWEN4_ABLATE_PLE=1` (logging `[qwen4_ablation] PLE n-gram contribution ablated ...`); the harness reads the
   patch mark back from every worker and refuses to run without it.
 
-* `abl_denseqsa` (arm option `qsa_budget=dense`): the QSA indexer's token budget (`indexer_budget`, 2,048 tokens = 512
-  blocks of 4 in the checkpoint) is raised to the engine's context length rounded up to a multiple of 4 (40,960 for
-  GPQA, 24,576 for HealthBench, 69,632 for the reference suites, 65,536 for AutomationBench) through vLLM's nested
-  `hf_overrides` (`text_config.indexer_budget`), so the top-k selection covers every position and the sparse attention
-  attends densely; the indexer still runs, so its cost is kept and the arm isolates the effect of the selection on
-  quality. The plugin verifies the budget on every `QSAIndexer` against `VLLM_QWEN4_QSA_BUDGET` (raising on a
-  mismatch; logging `[qwen4_ablation] QSA indexer budget N tokens in effect`) and the harness refuses a budget that
-  does not cover `max_model_len`. On prompts shorter than 2,048 tokens the stock selection already covers every block,
-  so the dense arm must reproduce stock there (checked by the smoke, `bench/ablation_smoke.py`); it can differ only
-  beyond the budget.
+* `abl_qsa8k` (arm option `qsa_budget=8192`): the QSA indexer's token budget (`indexer_budget`, 2,048 tokens = 512
+  blocks of 4 in the checkpoint) is raised to 8,192 tokens (2,048 blocks) through vLLM's nested `hf_overrides`
+  (`text_config.indexer_budget`). This is the largest budget this vLLM build can run: its top-k kernels
+  (`persistent_topk` on this GPU; FlashInfer's on SM100) support k = 512, 1,024 or 2,048 blocks only, so the
+  originally intended `qsa_budget=dense` (budget = the engine's context length, 24,576–69,632 tokens) is impossible
+  without new kernels -- the first smoke (§7) failed with `persistent_topk supports k=512, k=1024, or k=2048, got
+  k=17408`. With 8,192 tokens the top-k selection covers every position of sequences up to 8,192 tokens (dense
+  attention through the sparse kernel) and attends four times as many blocks as stock beyond that; the indexer still
+  runs, so its cost is kept and the arm isolates the effect of the selection budget on quality. The plugin verifies
+  the budget on every `QSAIndexer` against `VLLM_QWEN4_QSA_BUDGET` (raising on a mismatch; logging `[qwen4_ablation]
+  QSA indexer budget 8192 tokens in effect`). On prompts shorter than 2,048 tokens the stock selection already covers
+  every block, so the arm must reproduce stock there (checked by the smoke, `bench/ablation_smoke.py`); it can differ
+  only beyond the checkpoint's budget.
 
 The Hyper-Connections (4 streams × 2,048 = a stream of width 8,192; 678 MiB of mixing tensors) cannot be removed from
 a trained network -- every layer reads and writes the mixed stream -- so their cost is measured instead:
@@ -175,10 +178,11 @@ profiler CUDA kernel durations attributed by kernel name) for stock, both lesion
 arm and stock with its MTP head as a one-token draft (speed only). Caveats stated with the results: a lesion measures
 how much the trained network depends on a component, not what a model trained without it would score; speed and memory
 on this GPU through vLLM are not comparable with the post's Apple-silicon / MLX numbers in absolute terms, only the
-structure of the breakdown is; the dense arm keeps the indexer's cost. Not pursued: the post's other reading -- making
-Qwen4 fast locally (fused Hyper-Connection kernels, NVMe offload of the table, speculative decoding) -- which is
-engineering on the serving stack, not an ablation of the model. Launchers: `scripts/study/ablation_arm.sh smoke |
-profile | sweep <nople|denseqsa> | finish <nople|denseqsa>` (§5, run record in §7).
+structure of the breakdown is; the QSA arm keeps the indexer's cost and is a four-fold budget, dense only for
+sequences up to 8,192 tokens. Not pursued: the post's other reading -- making Qwen4 fast locally (fused Hyper-
+Connection kernels, NVMe offload of the table, speculative decoding) -- which is engineering on the serving stack, not
+an ablation of the model. Launchers: `scripts/study/ablation_arm.sh smoke | profile | sweep <nople|qsa8k> | finish
+<nople|qsa8k>` (§5, run record in §7).
 
 **Tooling: PyTorch only.** The lesions and the profile run in vLLM's PyTorch / CUDA implementation of Qwen4 on this
 instance's GPUs, and every arm's training is the PyTorch trainer (§3); no MLX code is executed anywhere in the study
@@ -324,27 +328,30 @@ LLM-graded number is produced twice, by the pinned grader and by the second grad
 responses.
 
 The Rapid-MLX ablation arms (§1) run through the same harness with the fifth arm field `|ple=off` (`abl_nople`) or
-`|qsa_budget=dense` (`abl_denseqsa`) on the stock model (`scripts/study/ablation_arm.sh sweep <nople|denseqsa>` →
+`|qsa_budget=8192` (`abl_qsa8k`) on the stock model (`scripts/study/ablation_arm.sh sweep <nople|qsa8k>` →
 `bench/run_arm_sweep.sh`; `finish` runs the pinned grader's extraction and HealthBench grading under the grading lock
-and then the second grader, as for every other arm). `bench/common.py` resolves `dense` to the engine's
-`max_model_len` rounded up to a multiple of 4, sets the plugin's variable, passes the budget as `hf_overrides
-{"text_config": {"indexer_budget": N}}` and after the build reads the state back from every worker (`check_ablation`:
-the patch mark on every `Qwen4ExpPLELayer`, the `token_topk` of every `QSAIndexer`, the engine config's
-`indexer_budget`; the run aborts on any mismatch or a budget that does not cover `max_model_len`, and the readback
-line `[bench] ablation: ...` is in each step's log). AutomationBench's server (`bench/automationbench.sh`) is started
-with the same variable and override, and the run is refused unless the serve log carries the plugin's evidence line
-(and refused if it carries one for an arm that is not ablated). Every summary and HealthBench row records `ple`,
-`qsa_budget` and `max_model_len`; `scripts/make_results.py` checks them against the arm and quotes the engine logs'
-evidence lines. Before any benchmark, `bench/ablation_smoke.py` (`ablation_arm.sh smoke`) builds the dense engine at
-the largest context the study serves (69,632), the stock engine and the PLE-off engine on one GPU, and checks that the
-dense engine's first greedy token equals stock's on prompts within the 2,048-token budget and that the PLE-off
-engine's output differs from stock's; its JSON is quoted in the results. The decode profile (`ablation_arm.sh
-profile`, one `bench/decode_profile.py` run per row, outputs under `<bench>/decode_profile/`) uses the GPQA engine
-settings (max_model_len 40,960, CUDA graphs for decode, fp8 indexer KV, PLE table offloaded), batch size 1, greedy
-with `ignore_eos`, D = 256 decode tokens per run, decode ms/token = (wall(prefill + D) − wall(prefill + 1)) / D over 5
+and then the second grader, as for every other arm). `bench/common.py` sets the plugin's variable, passes the budget
+as `hf_overrides {"text_config": {"indexer_budget": N}}` and after the build reads the state back from every worker
+(`check_ablation`: the patch mark on every `Qwen4ExpPLELayer`, the `token_topk` of every `QSAIndexer`, the engine
+config's `indexer_budget`; the run aborts on any mismatch, and the readback line `[bench] ablation: ...` is in each
+step's log). AutomationBench's server (`bench/automationbench.sh`) is started with the same variable and override, and
+the run is refused unless the serve log carries the plugin's evidence line (and refused if it carries one for an arm
+that is not ablated). Every summary and HealthBench row records `ple`, `qsa_budget` and `max_model_len`;
+`scripts/make_results.py` checks them against the arm and quotes the engine logs' evidence lines. Before any
+benchmark, `bench/ablation_smoke.py` (`ablation_arm.sh smoke`) builds the 8,192-budget engine at the largest context
+the study serves (69,632), the stock engine and the PLE-off engine on one GPU, and checks that the 8,192-budget
+engine's first greedy token equals stock's on prompts within the 2,048-token budget and that the PLE-off engine's
+output differs from stock's; its JSON is quoted in the results. The decode profile (`ablation_arm.sh profile`, one
+`bench/decode_profile.py` run per row, outputs under `<bench>/decode_profile/`) uses the GPQA engine settings
+(max_model_len 40,960, CUDA graphs for decode, fp8 indexer KV, PLE table offloaded), batch size 1, greedy with
+`ignore_eos`, D = 256 decode tokens per run, decode ms/token = (wall(prefill + D) − wall(prefill + 1)) / D over 5
 paired repeats per prompt length (median reported, min–max shown), memory read back from the worker after the build,
 and a separate 128-token run under the torch profiler (CUDA activities only) whose kernel durations are summed by
 kernel name and attributed to components (the full kernel map is kept in the JSON so the attribution can be re-done).
+The read-backs go through string-named methods of the plugin's worker extension (`qwen4_ablation_state`,
+`qwen4_tensor_inventory`, `loop_cd_state`), attached to every engine of the study, because vLLM serialises RPC methods
+by name and the study does not enable pickle-based serialisation (the LoopCD arms' earlier ω read-back used a Python
+callable and was therefore "unavailable" in their logs; their ω evidence is the plugin's own adapter-load lines, §7).
 
 Grading — no verdict comes from Qwen4:
 
@@ -595,12 +602,13 @@ public descriptions (no technical report), with a pass-level gate, a frozen firs
 training of the shared weights; it differs from the 2x open-channel arm in both the recurrence mechanism and the
 trained parameter set (LoRA trained vs frozen), so its difference to that arm is not attributable to the mechanism
 alone, and it too is one training run and one generation run per benchmark. The Rapid-MLX ablation arms are inference-
-time lesions of the stock model: a knocked-out PLE contribution and a dense QSA budget measure how much the trained
-network depends on those components, not what a network trained without them would score, the dense arm keeps the
-indexer's cost, and the Hyper-Connections are only profiled. The decode profile is one GPU and one serving stack (vLLM
-with CUDA graphs) at batch size 1, so its absolute numbers are not comparable with the post's Apple-silicon / MLX
-figures; the kernel-time attribution by kernel name leaves an unattributed remainder that is reported; and each lesion
-arm is, like every other arm, one generation run per benchmark.
+time lesions of the stock model: a knocked-out PLE contribution and a four-fold QSA budget (8,192 tokens; dense only
+for sequences up to that length) measure how much the trained network depends on those components, not what a network
+trained without them would score, the QSA arm keeps the indexer's cost, and the Hyper-Connections are only profiled.
+The decode profile is one GPU and one serving stack (vLLM with CUDA graphs) at batch size 1, so its absolute numbers
+are not comparable with the post's Apple-silicon / MLX figures; the kernel-time attribution by kernel name leaves an
+unattributed remainder that is reported; and each lesion arm is, like every other arm, one generation run per
+benchmark.
 
 ## 9. Results
 

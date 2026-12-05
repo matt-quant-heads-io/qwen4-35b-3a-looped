@@ -10,7 +10,7 @@ as `third_party/loopedqwen/scripts/vllm_eval_v4_six_arm.py` does.  Arms are writ
                                     control_t1|control|1|/dev/shm/runs/v3_recipe/control_t1_4k/ckpt_600.safetensors
                                     loopcd_t3|looped|3|<ckpt>|cd_omega=0.15,cd_ref=first
                                     abl_nople|stock|1|none|ple=off
-                                    abl_denseqsa|stock|1|none|qsa_budget=dense
+                                    abl_qsa8k|stock|1|none|qsa_budget=8192
 
 The optional fifth field is a comma-separated list of key=value options (parse_arm_options; bench/run_arm_sweep.sh and
 bench/automationbench.sh apply the same rules in bash):
@@ -24,10 +24,11 @@ bench/automationbench.sh apply the same rules in bash):
   ple=off          Rapid-MLX ablation: the PLE n-gram layer's contribution is knocked out at inference (the layer still
         runs; its output is replaced by its input).  Env VLLM_QWEN4_ABLATE_PLE=1, applied by the vendored plugin's
         `qwen4_ablation` module in every engine process (vllm_looped_qwen38/qwen4_ablation.py).
-  qsa_budget=dense|<N>   Rapid-MLX ablation: the QSA indexer budget (the checkpoint's is 2048 tokens).  `dense` = the
-        engine's max_model_len rounded up to the compress ratio, so the top-k selection covers every position (dense
-        attention through the sparse kernel; the indexer still runs).  Set through vLLM's hf_overrides
-        (text_config.indexer_budget) and verified in the workers (env VLLM_QWEN4_QSA_BUDGET=<N>).
+  qsa_budget=<N>|dense   Rapid-MLX ablation: the QSA indexer budget (the checkpoint's is 2048 tokens).  Set through vLLM's
+        hf_overrides (text_config.indexer_budget) and verified in the workers (env VLLM_QWEN4_QSA_BUDGET=<N>).  This vLLM
+        build's top-k kernels support k = 512 / 1024 / 2048 blocks only, i.e. budgets 2048 / 4096 / 8192; the study's arm is
+        8192 (dense attention for sequences up to 8192 tokens, 4x the sparse budget beyond; the indexer still runs).  `dense`
+        = the engine's max_model_len rounded up to the compress ratio: it only builds when max_model_len <= 8192.
 
 `stock` loads vLLM's own Qwen4 architecture (no plugin); `looped` / `control` load the vendored
 `LoopedQwen4MoeForCausalLM` plugin with `VLLM_LOOPED_NUM_PASSES` / `VLLM_LOOPED_CONTROL_T1`.  The engine
@@ -71,7 +72,7 @@ class ArmSpec:
     cd_omega: float = 0.0  # LoopCD-Hidden extrapolation weight; 0.0 = off (plain T-pass refinement)
     cd_ref: str = "first"  # LoopCD reference pass, "first" (m_0) | "prev" (m_{T-2}); only used when cd_omega > 0
     ple: str = "on"  # "on" | "off": Rapid-MLX ablation, PLE n-gram contribution knocked out at inference
-    qsa_budget: str = ""  # "" (the checkpoint's 2048) | "dense" (= the engine's context length) | an integer: QSA indexer budget
+    qsa_budget: str = ""  # "" (the checkpoint's 2048) | an integer (the kernels take 2048 / 4096 / 8192) | "dense" (= the context length; builds only up to 8192)
 
     @staticmethod
     def parse(spec: str) -> "ArmSpec":
@@ -149,7 +150,7 @@ def parse_arm_options(field: str, spec: str = "") -> Dict[str, Any]:
     """Parse the fifth arm field, `key=value[,key=value...]` over ARM_OPTION_KEYS (no key twice):
       cd_omega=<w>,cd_ref=<first|prev>   both or neither; omega a finite number > 0 (omit both for LoopCD off)
       ple=off                            the only accepted value (omit the key for the stock PLE layer)
-      qsa_budget=dense|<N>               N a positive multiple of the indexer compress ratio (4 for this checkpoint)
+      qsa_budget=<N>|dense               N a positive multiple of the indexer compress ratio (4); the kernels take 2048 / 4096 / 8192
     bench/run_arm_sweep.sh and bench/automationbench.sh apply the same rules in bash."""
     kv: Dict[str, str] = {}
     for part in field.split(","):
@@ -283,7 +284,10 @@ def build_engine(
         if LOOP_ARCH not in ModelRegistry.get_supported_archs():
             raise RuntimeError(f"{LOOP_ARCH} not registered -- is the vendored plugin installed in /opt/vllm?")
         hf_overrides["architectures"] = [LOOP_ARCH]
-        llm_kw["worker_extension_cls"] = "vllm_looped_qwen38.worker_ext.LoopedWorkerExtension"
+    # the plugin's worker extension carries the adapter hot-swap methods and the string-named read-back RPCs
+    # (qwen4_ablation_state, qwen4_tensor_inventory, loop_cd_state); vLLM serialises RPC methods by name only (pickled
+    # callables stay disabled), so it is attached to every engine, the stock one included (methods only, no computation changes)
+    llm_kw["worker_extension_cls"] = "vllm_looped_qwen38.worker_ext.LoopedWorkerExtension"
     if qsa_budget is not None:
         # vLLM applies a dict-valued override to the nested text config (ModelConfig._apply_dict_overrides), so every
         # reader of indexer_budget (indexers, attention metadata builders, top-k buffers) sees the ablation's budget
@@ -300,28 +304,14 @@ def build_engine(
     return llm, tok
 
 
-def _worker_ablation_state(worker) -> Dict[str, Any]:
-    """Runs inside every vLLM worker (collective_rpc callable): is the PLE knock-out patch installed on the PLE layers this
-    model holds, and which indexer budget were its QSA indexers built with."""
-    model = worker.get_model() if hasattr(worker, "get_model") else worker.model_runner.model
-    ple_layers = [m for m in model.modules() if type(m).__name__ == "Qwen4ExpPLELayer"]
-    indexers = [m for m in model.modules() if type(m).__name__ == "QSAIndexer"]
-    return {
-        "ple_layers": len(ple_layers),
-        "ple_patched": [getattr(type(m).forward, "_qwen4_ablation", None) == "ple_identity" for m in ple_layers],
-        "indexers": len(indexers),
-        "indexer_budgets": sorted({int(m.token_topk) for m in indexers}),
-        "indexer_block_topk": sorted({int(m.block_topk) for m in indexers}),
-    }
-
-
 def check_ablation(llm, arm: ArmSpec, *, max_model_len: int, expected_budget: Optional[int]) -> Dict[str, Any]:
-    """Read the ablation state back from the engine (config + workers) and refuse to continue if it is not what the arm
-    asked for.  Printed so it lands in the step log as evidence."""
+    """Read the ablation state back from the engine (config + workers: the PLE patch mark on every Qwen4ExpPLELayer, the token
+    budget of every QSAIndexer) and refuse to continue if it is not what the arm asked for.  Printed so it lands in the step
+    log as evidence."""
     mc = getattr(llm.llm_engine, "model_config", None) or llm.llm_engine.vllm_config.model_config
     tc = mc.hf_text_config
     cfg_budget, ratio = int(tc.indexer_budget), int(tc.indexer_compress_ratio)
-    states = llm.collective_rpc(_worker_ablation_state)
+    states = llm.collective_rpc("qwen4_ablation_state")   # the plugin's worker extension; see build_engine
     st = states[0] if states and all(s == states[0] for s in states) else {"mixed": states}
     print(f"[bench] ablation requested: {arm.ablation_desc}; engine config indexer_budget={cfg_budget} (compress ratio {ratio}); "
           f"workers report {json.dumps(st)}", flush=True)
@@ -349,27 +339,10 @@ def check_ablation(llm, arm: ArmSpec, *, max_model_len: int, expected_budget: Op
     return st
 
 
-def _worker_loop_cd_state(worker) -> Dict[str, Any]:
-    """Runs inside every vLLM worker (collective_rpc callable): the plugin's effective loop / LoopCD configuration."""
-    lm = worker._unwrap_causal_lm()
-    model = getattr(lm, "model", lm)
-    cfg = getattr(model, "loop_cfg", None)
-    out: Dict[str, Any] = {}
-    for k in ("num_passes", "mode", "loop_cd_omega", "loop_cd_ref", "loop_cd_rms_match", "loop_cd_thinking",
-              "loop_cd_outlier_thresh", "think_start_token_id", "think_end_token_id"):
-        if cfg is not None and hasattr(cfg, k):
-            out[k] = getattr(cfg, k)
-    for b in ("cd_omega_buf", "cd_thinking_buf"):
-        t = getattr(model, b, None)
-        if t is not None:
-            out[b] = float(t.float().item())
-    return out
-
-
 def loop_cd_state(llm) -> Any:
     """The plugin's effective LoopCD configuration as the workers report it (evidence for the logs / protocol)."""
     try:
-        states = llm.collective_rpc(_worker_loop_cd_state)
+        states = llm.collective_rpc("loop_cd_state")   # the plugin's worker extension (string-named, serialisable)
     except Exception as e:  # a readback, not control: never fail a run on it
         return f"readback unavailable ({type(e).__name__}: {e})"
     return states[0] if states and all(s == states[0] for s in states) else states

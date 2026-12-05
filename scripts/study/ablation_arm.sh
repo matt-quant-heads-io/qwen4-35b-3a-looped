@@ -4,14 +4,15 @@
 # Hyper-Connections, its PLE n-gram table and its QSA sparse attention). What can be ablated at inference without
 # retraining is knocked out and scored with the study's full protocol; what cannot (the Hyper-Connections) is profiled:
 #   abl_nople     stock model, PLE n-gram contribution knocked out (arm option ple=off: the layer runs, its output is dropped)
-#   abl_denseqsa  stock model, QSA indexer budget = the engine's context length (qsa_budget=dense: every position attended)
+#   abl_qsa8k     stock model, QSA indexer budget 2048 -> 8192 tokens (qsa_budget=8192: the largest this vLLM build's top-k kernels
+#                 support, k = 2048 blocks; dense attention up to 8192 tokens, 4x the sparse budget beyond; the indexer still runs)
 # plus bench/decode_profile.py: batch-1 decode ms/token, memory and a kernel-time breakdown by component for stock, both
 # ablations, the loop arms (T=2/3, the GLM-style arm when trained) and stock with its MTP head as a draft (speed only).
 # Everything else -- prompts, seeds, caps, sampling, graders -- is the main arms' protocol (bench/run_arm_sweep.sh).
 #   ablation_arm.sh smoke    GPU=<g>                        # bench/ablation_smoke.py: engines build, switches verified, equivalence
 #   ablation_arm.sh profile  GPU=<g> [ARMS="stock nople ..."] # one bench/decode_profile.py run per row (default: every row available)
-#   ablation_arm.sh sweep <nople|denseqsa> GPU=<g> PORT=<p> [STEPS=gpqa,hb,ref,ab] [WAIT_PID=<pid>]
-#   ablation_arm.sh finish <nople|denseqsa>                  # grading: pinned grader (llmgrade + hbgrade) under the lock, then the second grader
+#   ablation_arm.sh sweep <nople|qsa8k> GPU=<g> PORT=<p> [STEPS=gpqa,hb,ref,ab] [WAIT_PID=<pid>]
+#   ablation_arm.sh finish <nople|qsa8k>                     # grading: pinned grader (llmgrade + hbgrade) under the lock, then the second grader
 # Runs from the MAIN checkout. Output: $BENCH/abl_<x>/..., $BENCH/healthbench/healthbench_pro_abl_<x>.*, $BENCH/decode_profile/,
 # $BENCH/_smoke_ablation/; logs $LOGS/smoke_ablation.log, $LOGS/profile_<row>.log, $LOGS/sweep_abl_<x>_<steps>.log, $LOGS/finish_abl_<x>.log.
 set -uo pipefail
@@ -26,7 +27,7 @@ arm_of() {   # arm spec of an ablation / profile row
   case "$1" in
     stock) echo "stock|stock|1|none" ;;
     nople|abl_nople) echo "abl_nople|stock|1|none|ple=off" ;;
-    denseqsa|abl_denseqsa) echo "abl_denseqsa|stock|1|none|qsa_budget=dense" ;;
+    qsa8k|abl_qsa8k) echo "abl_qsa8k|stock|1|none|qsa_budget=8192" ;;
     loop_t2|loop_t3|glm_t2) echo "$1|looped|${1: -1}|$R/$1/ckpt_best_alesha_v3.safetensors" ;;
     stock_mtp1) echo "stock|stock|1|none" ;;
     *) return 1 ;;
@@ -45,7 +46,7 @@ case "$WHAT" in
   profile)
     GPU=${GPU:?set GPU=<index>}
     gpu_free "$GPU" || { echo "GPU $GPU busy"; exit 3; }
-    ROWS=${ARMS:-"stock nople denseqsa loop_t2 loop_t3 glm_t2 stock_mtp1"}
+    ROWS=${ARMS:-"stock nople qsa8k loop_t2 loop_t3 glm_t2 stock_mtp1"}
     OUT=$BENCH/decode_profile; mkdir -p "$OUT"
     rc=0
     for row in $ROWS; do
@@ -61,7 +62,7 @@ case "$WHAT" in
     done
     echo "[$(ts)] profile rows done (rc $rc)"; exit $rc ;;
   sweep)
-    X=${2:?nople|denseqsa}; ARM=$(arm_of "$X") || { echo "unknown ablation '$X'"; exit 2; }; TAG=${ARM%%|*}
+    X=${2:?nople|qsa8k}; ARM=$(arm_of "$X") || { echo "unknown ablation '$X'"; exit 2; }; TAG=${ARM%%|*}
     GPU=${GPU:?set GPU=<index>}; PORT=${PORT:?set PORT=<port>}; STEPS=${STEPS:-gpqa,hb,ref,ab}; WAIT_PID=${WAIT_PID:-}
     WAIT=()
     if [[ -n "$WAIT_PID" ]]; then
@@ -75,7 +76,7 @@ case "$WHAT" in
     bench/run_arm_sweep.sh --arm "$ARM" --gpu "$GPU" --port "$PORT" --steps "$STEPS" "${WAIT[@]}" > "$LOG" 2>&1
     rc=$?; echo "[$(ts)] $TAG sweep exit $rc"; tail -n 3 "$LOG" | cut -c1-200; exit $rc ;;
   finish)
-    X=${2:?nople|denseqsa}; ARM=$(arm_of "$X") || { echo "unknown ablation '$X'"; exit 2; }; TAG=${ARM%%|*}
+    X=${2:?nople|qsa8k}; ARM=$(arm_of "$X") || { echo "unknown ablation '$X'"; exit 2; }; TAG=${ARM%%|*}
     LOG=$LOGS/finish_$TAG.log
     {
       echo "[$(ts)] finish $TAG (arm '$ARM')"
@@ -98,5 +99,5 @@ case "$WHAT" in
       echo "[$(ts)] ABLATION ARM FINISHED $TAG rc=$rc"
       exit $rc
     } > "$LOG" 2>&1 ;;
-  *) echo "usage: $0 smoke|profile|sweep <nople|denseqsa>|finish <nople|denseqsa>"; exit 2 ;;
+  *) echo "usage: $0 smoke|profile|sweep <nople|qsa8k>|finish <nople|qsa8k>"; exit 2 ;;
 esac

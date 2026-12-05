@@ -113,6 +113,39 @@ try:
     raise SystemExit("a second expectation was accepted")
 except RuntimeError:
     pass
+
+# the worker read-backs (inspect_model / tensor_inventory) on nn.Module stand-ins named like the real classes
+import torch.nn as nn  # noqa: E402
+
+Qwen4ExpPLELayer = type("Qwen4ExpPLELayer", (nn.Module,), {"forward": lambda self, h, i, q, n: h + 1.0})
+
+
+class QSAIndexer(nn.Module):
+    def __init__(self, budget):
+        super().__init__()
+        self.token_topk, self.compress_ratio, self.block_topk = budget, 4, budget // 4
+
+
+class Tiny(nn.Module):
+    def __init__(self):
+        super().__init__()
+        self.ple, self.idx0, self.idx1 = Qwen4ExpPLELayer(), QSAIndexer(8192), QSAIndexer(8192)
+        self.w = nn.Parameter(torch.zeros(4, 4))
+        self.register_buffer("hc_norm", torch.ones(3))
+
+
+st = abl.inspect_model(Tiny())
+assert st == {"ple_layers": 1, "ple_patched": [False], "indexers": 2, "indexer_budgets": [8192], "indexer_block_topk": [2048]}, st
+assert abl.install_ple_ablation(Qwen4ExpPLELayer) and abl.inspect_model(Tiny())["ple_patched"] == [True]
+assert torch.equal(Tiny().ple(torch.zeros(2), None, None, None), torch.zeros(2))   # patched: identity of the input
+inv = abl.tensor_inventory(Tiny())
+assert sorted(r[0] for r in inv["tensors"]) == ["hc_norm", "w"] and all(r[1] == "cpu" for r in inv["tensors"]), inv
+assert sum(r[2] for r in inv["tensors"]) == 16 * 4 + 3 * 4, inv
+summ = dp.summarize_inventory({"tensors": inv["tensors"], "allocated_gib": 1.5})
+assert summ["allocated_gib"] == 1.5 and summ["model_tensors_cuda_gib"] == 0.0 and summ["model_tensors_host_gib"] == round(76 / 2**30, 3), summ
+assert summ["model_tensors_by_component"]["hyper_connections"]["tensors"] == 1 and summ["model_tensors_by_component"]["other"]["tensors"] == 1, summ
+q = ArmSpec.parse("abl_qsa8k|stock|1|none|qsa_budget=8192")
+assert q.qsa_budget_for(69632) == 8192 and q.topology == "stock[qsa_budget=8192]" and "8192" in q.ablation_desc, q
 print("plugin module OK")
 
 # 3. decode profile: attribution + trace parsing

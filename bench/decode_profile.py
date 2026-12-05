@@ -19,7 +19,7 @@ One arm = one engine = one process, with bench/common.py's study engine (the sam
 
     bench/decode_profile.py --arm "stock|stock|1|none" --out /dev/shm/bench/adapter_study/decode_profile
     bench/decode_profile.py --arm "abl_nople|stock|1|none|ple=off" --out ...
-    bench/decode_profile.py --arm "abl_denseqsa|stock|1|none|qsa_budget=dense" --out ...
+    bench/decode_profile.py --arm "abl_qsa8k|stock|1|none|qsa_budget=8192" --out ...
     bench/decode_profile.py --arm "loop_t2|looped|2|<ckpt>" --out ...
     bench/decode_profile.py --arm "stock|stock|1|none" --mtp 1 --tag stock_mtp1 --out ...   # speed-only row: the checkpoint's
                                                                                             # own MTP head as the draft model
@@ -179,34 +179,21 @@ def measure(llm, prompt_obj, plen: int, decode_tokens: int, repeats: int) -> Dic
     }
 
 
-def _worker_memory_state(worker) -> Dict[str, Any]:
-    """Runs inside every vLLM worker (collective_rpc callable): memory and the model's tensors by component."""
-    import torch
-
-    model = worker.get_model() if hasattr(worker, "get_model") else worker.model_runner.model
+def summarize_inventory(state: Dict[str, Any]) -> Dict[str, Any]:
+    """Client-side summary of one worker's `qwen4_tensor_inventory` read-back (the plugin's worker extension, called by name):
+    CUDA memory counters and the model's tensors by component (PARAM_CATEGORIES over the tensor names)."""
     cats: Dict[str, Dict[str, int]] = {}
-    seen = set()
-    for name, t in list(model.named_parameters()) + list(model.named_buffers()):
-        if id(t) in seen:
-            continue
-        seen.add(id(t))
+    for name, dev, nbytes, _dtype in state.get("tensors") or []:
         cat = categorize(name, PARAM_CATEGORIES)
         d = cats.setdefault(cat, {"cuda_bytes": 0, "host_bytes": 0, "tensors": 0})
-        nbytes = t.numel() * t.element_size()
-        d["cuda_bytes" if t.is_cuda else "host_bytes"] += nbytes
+        d["cuda_bytes" if dev == "cuda" else "host_bytes"] += int(nbytes)
         d["tensors"] += 1
-    free, total = torch.cuda.mem_get_info()
-    return {
-        "device": torch.cuda.get_device_name(),
-        "allocated_gib": round(torch.cuda.memory_allocated() / 2**30, 3),
-        "max_allocated_gib": round(torch.cuda.max_memory_allocated() / 2**30, 3),
-        "reserved_gib": round(torch.cuda.memory_reserved() / 2**30, 3),
-        "free_gib": round(free / 2**30, 3), "total_gib": round(total / 2**30, 3),
-        "model_tensors_by_component": {k: {"cuda_gib": round(v["cuda_bytes"] / 2**30, 3), "host_gib": round(v["host_bytes"] / 2**30, 3),
-                                           "tensors": v["tensors"]} for k, v in sorted(cats.items())},
-        "model_tensors_cuda_gib": round(sum(v["cuda_bytes"] for v in cats.values()) / 2**30, 3),
-        "model_tensors_host_gib": round(sum(v["host_bytes"] for v in cats.values()) / 2**30, 3),
-    }
+    out: Dict[str, Any] = {k: state[k] for k in ("device", "allocated_gib", "max_allocated_gib", "reserved_gib", "free_gib", "total_gib") if k in state}
+    out["model_tensors_by_component"] = {k: {"cuda_gib": round(v["cuda_bytes"] / 2**30, 3), "host_gib": round(v["host_bytes"] / 2**30, 3),
+                                             "tensors": v["tensors"]} for k, v in sorted(cats.items())}
+    out["model_tensors_cuda_gib"] = round(sum(v["cuda_bytes"] for v in cats.values()) / 2**30, 3)
+    out["model_tensors_host_gib"] = round(sum(v["host_bytes"] for v in cats.values()) / 2**30, 3)
+    return out
 
 
 def parse_traces(paths: List[Path]) -> Tuple[Dict[str, float], Dict[str, int], float, float]:
@@ -331,7 +318,7 @@ def main() -> None:
                             extra_llm_kw=extra)
     result["engine"]["build_s"] = round(time.time() - t0, 1)
     activate_arm(llm, arm, thinking=True)
-    states = llm.collective_rpc(_worker_memory_state)
+    states = [summarize_inventory(st) for st in llm.collective_rpc("qwen4_tensor_inventory")]
     result["memory"] = states[0] if len(states) == 1 else {"workers": states}
     print(f"[profile] {tag}: memory {json.dumps(result['memory'])[:600]}", flush=True)
 

@@ -1,13 +1,15 @@
 #!/usr/bin/env python3
 """Smoke test of the Rapid-MLX ablation switches on one GPU before any benchmark uses them (no scores are produced):
 
-  1. `qsa_budget=dense` engine at the largest context the study serves (--max-model-len, default 69632 = the reference
-     suites' engine): the engine must build with the dense budget (top-k k = budget / 4 goes through the fallback top-k
-     kernel, not the FlashInfer path tuned for k = 512), the plugin's budget verification must pass, and greedy
+  1. `qsa_budget=8192` engine at the largest context the study serves (--max-model-len, default 69632 = the reference
+     suites' engine): the engine must build with the 8192-token budget (k = 2048 blocks, the largest this vLLM build's
+     top-k kernels support -- `persistent_topk supports k=512, k=1024, or k=2048`; a budget covering the context, the
+     originally intended `dense`, is therefore impossible), the plugin's budget verification must pass, and greedy
      generation must work on prompts shorter and longer than the checkpoint's 2048-token budget.
   2. the stock engine at the same context: on the prompts shorter than 2048 tokens the stock selection already covers
-     every block, so the dense engine's first greedy token must equal stock's on every short prompt (the budget override
-     must not change what is attended there); the long prompt is where the two may differ, reported for information.
+     every block, so the 8192-budget engine's first greedy token must equal stock's on every short prompt (the budget
+     override must not change what is attended there); the long prompt (6000 tokens: beyond 2048, within 8192) is where
+     the two may differ, reported for information.
   3. `ple=off` engine: the plugin must report the knock-out patch on the model's PLE layer; the output must differ from
      stock on the short prompts (the layer contributes), reported per prompt.
 
@@ -105,7 +107,7 @@ def main() -> None:
     ap.add_argument("--max-model-len", type=int, default=69632, help="the largest context the study serves (bench/ref_suites.py: cap 65536 + 4096)")
     ap.add_argument("--long-prompt-tokens", type=int, default=6000, help="> 2048: beyond the checkpoint's indexer budget")
     ap.add_argument("--tokens", type=int, default=48)
-    ap.add_argument("--only", choices=["dense", "ple", "all"], default="all")
+    ap.add_argument("--only", choices=["qsa", "ple", "all"], default="all")
     args = ap.parse_args()
     out = Path(args.out)
     out.mkdir(parents=True, exist_ok=True)
@@ -122,13 +124,13 @@ def main() -> None:
         if not ok:
             failures.append(f"{name}: {detail}")
 
-    dense_spec = "abl_denseqsa|stock|1|none|qsa_budget=dense"
+    qsa_spec = "abl_qsa8k|stock|1|none|qsa_budget=8192"
     ple_spec = "abl_nople|stock|1|none|ple=off"
     stock_spec = "stock|stock|1|none"
     engines: Dict[str, Dict[str, Any]] = {}
-    order = ["dense", "stock", "ple"] if args.only == "all" else (["dense", "stock"] if args.only == "dense" else ["ple", "stock"])
+    order = ["qsa", "stock", "ple"] if args.only == "all" else (["qsa", "stock"] if args.only == "qsa" else ["ple", "stock"])
     for name in order:
-        spec = {"dense": dense_spec, "stock": stock_spec, "ple": ple_spec}[name]
+        spec = {"qsa": qsa_spec, "stock": stock_spec, "ple": ple_spec}[name]
         try:
             engines[name] = run_engine(spec, args.model, args.max_model_len, objs, args.tokens)
             record(f"engine {name} builds and generates", True, f"{engines[name]['topology']} in {engines[name]['build_s']} s; "
@@ -139,15 +141,15 @@ def main() -> None:
     res["engines"] = {k: {kk: vv for kk, vv in v.items() if kk != "rows"} | ({"rows": v["rows"]} if "rows" in v else {}) for k, v in engines.items()}
     n_short = len(SHORT_PROMPTS)
     if "rows" in engines.get("stock", {}):
-        if "rows" in engines.get("dense", {}):
-            cmp = compare(engines["dense"]["rows"], engines["stock"]["rows"])
-            res["dense_vs_stock"] = cmp
+        if "rows" in engines.get("qsa", {}):
+            cmp = compare(engines["qsa"]["rows"], engines["stock"]["rows"])
+            res["qsa8k_vs_stock"] = cmp
             short_ok = all(c["first_token_equal"] for c in cmp[:n_short])
-            record("dense budget == stock on prompts within the 2048-token budget (first greedy token)", short_ok,
+            record("QSA budget 8192 == stock on prompts within the 2048-token budget (first greedy token)", short_ok,
                    "; ".join(f"prompt {i} ({lens[i]} tok): identical prefix {c['identical_prefix_tokens']}/{args.tokens}, "
                              f"|dlogprob| first {c['first_token_abs_dlogprob']}" for i, c in enumerate(cmp[:n_short])))
             c = cmp[-1]
-            print(f"[smoke] info long prompt ({lens[-1]} tok, beyond the budget): dense vs stock identical prefix {c['identical_prefix_tokens']}/{args.tokens}, "
+            print(f"[smoke] info long prompt ({lens[-1]} tok: beyond the 2048-token budget, within 8192): qsa8k vs stock identical prefix {c['identical_prefix_tokens']}/{args.tokens}, "
                   f"first divergence {c['first_divergence_index']}, |dlogprob| first {c['first_token_abs_dlogprob']}", flush=True)
         if "rows" in engines.get("ple", {}):
             cmp = compare(engines["ple"]["rows"], engines["stock"]["rows"])
