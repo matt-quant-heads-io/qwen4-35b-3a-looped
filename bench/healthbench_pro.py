@@ -184,13 +184,13 @@ def cmd_grade(args: argparse.Namespace) -> None:
         # The pinned LLM grader (scripts/openrouter_client.py: model, host, reasoning effort) answers the verbatim simple-evals
         # GRADER_TEMPLATE once per rubric item; every call's reasoning, verdict and provenance is stored.
         sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
-        from openrouter_client import OpenRouterClient, result_summary, stable_seed
+        from openrouter_client import ACTIVE, OpenRouterClient, result_summary, stable_seed
 
         _key = OpenRouterClient.key_from_stdin() if args.api_key_stdin else OpenRouterClient.key_from_env()
         client = OpenRouterClient(_key, ledger_path=str(out / "healthbench_llm_grader_ledger.jsonl"))
         del _key
         grader_desc = (f"{client.model} @ {client.provider} via OpenRouter, reasoning_effort={client.effort}, endpoint-default sampling, "
-                       "one call per rubric item, simple-evals GRADER_TEMPLATE verbatim (NON-OFFICIAL; official = GPT-5.4 low, internal impl)")
+                       f"one call per rubric item, simple-evals GRADER_TEMPLATE verbatim ({ACTIVE['note']})")
     else:
         grader_arm = ArmSpec("grader_stock", "stock", 1, "none")
         llm, tok = build_engine(args.model, [grader_arm], max_model_len=args.max_model_len, max_num_seqs=args.max_num_seqs, gpu_mem=args.gpu_mem)

@@ -51,6 +51,24 @@ JUDGE_EFFORT = "max"
 JUDGE_LABEL = "DeepSeek V4.1 Flash (1017)"  # prose name of the pinned model (RESULTS.md, protocol)
 JUDGE_SHORT = "DeepSeek V4.1 Flash"  # short form for the chart kicker / footer
 
+# Grader profiles. The pinned study grader above is the primary one. The second profile exists because the author asked
+# (2026-12-05 13:05 UTC: "Let's also run gpt 5.4 low reasoning as a grader too") for GPT-5.4 at low reasoning effort -- the
+# judge model and effort behind the official HealthBench Professional numbers -- to grade everything the primary grader
+# grades, as a second, separately reported grading. A grading process selects its profile with the environment variable
+# STUDY_GRADER (default: the primary); scripts/study/grade_second_judge.sh runs the second profile into directories of its
+# own, never over the primary's files. `note` is the parenthetical each HealthBench summary carries in its `grader` string.
+GRADER_PROFILES = {
+    "deepseek": {"model": JUDGE_MODEL, "provider": JUDGE_PROVIDER, "effort": JUDGE_EFFORT, "label": JUDGE_LABEL, "short": JUDGE_SHORT,
+                 "note": "NON-OFFICIAL; official = GPT-5.4 low, internal impl"},
+    "gpt54low": {"model": "openai/gpt-5.4", "provider": "OpenAI", "effort": "low", "label": "GPT-5.4 (low)", "short": "GPT-5.4 low",
+                 "note": "second grader, profile gpt54low: the official judge model and effort over the public simple-evals "
+                         "template, not OpenAI's internal implementation"},
+}
+ACTIVE_PROFILE = os.environ.get("STUDY_GRADER", "deepseek")
+if ACTIVE_PROFILE not in GRADER_PROFILES:
+    raise SystemExit(f"STUDY_GRADER={ACTIVE_PROFILE!r} is not a grader profile ({', '.join(GRADER_PROFILES)})")
+ACTIVE = GRADER_PROFILES[ACTIVE_PROFILE]
+
 RETRYABLE_STATUS = {408, 409, 425, 429, 500, 502, 503, 504, 520, 521, 522, 523, 524, 529}
 
 
@@ -113,9 +131,9 @@ class OpenRouterClient:
         self,
         api_key: str,
         *,
-        model: str = JUDGE_MODEL,
-        provider: str = JUDGE_PROVIDER,
-        effort: str = JUDGE_EFFORT,
+        model: str = ACTIVE["model"],
+        provider: str = ACTIVE["provider"],
+        effort: str = ACTIVE["effort"],
         stream: bool = True,
         timeout_connect: float = 30.0,
         timeout_read: float = 900.0,
