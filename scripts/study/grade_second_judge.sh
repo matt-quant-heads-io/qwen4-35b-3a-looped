@@ -1,5 +1,5 @@
 #!/bin/bash
-# Second grader (author's instruction 2026-12-05 13:05 UTC: "Let's also run gpt 5.4 low reasoning as a grader too"): GPT-5.4
+# Second grader (author's instruction 2026-12-05 12:44 UTC: "Let's also run gpt 5.4 low reasoning as a grader too"): GPT-5.4
 # at low reasoning effort -- the judge model and effort behind the official HealthBench Professional numbers -- grades
 # everything the pinned study grader grades, as a separate, separately reported grading: every arm's HealthBench responses
 # and the GPQA / MMLU-Pro-500 / AIME final-answer extraction. Profile `gpt54low` of scripts/openrouter_client.py (selected

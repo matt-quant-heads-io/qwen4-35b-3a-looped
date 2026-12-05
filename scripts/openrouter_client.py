@@ -52,7 +52,7 @@ JUDGE_LABEL = "DeepSeek V4.1 Flash (1017)"  # prose name of the pinned model (RE
 JUDGE_SHORT = "DeepSeek V4.1 Flash"  # short form for the chart kicker / footer
 
 # Grader profiles. The pinned study grader above is the primary one. The second profile exists because the author asked
-# (2026-12-05 13:05 UTC: "Let's also run gpt 5.4 low reasoning as a grader too") for GPT-5.4 at low reasoning effort -- the
+# (2026-12-05 12:44 UTC: "Let's also run gpt 5.4 low reasoning as a grader too") for GPT-5.4 at low reasoning effort -- the
 # judge model and effort behind the official HealthBench Professional numbers -- to grade everything the primary grader
 # grades, as a second, separately reported grading. A grading process selects its profile with the environment variable
 # STUDY_GRADER (default: the primary); scripts/study/grade_second_judge.sh runs the second profile into directories of its

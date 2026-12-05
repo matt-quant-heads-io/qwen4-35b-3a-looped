@@ -62,7 +62,9 @@ section 3). Deviations, all stated so an auditor can weigh them:
 6. **No RL stage, no stop-guard, no LLM judge.** The article's adapter is SFT-only; the earlier plan's RL stage,
    stop-guard and LLM judge were dropped with the redesign. An LLM remains only as the *grader* of the suites that
    need one (section 5): Qwen3.8-Max 0902 until the author's instruction of 2026-12-05 11:55 UTC, DeepSeek V4.1 Flash
-   (1017) from then on (pin installed 12:06 UTC, commit 1d85976; §7).
+   (1017) from then on (pin installed 12:06 UTC, commit 1d85976; §7). From the author's instruction of 12:44 UTC a second
+   grader, GPT-5.4 at low reasoning effort (the judge model and effort behind the official HealthBench Professional
+   numbers), grades the same suites and is reported beside the pinned one (§7).
 
 Hyperparameters are never changed between arms. The second adapter pair the author asked for ("6-mixer") is not part
 of this document until its mixer set is confirmed.
@@ -173,7 +175,9 @@ public, and nine reference suites (HumanEval+ direct/think, MBPP+ direct/think, 
 LiveCodeBench v6, AIME 2024, AIME 2025). Generation: `bench/run_arm_sweep.sh` (one engine = one topology; stock
 and adapters use identical prompts, seeds, caps and `VLLM_LOOPED_CD_OMEGA=0.0`). Every row stores the full completion.
 The stock arm's generation runs (started 2026-12-05 in the earlier segment, no LLM involved) are kept and moved under
-`/dev/shm/bench/adapter_study/stock`; the loop arms are generated with the same harness after training.
+`/dev/shm/bench/adapter_study/stock`; the loop arms are generated with the same harness after training. Every
+LLM-graded number is produced twice, by the pinned grader and by the second grader (GPT-5.4 low, §7), from the same
+responses.
 
 Grading — no verdict comes from Qwen4:
 
@@ -220,8 +224,9 @@ tokens to the right) act per token. Files: `/dev/shm/bench/parity/*.json`; the d
   are not bit-reproducible, so the distilled traces are reproducible in distribution.
 * Every grader call carries a stable seed derived from its purpose and inputs; OpenRouter and the host do not promise
   bit-exact determinism, so every call is logged (ledgers: model, provider, response id, usage, cost, latency, request
-  hash) and verdict texts are stored with the graded rows. Grader costs measured on the DeepSeek smokes: HealthBench
-  ≈ $0.0017 per rubric call (≈ $1.97 per arm); answer extraction ≈ $0.00027 per row ($0.20 for the stock arm's 758 rows). Self-distillation, anchors and training cost GPU time only.
+  hash) and verdict texts are stored with the graded rows. Grader costs, pinned grader, from the full runs: HealthBench
+  ≈ $0.0017 per rubric call (≈ $1.97 per arm); answer extraction ≈ $0.00027 per row ($0.20 for the stock arm's 758 rows); second grader (GPT-5.4 low, from its smokes):
+  ≈ $0.0067 per rubric call (≈ $7.6 per arm), extraction ≈ $0.002 per row (≈ $1.6 per arm). Self-distillation, anchors and training cost GPU time only.
 * HealthBench grading of the stock arm ran twice, and only the second pass is used. The first pass (06:43–07:05 UTC,
   per-call cap 6,144 tokens) scored 60.53 % with 9 of 1,135 rubric items unparsed: seven calls failed on all eight
   retries with `malformed SSE chunk` because the stream reader split decoded text with Python's line splitter, which
@@ -256,6 +261,19 @@ tokens to the right) act per token. Files: `/dev/shm/bench/parity/*.json`; the d
   of the re-grade without the study's output-directory exports graded a stock HealthBench file from an earlier,
   non-study run ($1.94, 1,135 calls); it is quarantined under `/dev/shm/bench/_misdirected_hbgrade_20261205/` and
   nothing from it is used.
+* **Second grader added (author's instruction of 2026-12-05 12:44 UTC: "Let's also run gpt 5.4 low reasoning as a
+  grader too").** GPT-5.4 at `reasoning_effort="low"`, the judge model and effort behind the official HealthBench
+  Professional numbers, grades everything the pinned grader grades: every arm's HealthBench responses and the GPQA /
+  MMLU-Pro / AIME extraction. It is profile `gpt54low` of `scripts/openrouter_client.py` (`openai/gpt-5.4` on
+  OpenRouter, provider pinned to OpenAI with `allow_fallbacks: false`; the undated alias, because OpenRouter lists no
+  dated id, which OpenAI's model list resolved to `gpt-5.4-2026-03-05` on the day), selected with `STUDY_GRADER=gpt54low`
+  and run by `scripts/study/grade_second_judge.sh` with the same template, seeds and caps into directories of its own
+  (`healthbench_gpt54low/`, `<arm>/gpqa_diamond_gpt54low/`, `<arm>/ref_suites_gpt54low/`), so the pinned grader's files
+  are untouched. The pinned grader remains the study's primary; the second grading is reported beside it. OpenAI's
+  official HealthBench implementation is internal, so this is the official judge model over the public simple-evals
+  template, not an official score. Probe: three calls, OpenAI host confirmed, identical seeds gave identical text, JSON
+  mode accepted, cost at the list price ($2.50 / $15 per M tokens). Smokes: HealthBench 2 examples / 7 calls, all
+  verdicts parsed, $0.047; GPQA 6 / 6 agreement, $0.013; MMLU-Pro 6 / 6, $0.010; AIME 2024 6 / 6 (5 calls), $0.016.
 * The T=2 arm's reference-suites step was started twice; only the second start generated anything. The first (09:15 UTC)
   died while vLLM's engine core initialised, with `FileNotFoundError` on the adapter checkpoint: the trainer writes its
   checkpoints with mode 0600 and the suites run as the unprivileged grader account, so no completion was produced and no
@@ -297,7 +315,8 @@ tokens to the right) act per token. Files: `/dev/shm/bench/parity/*.json`; the d
 * OpenRouter spend to date ≈ $131 of the ≈ $1,000 approved: the sum of every ledgered teacher, grader, smoke and probe
   call, the deleted Kimi teacher segment ($35.52, recorded before deletion) and the misdirected re-grade ($1.94). The
   account's weekly usage counter reads $294; the difference is not attributable from inside this study. The loop arms'
-  extraction grading (≈ $0.40) is the only further spend.
+  extraction grading (≈ $0.40) and the second grader (≈ $28 in all: HealthBench ≈ $7.6 and extraction ≈ $1.6 per arm) are
+  the only further spend.
 
 ## 8. Limitations to state with the results
 
