@@ -263,34 +263,43 @@ the stock regenerate the charts using this" -- the reference of the comparison i
 bar and cell, the stock measured here included, prints its difference to that figure. The two protocols differ, so the
 stock's difference is the protocol gap and every adapter's difference carries it; an adapter's own effect is its cell
 minus the stock cell (both are printed). The strict table and chart_strict.png keep the stock FP8 release as their
-reference (Qwen publishes no figure for those suites) and the full-protocol charts keep each family's own stock. The
-nine benchmarks of that chart that this study did not run are listed with their published figures in the not-run
-section, and the full-protocol charts draw the published figure as a dashed bar on the three benchmarks. Part 2, the
-strict-scoring table of six suites for which the card publishes no figure -- LiveCodeBench v6 on the stratified 60 and
-on the hard 33, AIME 2024, AIME 2025, HumanEval+ direct, HumanEvalFix think -- plus a 6-suite macro row, with nine
-columns against one baseline: the stock model measured here on the official FP8 checkpoint (the order of 05:08 UTC:
-the model as released for serving; until then the table carried two stock columns, one per precision family), then
-this study's T=2 and T=3 adapters served on the BF16 base, the same with inference-time LoopCD, and the same four
-adapter columns served on the FP8 checkpoint; the table's notes state the BF16 snapshot's own figures under the same
-rule, for the like-for-like reading of the BF16 columns. Every cell of part 2 is read by `scripts/make_results.py`
-`hub_table_data` from `scripts/study/rescore_strict.py`'s JSONs (`strict_rescore/rescore_bf16_arms.json`,
-`rescore_fp8_arms.json`; `scripts/study/strict_rescore.sh` writes both and the `results` stage of
-`run_adapter_study.sh` runs it before rendering): this study's own generation outputs scored under the strict rule
-(correct, stopped by itself, at most 32,768 new tokens) on the fixed subsets, in percent. The full 12-benchmark table
-under this study's own scoring rule follows as "Full-protocol table". `results/chart_strict.png` draws part 2 exactly
-(author's answer of ≈ 02:30 UTC, "Yes, match the table"; redrawn in the idiom of a release chart on the author's
-orders of ≈ 04:10 and ≈ 05:00 UTC: `make_results.py` `render_hub_chart`, one panel per serving precision of the
-adapters (BF16, FP8), the macro first then the six suites, five bars per group in the order looped 2 passes, 2 passes
-+ LoopCD, looped 3 passes, 3 passes + LoopCD, stock FP8, the score above every bar and the difference to stock FP8
-above each looped bar, a pending cell drawn as the word); `results/chart.png` draws part 1 in the same idiom
-(`render_official_chart`: six bars per benchmark -- the four adapter arms, the stock measured here and, dashed, Qwen's
-published figure); the 12-benchmark charts of this study's own protocol are kept beside the full-protocol table
-(`results/chart_full_protocol.png`: the five arms served in BF16 against the BF16 stock;
-`chart_full_protocol_fp8.png`: the same five served on the FP8 checkpoint; `chart_full_protocol_other_arms.png`: the
-GLM-style adapter and the two Rapid-MLX ablations against stock, both precisions). `hf_model_card.py` refuses to write
-a card while any cell of part 2 is pending. The launch artefacts (`scripts/study/launch_kit.py` → `results/launch/`:
-both tables as one image, a 16:9 summary card per serving precision with both parts, and the launch copy) are drawn
-from the same data.
+reference (Qwen publishes no figure for those suites) and the full-protocol charts keep each family's own stock. On
+the author's order of 2026-12-06 ≈ 22:40 UTC -- verbatim "remove the stock plot from the graphs just compare to Qwen's
+published figure" remove terminal and deepSWE" -- the graphs draw neither the stock measured here nor the two agentic
+suites: `results/chart.png`, the launch kit's table image and its summary cards set the four adapter arms of each
+serving precision against Qwen's figure alone on GPQA, HealthBench Professional and AutomationBench, the stock figures
+and their differences to Qwen's figure (the protocol gap) stated in their notes (`make_results.py`
+`CHART_OMIT_SUITES`, `chart_rows`, `stock_note`; `official_markdown(launch=True)` is the launch kit's table, without
+the stock column and the agentic rows), the full-protocol charts drop the two agentic groups, and the tables of
+RESULTS.md keep the stock column and the Terminal-Bench and DeepSWE rows (the order concerns the graphs; it says
+nothing about the running jobs, which continue). The nine benchmarks of that chart that this study did not run are
+listed with their published figures in the not-run section, and the full-protocol charts draw the published figure as
+a dashed bar on the three benchmarks. Part 2, the strict-scoring table of six suites for which the card publishes no
+figure -- LiveCodeBench v6 on the stratified 60 and on the hard 33, AIME 2024, AIME 2025, HumanEval+ direct,
+HumanEvalFix think -- plus a 6-suite macro row, with nine columns against one baseline: the stock model measured here
+on the official FP8 checkpoint (the order of 05:08 UTC: the model as released for serving; until then the table
+carried two stock columns, one per precision family), then this study's T=2 and T=3 adapters served on the BF16 base,
+the same with inference-time LoopCD, and the same four adapter columns served on the FP8 checkpoint; the table's notes
+state the BF16 snapshot's own figures under the same rule, for the like-for-like reading of the BF16 columns. Every
+cell of part 2 is read by `scripts/make_results.py` `hub_table_data` from `scripts/study/rescore_strict.py`'s JSONs
+(`strict_rescore/rescore_bf16_arms.json`, `rescore_fp8_arms.json`; `scripts/study/strict_rescore.sh` writes both and
+the `results` stage of `run_adapter_study.sh` runs it before rendering): this study's own generation outputs scored
+under the strict rule (correct, stopped by itself, at most 32,768 new tokens) on the fixed subsets, in percent. The
+full 14-benchmark table (the two agentic suites included) under this study's own scoring rule follows as
+"Full-protocol table". `results/chart_strict.png` draws part 2 exactly (author's answer of ≈ 02:30 UTC, "Yes, match
+the table"; redrawn in the idiom of a release chart on the author's orders of ≈ 04:10 and ≈ 05:00 UTC:
+`make_results.py` `render_hub_chart`, one panel per serving precision of the adapters (BF16, FP8), the macro first
+then the six suites, five bars per group in the order looped 2 passes, 2 passes + LoopCD, looped 3 passes, 3 passes +
+LoopCD, stock FP8, the score above every bar and the difference to stock FP8 above each looped bar, a pending cell
+drawn as the word); `results/chart.png` draws part 1 in the same idiom (`render_official_chart`: since ≈ 22:40 UTC
+five bars per benchmark on the three non-agentic benchmarks -- the four adapter arms and, dashed, Qwen's published
+figure; until then six, the stock measured here among them, on every benchmark of part 1); the 12-benchmark charts of
+this study's own protocol are kept beside the full-protocol table (`results/chart_full_protocol.png`: the five arms
+served in BF16 against the BF16 stock; `chart_full_protocol_fp8.png`: the same five served on the FP8 checkpoint;
+`chart_full_protocol_other_arms.png`: the GLM-style adapter and the two Rapid-MLX ablations against stock, both
+precisions). `hf_model_card.py` refuses to write a card while any cell of part 2 is pending. The launch artefacts
+(`scripts/study/launch_kit.py` → `results/launch/`: both tables as one image, a 16:9 summary card per serving
+precision with both parts, and the launch copy) are drawn from the same data.
 
 ## 2. Data: self-distillation (the recorded recipe)
 
@@ -384,7 +393,9 @@ and the budget guard read `nll_t2` / `loop_gain_t2` as for the T=2 arm. Smoke, l
   `ckpt_best` is the evaluated step with the lowest `nll_tT` *below the step-0 value*; the budget guard aborts at step
   60 if `loop_gain_tT < 0.001` nats/token (it did not fire: T=2: loop_gain_t2 = +0.00672 at step 60 / T=3: loop_gain_t3 = +0.00691 at step 60). Every evaluated step is also
   saved, and the served file is `ckpt_best_alesha_v3.safetensors` (+ `.json` sidecar with the loop config, the SHA-256
-  of the tensors and the val block).
+  of the tensors and the val block); every evaluated step's files, the metrics and the launch command of the three
+  training runs are on the Hub under `checkpoints/<run>/` of `Msip/Looped-Qwen4-35B-A3B` (the §7 bullet of 2026-12-06
+  ≈ 22:26 UTC).
 * **Smoke**: a two-step run of the same command (`SMOKE=1`) on the full anchor store on 2026-12-05 05:43 UTC
   (see the smoke log) preceded the arms.
 * **Results of training**: **T=2 arm**: 240 steps in 2 h 32 min on GPU 0; held-out NLL (nats/token) base T=1 0.16613 → nll_t2 0.15789 at the selected step 240 (loop gain +0.00824); nll_t2 at step 240 = 0.15789. **T=3 arm**: 240 steps in 3 h 39 min on GPU 1; held-out NLL (nats/token) base T=1 0.16613 → nll_t3 0.15807 at the selected step 160 (loop gain +0.00806); nll_t3 at step 240 = 0.15828.
@@ -1194,6 +1205,34 @@ tokens to the right) act per token. Files: `/dev/shm/bench/parity/*.json`; the d
   completion arrived whole. Until the author decides, the wave keeps running on the old transport; if relaunched,
   nothing of it enters any result (archive `<arm>/deepswe/jobs_tunnel524_<HHMM>/`) and its first finished trials (all
   at the window, reward 0) are discarded with it.
+
+* **Checkpoint bucket on the Hub (2026-12-06 ≈ 22:26-22:28 UTC; author's order "put all of the model checkpoints used
+  under one bucket in huggingface").** `scripts/study/upload_checkpoints.py` uploaded the three training runs'
+  directories (`/dev/shm/runs/adapter_study/{loop_t2,loop_t3,glm_t2}`: every evaluated step's
+  `ckpt_<step>.safetensors` and `ckpt_<step>_alesha_v3.safetensors` with its `.json` sidecar, `ckpt_best*`,
+  `metrics.jsonl`, `launch_command.txt` and the run's JSON files) to `checkpoints/<run>/` of the private repository
+  `Msip/Looped-Qwen4-35B-A3B`: 114 files, 4.41 GiB, each file's size and SHA-256 in `checkpoints/MANIFEST.md` beside
+  the table of the file each arm loaded (loop_t2 step 240, sha256 `d7d6c265…`, 26,133,120 parameters, mode
+  gated_workspace, T_max 2; loop_t3 step 160, `58752df9…`, 26,133,120, gated_workspace, T_max 3; glm_t2 step 240,
+  `1237392b…`, 13,378,176, residual_refine, T_max 2 -- the sidecars' SHA-256 of the tensors, matching the files; the
+  stock arms and the serving ablations load no adapter) and the validation table of those steps. Hub commits
+  `77a30786` (loop_t2, 38 files), `e95b1b0a` (loop_t3, 38), `593588cf` (glm_t2, 38), `77f1c590` (the manifest); 115
+  files under `checkpoints/` afterwards. The script refuses any text file matching the key patterns, reads the token
+  through `scripts/hf_env.sh` and prints no key; the publish stage (`scripts/study/publish_hf.sh`) still adds the
+  card, the two served adapters at the top level and `results/`.
+
+* **Graphs: the stock bar and the two agentic suites removed (author's order of 2026-12-06 ≈ 22:40 UTC, verbatim
+  "remove the stock plot from the graphs just compare to Qwen's published figure" remove terminal and deepSWE").**
+  `results/chart.png`, `results/launch/headline_table.{svg,png,md}` and the summary cards draw the four adapter arms
+  of each serving precision against Qwen's published figure alone -- no bar and no column for the stock model measured
+  here, whose figures and differences to Qwen's figure (the protocol gap) stand in their notes -- on GPQA, HealthBench
+  Professional and AutomationBench; Terminal-Bench 4.1 and DeepSWE v1.1 are drawn in no chart (the full-protocol
+  charts drop their groups) and left out of the launch copy. The tables of RESULTS.md (the headline comparison with
+  its stock column and its two agentic rows, the full-protocol table) and this protocol keep every figure;
+  `chart_strict.png` and the full-protocol charts keep the stock as their reference, Qwen publishing no figure for
+  those suites. Code: `make_results.py` `CHART_OMIT_SUITES`, `chart_rows`, `stock_note`, `official_groups`,
+  `official_markdown(launch=True)`, `hero_series(stock=False)`; `launch_kit.py` (`launch_pending`). The order says
+  nothing about the running jobs: both suites keep running (stopping them needs the author's word).
 
 ## 8. Limitations to state with the results
 
