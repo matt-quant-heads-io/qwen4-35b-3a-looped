@@ -12,7 +12,8 @@
 # -m openai/<tag> --base-url <tunnel>/v1 --api-key-name TB_MODEL_API_KEY --effort <effort> -k K -n N -o DIR/jobs --job-name NAME
 # -> DIR/terminal_bench_<tag>.summary.json in the shape of the other bench/ summaries -> stop the tunnel and the server.
 # --retries R (default 2) is Harbor's -r: a trial that raised an infrastructure exception (sandbox build or start, rate limit)
-# is retried; agent timeouts and non-zero agent exits are graded, not retried (Harbor's error classification).
+# is retried; agent timeouts and non-zero agent exits are graded, not retried (Harbor's error classification), and the
+# summary counts them as graded trials -- an error is a trial that ended without a reward.
 #
 # Protocol, identical for every arm (never change it between arms): dataset terminal-bench/terminal-bench@4.1.0 (66 tasks, the
 # dataset's own per-task agent timeouts, no turn cap), agent Terminus 2 with its defaults (json parser, context summarisation
@@ -94,17 +95,23 @@ for f in sorted(glob.glob(os.path.join(job_dir, "*", "result.json"))):
         "agent_started": ae.get("started_at"), "agent_finished": ae.get("finished_at"),
     })
 n_trials = len(trials)
-valid = [t for t in trials if t["reward_valid"] and t["reward"] is not None]
-errors = [t for t in trials if t["exception"]]
+def graded(t): return bool(t["reward_valid"]) and t["reward"] is not None
+valid = [t for t in trials if graded(t)]
+# Harbor still verifies a trial whose agent timed out or exited non-zero (its error policy grades them): those trials are
+# graded, not errors; an error is a trial that ended without a reward (sandbox build or start failure, ...).
+errors = [t for t in trials if t["exception"] and not graded(t)]
+timeouts = [t for t in trials if t["exception"] == "AgentTimeoutError"]
 per_task = {}
 for t in trials:
-    d = per_task.setdefault(t["task"], {"rewards": [], "invalid": 0, "errors": 0})
-    if t["reward_valid"] and t["reward"] is not None:
+    d = per_task.setdefault(t["task"], {"rewards": [], "invalid": 0, "errors": 0, "timeouts": 0})
+    if graded(t):
         d["rewards"].append(float(t["reward"]))
     else:
         d["invalid"] += 1
-    if t["exception"]:
+    if t["exception"] and not graded(t):
         d["errors"] += 1
+    if t["exception"] == "AgentTimeoutError":
+        d["timeouts"] += 1
 for d in per_task.values():
     d["mean"] = (sum(d["rewards"]) / len(d["rewards"])) if d["rewards"] else None
 task_means = [d["mean"] for d in per_task.values() if d["mean"] is not None]
@@ -114,7 +121,7 @@ problems = []
 if want_tasks and len(per_task) != want_tasks: problems.append(f"{len(per_task)} tasks in the job, expected {want_tasks}")
 if attempts and n_trials != len(per_task) * attempts: problems.append(f"{n_trials} trials, expected {len(per_task) * attempts} ({attempts} per task)")
 if job.get("finished_at") is None: problems.append("the job has not finished")
-if len(errors) > max(1, n_trials // 33): problems.append(f"{len(errors)} trials raised an exception")
+if len(errors) > max(1, n_trials // 33): problems.append(f"{len(errors)} trials ended without a reward")
 if problems and allow_incomplete != "1":
     sys.exit("[terminal_bench] REFUSING to write a summary: " + "; ".join(problems) + " (TB_ALLOW_INCOMPLETE=1 overrides)")
 evals = (job.get("stats") or {}).get("evals") or {}
@@ -138,12 +145,12 @@ summary = {
     "qsa_budget": run_meta.get("qsa_budget"), "base": run_meta.get("base", "bf16"), "model": run_meta.get("model"),
     "max_model_len": run_meta.get("max_model_len"),
     "n": len(per_task), "attempts": attempts or None, "n_trials": n_trials, "n_valid": len(valid), "n_invalid": n_trials - len(valid),
-    "n_errors": len(errors), "resolved": int(sum(float(t["reward"]) for t in valid)),
+    "n_errors": len(errors), "n_agent_timeouts": len(timeouts), "resolved": int(sum(float(t["reward"]) for t in valid)),
     "acc_pct": round(100.0 * sum(float(t["reward"]) for t in valid) / max(1, len(valid)), 2),           # mean over valid trials (Harbor's metric)
     "acc_pct_task_mean": round(100.0 * sum(task_means) / max(1, len(task_means)), 2) if task_means else None,   # per-task means averaged (AA's rule)
     "harbor_mean": harbor_mean,
-    "by_task": {k: {"mean": v["mean"], "rewards": v["rewards"], "invalid": v["invalid"], "errors": v["errors"]} for k, v in sorted(per_task.items())},
-    "exceptions": sorted({t["exception"] for t in errors}),
+    "by_task": {k: {"mean": v["mean"], "rewards": v["rewards"], "invalid": v["invalid"], "errors": v["errors"], "timeouts": v["timeouts"]} for k, v in sorted(per_task.items())},
+    "exceptions": sorted({t["exception"] for t in trials if t["exception"]}),
     "mean_agent_seconds": round(sum(durs) / len(durs), 1) if durs else None,
     "mean_output_tokens": round(sum(out_tok) / len(out_tok), 1) if out_tok else None,
     "dataset": run_meta.get("dataset"), "agent": run_meta.get("agent"), "effort": run_meta.get("effort"),
@@ -161,7 +168,7 @@ summary = {
 }
 json.dump(summary, open(out, "w"), indent=1)
 print(f"[terminal_bench] {tag}: {summary['resolved']}/{len(valid)} valid trials = {summary['acc_pct']}% (task-mean {summary['acc_pct_task_mean']}%, "
-      f"{len(per_task)} tasks x {attempts or '?'} attempts, invalid {summary['n_invalid']}, errors {len(errors)}, mean agent {summary['mean_agent_seconds']} s)", flush=True)
+      f"{len(per_task)} tasks x {attempts or '?'} attempts, invalid {summary['n_invalid']}, errors {len(errors)}, agent timeouts {len(timeouts)}, mean agent {summary['mean_agent_seconds']} s)", flush=True)
 PY
 }
 if [[ "${SUMMARY_ONLY}" == 1 ]]; then write_summary; exit 0; fi
