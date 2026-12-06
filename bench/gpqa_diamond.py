@@ -112,7 +112,7 @@ def main() -> None:
         summary = {
             "suite": "gpqa_diamond", "arm": arm.tag, "mode": arm.mode, "passes": arm.passes, "ckpt": arm.ckpt,
             "cd_omega": arm.cd_omega if thinking else 0.0, "cd_ref": arm.cd_ref if arm.loopcd else None,
-            "ple": arm.ple, "qsa_budget": arm.qsa_budget_for(args.max_model_len), "base": arm.base, "model_dir": arm.model_dir,
+            "ple": arm.ple, "qsa_budget": arm.qsa_budget_for(args.max_model_len), "base": arm.base, "kv_cache_dtype": arm.kv, "model_dir": arm.model_dir,
             "n": len(items), "correct": n_ok, "acc_pct": round(100.0 * n_ok / max(1, len(items)), 2),
             "by_domain": {d: {"n": by_dom[d], "correct": dom_ok[d], "acc_pct": round(100.0 * dom_ok[d] / by_dom[d], 2)} for d in sorted(by_dom)},
             "mean_tokens": round(sum(r["tokens"] for r in rows) / max(1, len(rows)), 1),

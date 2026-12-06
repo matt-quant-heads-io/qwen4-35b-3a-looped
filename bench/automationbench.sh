@@ -103,7 +103,8 @@ if [[ -n "${CD}" ]]; then
                     [[ "${QSA_BUDGET}" =~ ^[0-9]+$ ]] && (( QSA_BUDGET > 0 && QSA_BUDGET % 4 == 0 )) || die "qsa_budget must be dense or a positive multiple of 4: '${kv}'" ;;
       base=fp8) BASE=fp8 ;;
       base=*) die "base accepts only 'fp8' (omit the key for the BF16 snapshot): '${kv}'" ;;
-      *) die "unknown arm option '${kv}' (cd_omega=<w>,cd_ref=<first|prev>, ple=off, qsa_budget=dense|<N>, base=fp8)" ;;
+      kv=*) die "kv=fp8 (FP8 KV cache) is not served by this script; the author-protocol reproduction (bench/author_protocol.py) runs its own engine: '${kv}'" ;;
+      *) die "unknown arm option '${kv}' (cd_omega=<w>,cd_ref=<first|prev>, ple=off, qsa_budget=dense|<N>, base=fp8; kv=fp8 only in bench/author_protocol.py)" ;;
     esac
   done
   if [[ " ${SEEN_OPTS} " == *" cd_omega "* || " ${SEEN_OPTS} " == *" cd_ref "* ]]; then

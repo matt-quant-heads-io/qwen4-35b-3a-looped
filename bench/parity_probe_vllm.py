@@ -61,11 +61,11 @@ def main() -> None:
             tot_nll += sum(nlls)
             tot_tok += len(nlls)
         results[arm.tag] = {
-            "arm": {"tag": arm.tag, "mode": arm.mode, "passes": arm.passes, "ckpt": arm.ckpt, "base": arm.base}, "tokens": tot_tok,
+            "arm": {"tag": arm.tag, "mode": arm.mode, "passes": arm.passes, "ckpt": arm.ckpt, "base": arm.base, "kv_cache_dtype": arm.kv}, "tokens": tot_tok,
             "nll_token_weighted": round(tot_nll / tot_tok, 5), "items": per, "seconds": round(time.time() - t0, 1),
         }
         print(f"[parity-vllm] {arm.tag}: token-weighted NLL {tot_nll / tot_tok:.5f} over {tot_tok} tokens ({len(items)} items)", flush=True)
-    out = {"side": "vllm_plugin", "model": arms[0].model_dir, "base": arms[0].base, "items_file": args.items, "results": results}   # the served checkpoint (base=fp8 arms are served from FP8_MODEL, not --model)
+    out = {"side": "vllm_plugin", "model": arms[0].model_dir, "base": arms[0].base, "kv_cache_dtype": arms[0].kv, "items_file": args.items, "results": results}   # the served checkpoint (base=fp8 arms are served from FP8_MODEL, not --model)
     Path(args.out).parent.mkdir(parents=True, exist_ok=True)
     Path(args.out).write_text(json.dumps(out, indent=1) + "\n")
     print(f"[parity-vllm] wrote {args.out}", flush=True)

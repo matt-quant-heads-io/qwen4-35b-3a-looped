@@ -302,7 +302,7 @@ def main() -> None:
     result: Dict[str, Any] = {
         "tag": tag, "arm": args.arm, "topology": arm.topology, "mode": arm.mode, "passes": arm.passes, "ckpt": arm.ckpt,
         "ple": arm.ple, "qsa_budget": arm.qsa_budget_for(args.max_model_len), "cd_omega": arm.cd_omega if arm.loopcd else 0.0,
-        "base": arm.base, "model_dir": arm.model_dir,
+        "base": arm.base, "kv_cache_dtype": arm.kv, "model_dir": arm.model_dir,
         "started_utc": utcnow(), "host": nvidia_smi(),
         "engine": {"max_model_len": args.max_model_len, "max_num_seqs": args.max_num_seqs, "gpu_memory_utilization": args.gpu_mem,
                    "mtp_speculative_tokens": args.mtp, "settings": "bench/common.py build_engine (the study's benchmark engine)"},

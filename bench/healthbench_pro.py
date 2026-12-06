@@ -166,7 +166,7 @@ def cmd_generate(args: argparse.Namespace) -> None:
                 "id": it["id"], "arm": arm.tag, "mode": arm.mode, "passes": arm.passes, "ckpt": arm.ckpt,
                 "cd_omega": arm.cd_omega if thinking else 0.0, "cd_ref": arm.cd_ref if arm.loopcd else None,
                 "ple": arm.ple, "qsa_budget": arm.qsa_budget_for(args.max_model_len), "max_model_len": args.max_model_len,
-                "base": arm.base, "model_dir": arm.model_dir,
+                "base": arm.base, "kv_cache_dtype": arm.kv, "model_dir": arm.model_dir,
                 "completion": answer, "think_chars": len(reasoning), "tokens": r["tokens"], "finish": r["finish"],
                 "thinking": thinking, "effort": args.effort if thinking else None,
             })

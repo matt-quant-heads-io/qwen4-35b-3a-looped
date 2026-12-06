@@ -80,6 +80,7 @@ class ArmSpec:
     ple: str = "on"  # "on" | "off": Rapid-MLX ablation, PLE n-gram contribution knocked out at inference
     qsa_budget: str = ""  # "" (the checkpoint's 2048) | an integer (the kernels take 2048 / 4096 / 8192) | "dense" (= the context length; builds only up to 8192)
     base: str = "bf16"  # "bf16" (the study's BF16 snapshot) | "fp8" (the official FP8 checkpoint: the FP8 serving pass, same adapters)
+    kv: str = "auto"  # "auto" (KV cache in the model dtype, BF16) | "fp8" (vLLM kv_cache_dtype fp8: the released model card's serving recipe)
 
     @staticmethod
     def parse(spec: str) -> "ArmSpec":
@@ -102,7 +103,7 @@ class ArmSpec:
         if cd_omega > 0.0 and mode != "looped":
             raise ValueError(f"LoopCD needs a looped arm (two or more passes): {spec!r}")
         return ArmSpec(tag, mode, passes_i, ckpt, cd_omega, cd_ref, str(opts.get("ple", "on")), str(opts.get("qsa_budget", "")),
-                       str(opts.get("base", "bf16")))
+                       str(opts.get("base", "bf16")), str(opts.get("kv", "auto")))
 
     @property
     def loopcd(self) -> bool:
@@ -133,8 +134,8 @@ class ArmSpec:
 
     @property
     def topology(self) -> str:
-        """One engine serves one topology; LoopCD's reference pass and the ablation switches are fixed at engine start, so
-        they are part of it."""
+        """One engine serves one topology; LoopCD's reference pass, the ablation switches, the served checkpoint (base) and the
+        KV-cache dtype are fixed at engine start, so they are part of it."""
         if self.mode == "stock":
             base = "stock"
         elif self.mode == "control":
@@ -142,7 +143,8 @@ class ArmSpec:
         else:
             base = f"T{self.passes}" + (f"+loopcd({self.cd_omega:g},{self.cd_ref})" if self.loopcd else "")
         abl = [x for x in (("ple=off" if self.ple == "off" else ""), (f"qsa_budget={self.qsa_budget}" if self.qsa_budget else "")) if x]
-        return base + (f"[{','.join(abl)}]" if abl else "") + ("@fp8" if self.base == "fp8" else "")
+        eng = [x for x in (("fp8" if self.base == "fp8" else ""), (f"kv={self.kv}" if self.kv != "auto" else "")) if x]
+        return base + (f"[{','.join(abl)}]" if abl else "") + (f"@{','.join(eng)}" if eng else "")
 
     @property
     def loopcd_desc(self) -> str:
@@ -161,7 +163,7 @@ class ArmSpec:
         return "; ".join(parts)
 
 
-ARM_OPTION_KEYS = ("cd_omega", "cd_ref", "ple", "qsa_budget", "base")
+ARM_OPTION_KEYS = ("cd_omega", "cd_ref", "ple", "qsa_budget", "base", "kv")
 
 
 def parse_arm_options(field: str, spec: str = "") -> Dict[str, Any]:
@@ -170,6 +172,8 @@ def parse_arm_options(field: str, spec: str = "") -> Dict[str, Any]:
       ple=off                            the only accepted value (omit the key for the stock PLE layer)
       qsa_budget=<N>|dense               N a positive multiple of the indexer compress ratio (4); the kernels take 2048 / 4096 / 8192
       base=fp8                           the only accepted value: serve the arm from the official FP8 checkpoint (omit for the BF16 snapshot)
+      kv=fp8                             the only accepted value: FP8 KV cache (vLLM kv_cache_dtype fp8, the released model card's serving
+                                         recipe; bench/author_protocol.py); omit for the KV cache in the model dtype
     bench/run_arm_sweep.sh and bench/automationbench.sh apply the same rules in bash."""
     kv: Dict[str, str] = {}
     for part in field.split(","):
@@ -206,6 +210,10 @@ def parse_arm_options(field: str, spec: str = "") -> Dict[str, Any]:
         if kv["base"] != "fp8":
             raise ValueError(f"base accepts only 'fp8' (omit the key for the BF16 snapshot): {spec or field!r}")
         out["base"] = "fp8"
+    if "kv" in kv:
+        if kv["kv"] != "fp8":
+            raise ValueError(f"kv accepts only 'fp8' (omit the key for the KV cache in the model dtype): {spec or field!r}")
+        out["kv"] = "fp8"
     return out
 
 
@@ -325,12 +333,16 @@ def build_engine(
         hf_overrides["text_config"] = {"indexer_budget": int(qsa_budget)}
     if hf_overrides:
         llm_kw["hf_overrides"] = hf_overrides
+    if first.kv != "auto":
+        llm_kw["kv_cache_dtype"] = first.kv   # the arm asks for an FP8 KV cache (kv=fp8); check_kv reads the engine's answer back
+        print(f"[bench] kv cache: kv_cache_dtype={first.kv} requested", flush=True)
     if extra_llm_kw:
         llm_kw.update(extra_llm_kw)
     t0 = time.time()
     llm = LLM(**llm_kw)
     print(f"[bench] engine ready for topology {first.topology} in {time.time() - t0:.0f}s", flush=True)
     check_base(llm, first, model_dir)
+    check_kv(llm, first)
     if first.ablated:
         check_ablation(llm, first, max_model_len=max_model_len, expected_budget=qsa_budget)
     return llm, tok
@@ -347,6 +359,18 @@ def check_base(llm, arm: ArmSpec, model_dir: str) -> None:
         raise RuntimeError(f"engine model {mc.model} is not the arm's base {model_dir}")
     if (q or None) != want:
         raise RuntimeError(f"engine quantization {q!r} does not match the arm's base {arm.base} (expected {want!r})")
+
+
+def check_kv(llm, arm: ArmSpec) -> None:
+    """Read back the KV-cache dtype the engine runs (printed: evidence in the step log) and refuse a mismatch: kv=fp8 must
+    resolve to an fp8 cache dtype, the default (kv=auto) to the model dtype (vLLM reports 'auto' or 'bfloat16')."""
+    vc = getattr(llm.llm_engine, "vllm_config", None)
+    cc = getattr(vc, "cache_config", None) if vc is not None else getattr(llm.llm_engine, "cache_config", None)
+    got = str(getattr(cc, "cache_dtype", None))
+    print(f"[bench] kv cache verified: cache_dtype={got} (arm kv={arm.kv})", flush=True)
+    ok = got in ("fp8", "fp8_e4m3") if arm.kv == "fp8" else got in ("auto", "bfloat16", "torch.bfloat16")
+    if not ok:
+        raise RuntimeError(f"engine KV-cache dtype {got!r} does not match the arm's kv={arm.kv}")
 
 
 def check_ablation(llm, arm: ArmSpec, *, max_model_len: int, expected_budget: Optional[int]) -> Dict[str, Any]:
