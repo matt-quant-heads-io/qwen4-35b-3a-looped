@@ -17,6 +17,7 @@ visibility is not changed.
 import hashlib
 import json
 import os
+import re
 import sys
 import time
 from pathlib import Path
@@ -61,7 +62,6 @@ def main() -> None:
     files = {r: sorted(p for p in (RUNS / r).iterdir() if wanted(p)) for r in RUN_DIRS}
     # forbidden content never leaves the box: keys, and no text file may name a Hub repository of this model under another owner
     # (an outside model of the same name; the pattern is the owner check, not the name)
-    import re
     for r in RUN_DIRS:
         for p in files[r]:
             if p.suffix in (".json", ".jsonl", ".txt") and FORBIDDEN.search(p.read_text(errors="replace")):
