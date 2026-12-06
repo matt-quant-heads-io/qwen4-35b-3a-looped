@@ -1019,8 +1019,10 @@ tokens to the right) act per token. Files: `/dev/shm/bench/parity/*.json`; the d
   exercised the whole chain. Wave 1a started 18:14-18:16 UTC from the main checkout
   (`scripts/study/terminal_bench_wave.sh`, 3 attempts per task, concurrency 10, retries 2): loop_t3 on GPU 2 (port
   8103), loopcd_t2 GPU 3 (8104), loopcd_t3 GPU 4 (8105), loop_t2_fp8 GPU 5 (8106), loop_t3_fp8 GPU 6 (8107),
-  loopcd_t2_fp8 GPU 7 (8108); loop_t2 and stock_fp8 follow on GPUs 1 and 0 once the smokes end, then loopcd_t3_fp8 and
-  the BF16 stock as GPUs free (wave 2). Outputs: `/dev/shm/bench/adapter_study/<arm>/terminal_bench/`
+  loopcd_t2_fp8 GPU 7 (8108). The two smoke trials were stopped at 18:37 UTC (57 and 67 agent steps, 2.0 M and 2.4 M
+  prompt tokens; neither had ended -- every task's agent timeout is 28,800 s) because they had served their purpose
+  and held two GPUs; wave 1b started at 18:38 UTC: loop_t2 on GPU 1 (8102), stock_fp8 on GPU 0 (8101); loopcd_t3_fp8
+  and the BF16 stock follow as GPUs free (wave 2). Outputs: `/dev/shm/bench/adapter_study/<arm>/terminal_bench/`
   (`terminal_bench_<arm>.summary.json`, `jobs/<arm>/` with every trial's result and trajectory, the harbor and serve
   logs); logs `/dev/shm/logs/adapter_study/terminal_bench_<arm>.log`. The sandboxes receive only the throwaway server
   key. Risk recorded: a Cloudflare quick tunnel's URL changes if cloudflared restarts, and a running job would then
