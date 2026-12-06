@@ -454,13 +454,21 @@ Terminal-Bench 4.1 (author's order of 2026-12-06 ≈ 18:00 UTC, verbatim: "i set
 want the run the necessary benchmarks now:", followed by the `modal token set ... --profile=siper-matthew` and `modal
 profile activate siper-matthew` commands; the token lives in `~/.modal.toml`, outside the repository): the published
 dataset `terminal-bench/terminal-bench@4.1.0` (66 tasks) through Harbor (`uv tool install 'harbor[modal]'`; the task
-sandboxes run on Modal because this container cannot run Docker), agent Terminus 2 with its defaults (no turn cap; the
-dataset's own agent timeouts), `reasoning_effort xhigh` on every request, sampling = the model's generation_config
-(the server's defaults, as for every other suite), 65,536-token context, K = 3 attempts per task (`-k 3`), the
-per-task mean then the mean over tasks -- Artificial Analysis's protocol, the source the model card cites for its 21.2
-(its methodology page states the three-attempt average but names no agent for 4.1); concurrency 10 trials per arm; a
-trial that raised an infrastructure exception (sandbox build or start) is retried up to twice (`-r 2`), and an errored
-trial is excluded from the mean (Harbor's rule) and counted in the summary. The model is served per arm by
+sandboxes run on Modal because this container cannot run Docker), agent Terminus 2 (json parser; no turn cap; the
+dataset's own agent timeouts) told the served window through Harbor's `model_info` (65,536 input / 32,768 output
+tokens; litellm's registry does not know the served model, and without the entry Harbor assumes a 1,000,000-token
+context) and run with context summarisation off (`--ak enable_summarize=false`): the budget of a trial is one
+65,536-token context, and a trial that fills it ends there, verified as it stands (ContextLengthExceededError;
+Harbor's policy: reward valid, no retry; `bench/terminal_bench_harbor.yaml`, passed with `harbor run -c`, gives the
+exact-fit BadRequestError of this vLLM build the same policy, and the summary refuses a job in which a BadRequestError
+carries any other message) -- the budget notion of mini-swe-agent on DeepSWE, independent of the arm's speed; §7
+records why (the wave of 19:50 UTC, run with Harbor's defaults, thrashed at the wall, and summarisation on would run
+every unfinished trial to the 8-h timeout); `reasoning_effort xhigh` on every request, sampling = the model's
+generation_config (the server's defaults, as for every other suite), K = 3 attempts per task (`-k 3`), the per-task
+mean then the mean over tasks -- Artificial Analysis's protocol, the source the model card cites for its 21.2 (its
+methodology page states the three-attempt average but names no agent for 4.1); concurrency 10 trials per arm; a trial
+that raised an infrastructure exception (sandbox build or start) is retried up to twice (`-r 2`), and an errored trial
+is excluded from the mean (Harbor's rule) and counted in the summary. The model is served per arm by
 `bench/serve_arm.sh` (vLLM's OpenAI server under the exact engine settings, arm grammar and serve-log verification of
 the AutomationBench runs, bound to 127.0.0.1 behind a bearer key generated per run, mode 600) and reached from the
 sandboxes through a Cloudflare quick tunnel (HTTPS; the key is required, checked end to end, and an unauthenticated
@@ -472,10 +480,10 @@ refuses an incomplete or error-ridden job (fewer than 66 tasks, fewer than 198 t
 `TB_ALLOW_INCOMPLETE=1`; `scripts/study/terminal_bench_wave.sh` runs several arms at once, one GPU each, and skips an
 arm whose summary exists. Checks before the runs: Harbor's oracle agent solved `vllm-deepseek-streaming` in a Modal
 sandbox (reward 1.0, 2.7 min), and a Terminus 2 trial against the stock FP8 server reached the model with reasoning on
-every turn. The stock arms (BF16 and FP8) and the eight adapter arms are run; the GLM-style arm and the ablation arms
-are queued behind them. `scripts/make_results.py` reads the suite as `terminal_bench_4_1` (66 tasks expected) and adds
-it as the fourth row of the comparison against Qwen's figures; its length cell is mean output tokens per trial /
-errored trials.
+every turn; the one-task smoke of the fixed agent (21:06 UTC, §7) ended at the wall as a graded trial. The stock arms
+(BF16 and FP8) and the eight adapter arms are run; the GLM-style arm and the ablation arms are queued behind them.
+`scripts/make_results.py` reads the suite as `terminal_bench_4_1` (66 tasks expected) and adds it as the fourth row of
+the comparison against Qwen's figures; its length cell is mean output tokens per trial / errored trials.
 
 DeepSWE v1.1 (author's order of 2026-12-06 ≈ 20:00 UTC, verbatim: "no start DeepSWE as well", reversing the "Not now"
 of 19:55 UTC): the dataset `datacurve/deep-swe-1-1` (113 tasks, 91 repositories, five languages; downloaded from the
@@ -1128,6 +1136,23 @@ tokens to the right) act per token. Files: `/dev/shm/bench/parity/*.json`; the d
   reward in the mean; the summary's `n_errors` counts only trials without a valid reward). The relaunch awaits the
   author's word (notified again 21:08 UTC).
 
+* **Terminal-Bench wave stopped and relaunched with the context fix (2026-12-06 21:14-21:16 UTC) on the author's word
+  ("Stop & relaunch", 21:13 UTC).** The eight waiting chains, the wave script and the eight launchers were stopped by
+  process id at 21:14:02 (the launchers' traps stopped their Harbor jobs, tunnels and servers; the eight Harbor
+  processes still alive 20 s later received a second TERM); every GPU read 0 MiB at 21:14:27, no launcher, server or
+  tunnel process remained at 21:15:00, and Modal listed no active container afterwards. Each arm's broken job, Harbor,
+  serve and tunnel logs and run record moved to `<arm>/terminal_bench/jobs_ctxwall_2114/`, the launcher, wave and
+  chain logs were renamed `*.ctxwall_2114.log`; nothing of that wave enters any result (72 trials had started, one had
+  finished -- the invalid-reward BadRequestError above). At 21:15:30-21:15:38 UTC eight chains started from the main
+  checkout (`scripts/study/modal_chain.sh`, DeepSWE first, then the fixed Terminal-Bench arm, each job once its GPU is
+  free: GPU 0 `ds:stock_fp8 tb:stock_fp8 tb:stock`, GPU 1 `ds:loop_t2 ds:stock tb:loop_t2`, GPU 2 `ds:loop_t3
+  tb:loop_t3 tb:loopcd_t3_fp8`, GPU 3 `ds:loopcd_t2 ds:loopcd_t3_fp8 tb:loopcd_t2`, GPU 4 `ds:loopcd_t3 tb:loopcd_t3`,
+  GPU 5 `ds:loop_t2_fp8 tb:loop_t2_fp8`, GPU 6 `ds:loop_t3_fp8 tb:loop_t3_fp8`, GPU 7 `ds:loopcd_t2_fp8
+  tb:loopcd_t2_fp8`; ports 8101-8108); the eight DeepSWE jobs started at 21:15:50-21:15:57 UTC, their servers were
+  verified by 21:16:36 and their Pier runs launched by 21:16:47 UTC. Expected: about 1-2 h per DeepSWE arm, then about
+  15 h per Terminal-Bench arm (trials end at the wall after 15-45 min), the two leftover Terminal-Bench arms on GPUs 0
+  and 2 last.
+
 ## 8. Limitations to state with the results
 
 One training run per adapter (no seed replication); the 48-row validation set makes `ckpt_best` a noisy choice among
@@ -1155,16 +1180,17 @@ published headline table's strict rule is applied after the fact to outputs gene
 study's larger caps, so those cells are this study's protocol under a stricter scoring rule, not a separate run with a
 32,768-token budget; its two LiveCodeBench subsets are fixed lists, not fresh draws, and one problem is worth 1.7
 (stratified 60), 3.0 (hard 33) or 3.3 (AIME) points, which bounds what single runs can resolve. Terminal-Bench 4.1 is
-run through Harbor with the Terminus 2 agent in Modal sandboxes, 3 attempts per task; Artificial Analysis, the source
-of the card's 21.2, states the three-attempt average but names neither its agent nor its sampling for 4.1, so the
-published figure and this study's share the task set and the attempt protocol, not necessarily the agent or the
-serving stack; each arm is one such run, one task is worth 1.5 points, and the agent's wall-clock inside the dataset's
-timeouts depends on the tunnel's latency and the server's load at concurrency 10. DeepSWE v1.1 is run through Pier
-with mini-swe-agent 2.4.6 at one attempt per task under a 65,536-token window with no context summarisation; the
-leaderboard Datacurve publishes names neither its attempts per task nor its mini-swe-agent version, its models are
-served with their full contexts, and this model is not on it, so the card's 61.8 and this study's share the task set
-and the harness family, not necessarily the protocol; one task is worth 0.9 points and a 95% Wilson interval over 113
-trials spans about ±9 points around 50%.
+run through Harbor with the Terminus 2 agent in Modal sandboxes, 3 attempts per task, under a 65,536-token window with
+the agent's context summarisation off (one context per trial, a budget the published figure's run did not have);
+Artificial Analysis, the source of the card's 21.2, states the three-attempt average but names neither its agent nor
+its sampling for 4.1, so the published figure and this study's share the task set and the attempt protocol, not
+necessarily the agent or the serving stack; each arm is one such run, one task is worth 1.5 points, and the agent's
+wall-clock inside the dataset's timeouts depends on the tunnel's latency and the server's load at concurrency 10.
+DeepSWE v1.1 is run through Pier with mini-swe-agent 2.4.6 at one attempt per task under a 65,536-token window with no
+context summarisation; the leaderboard Datacurve publishes names neither its attempts per task nor its mini-swe-agent
+version, its models are served with their full contexts, and this model is not on it, so the card's 61.8 and this
+study's share the task set and the harness family, not necessarily the protocol; one task is worth 0.9 points and a
+95% Wilson interval over 113 trials spans about ±9 points around 50%.
 
 ## 9. Results
 
