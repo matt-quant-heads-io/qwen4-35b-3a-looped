@@ -1042,6 +1042,20 @@ tokens to the right) act per token. Files: `/dev/shm/bench/parity/*.json`; the d
   limit to be raised by the author (a setting of the Modal account, outside this instance); the first 35 minutes of
   the eight jobs are the only Modal usage of this study so far.
 
+* **Terminal-Bench 4.1 relaunched (2026-12-06 19:50 UTC) after the author raised the workspace's spend limit ("Limit
+  raised, relaunch", 19:44 UTC).** The eight failed jobs were still holding their GPUs with one to three trials each
+  stuck in environment setup, so at 19:45 UTC the two wave scripts and the eight launchers were stopped by their
+  process ids (the launchers' traps stopped their Harbor jobs, tunnels and servers; every GPU read 0 MiB at 19:45:30);
+  the first attempt's job directories, Harbor, serve and tunnel logs and run records were moved to
+  `<arm>/terminal_bench/jobs_spendlimit_1851/` and the launcher logs renamed
+  `terminal_bench_<arm>.spendlimit_1851.log`. A one-task check against the raised limit at 19:48:32 UTC (Harbor's
+  oracle agent on `vllm-deepseek-streaming` in a Modal sandbox, job `oracle_smoke3`) returned reward 1.0 in 51 s. The
+  eight arms were then relaunched as one wave from the main checkout at 19:49:54 UTC with the unchanged command
+  (`scripts/study/terminal_bench_wave.sh`, 3 attempts per task, concurrency 10, retries 2; loop_t3 GPU 2 / 8103,
+  loopcd_t2 GPU 3 / 8104, loopcd_t3 GPU 4 / 8105, loop_t2_fp8 GPU 5 / 8106, loop_t3_fp8 GPU 6 / 8107, loopcd_t2_fp8
+  GPU 7 / 8108, loop_t2 GPU 1 / 8102, stock_fp8 GPU 0 / 8101, started 20 s apart; log `terminal_bench_wave1.log`);
+  loopcd_t3_fp8 and the BF16 stock follow as GPUs free. Nothing of the first attempt enters any result.
+
 ## 8. Limitations to state with the results
 
 One training run per adapter (no seed replication); the 48-row validation set makes `ckpt_best` a noisy choice among
