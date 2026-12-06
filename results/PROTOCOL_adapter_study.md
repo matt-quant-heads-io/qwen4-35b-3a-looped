@@ -1120,8 +1120,13 @@ tokens to the right) act per token. Files: `/dev/shm/bench/parity/*.json`; the d
   8-h timeout (198 × 8 h per arm), beyond this study's compute. `bench/terminal_bench_harbor.yaml` (`harbor run -c`)
   gives the exact-fit `BadRequestError` the valid-reward policy of ContextLengthExceededError (checked offline through
   Harbor's config loader), and the summary refuses a job in which a BadRequestError carries any other message. A
-  one-task smoke of the fix (`vllm-deepseek-streaming` against the running stock FP8 server, `_tb_smoke_fix`) started
-  20:52 UTC.
+  one-task smoke of the fix (`vllm-deepseek-streaming` against the running stock FP8 server, `_tb_smoke_fix`,
+  20:52-21:06 UTC) behaved as designed: 59 steps in 13.2 min, the prompt reached 64,811 tokens, the next request was
+  rejected and Terminus 2 raised ContextLengthExceededError at once (no summarisation cycle, no "Technical
+  difficulties"); Harbor verified the sandbox (reward 0.0, reward valid) and `write_summary` reports one graded
+  context-wall trial and no error (Harbor's own job stats count the exception under `n_errors` while keeping its valid
+  reward in the mean; the summary's `n_errors` counts only trials without a valid reward). The relaunch awaits the
+  author's word (notified again 21:08 UTC).
 
 ## 8. Limitations to state with the results
 
