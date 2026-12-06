@@ -9,20 +9,35 @@
 #
 # Steps: serve_arm.sh start (VLLM_API_KEY from DIR/model_api_key, created 0600 if absent) -> cloudflared quick tunnel to the
 # server, checked end to end with the key -> harbor run -d terminal-bench/terminal-bench@4.1.0 -e modal -a terminus-2
-# -m openai/<tag> --base-url <tunnel>/v1 --api-key-name TB_MODEL_API_KEY --effort <effort> -k K -n N -o DIR/jobs --job-name NAME
-# -> DIR/terminal_bench_<tag>.summary.json in the shape of the other bench/ summaries -> stop the tunnel and the server.
+# -m openai/<tag> --base-url <tunnel>/v1 --api-key-name TB_MODEL_API_KEY --effort <effort> --ak enable_summarize=false
+# --ak model_info={"max_input_tokens":65536,"max_output_tokens":32768} -c bench/terminal_bench_harbor.yaml -k K -n N
+# -o DIR/jobs --job-name NAME -> DIR/terminal_bench_<tag>.summary.json in the shape of the other bench/ summaries -> stop the
+# tunnel and the server.
 # --retries R (default 2) is Harbor's -r: a trial that raised an infrastructure exception (sandbox build or start, rate limit)
 # is retried; agent timeouts and non-zero agent exits are graded, not retried (Harbor's error classification), and the
 # summary counts them as graded trials -- an error is a trial that ended without a reward.
 #
 # Protocol, identical for every arm (never change it between arms): dataset terminal-bench/terminal-bench@4.1.0 (66 tasks, the
-# dataset's own per-task agent timeouts, no turn cap), agent Terminus 2 with its defaults (json parser, context summarisation
-# on), reasoning_effort xhigh (sent on every request; the Qwen4 chat template honours it), sampling = the model's
-# generation_config.json (temperature 1.0 / top_p 0.95 / top_k 20; the agent sends no sampling overrides), 65,536-token
-# context, K = 3 attempts per task (Artificial Analysis's Terminal-Bench 4.1 protocol, the source Qwen's model card cites:
+# dataset's own per-task agent timeouts, no turn cap), agent Terminus 2 (json parser) told the served model's window through
+# Harbor's model_info (max_input_tokens 65,536 = the server's --max-model-len, max_output_tokens 32,768): without it Harbor's
+# LiteLLM asks litellm's registry, which does not know openai/<tag>, and falls back to a 1,000,000-token context, so the agent
+# never sees the wall coming (the wave of 2026-12-06 19:50 UTC ran that way and thrashed at the wall: at every 400 from vLLM
+# its fallback summarisation unwound nothing, failed, and the trial continued with "Technical difficulties" towards the 8-h
+# timeout). Context summarisation is OFF (--ak enable_summarize=false): the budget of a trial is one 65,536-token context,
+# and a trial that fills it ends there -- vLLM rejects the request, Harbor raises ContextLengthExceededError and verifies the
+# sandbox as it stands (reward valid, no retry). That is the budget notion of mini-swe-agent on DeepSWE (no summarisation)
+# and it does not depend on the arm's speed, unlike a wall-clock cap; summarisation ON would run every unfinished trial to
+# the dataset's 28,800-s agent timeout (198 trials x 8 h per arm), beyond this study's compute. A prompt that fills the
+# window exactly is reported by this vLLM build as "max_tokens must be at least 1, got 0" (a litellm BadRequestError, which
+# Harbor's context-length phrase list does not recognise): bench/terminal_bench_harbor.yaml (harbor run -c) gives
+# BadRequestError the valid-reward policy of ContextLengthExceededError, and the summary refuses the job if any
+# BadRequestError carries another message. reasoning_effort xhigh (sent on every request; the Qwen4 chat template honours
+# it), sampling = the model's generation_config.json (temperature 1.0 / top_p 0.95 / top_k 20; the agent sends no sampling
+# overrides), K = 3 attempts per task (Artificial Analysis's Terminal-Bench 4.1 protocol, the source Qwen's model card cites:
 # the attempt scores are averaged per task, then across tasks), reward = the task's test suite (1 / 0); a trial whose reward
 # Harbor marks invalid counts in neither numerator nor denominator (Harbor's rule).  The published figure is Artificial
-# Analysis's own run with its own agent configuration; this is a reproduction under this study's protocol.
+# Analysis's own run with its own agent configuration (and, presumably, the model's full context); this is a reproduction
+# under this study's protocol.
 #
 # Keys: the model server's bearer key is a throwaway generated here and is the only credential handed to the sandboxes;
 # the real OPENAI / ANTHROPIC / OPENROUTER keys and HF_TOKEN are removed from harbor's environment.
@@ -34,6 +49,10 @@ CLOUDFLARED="${CLOUDFLARED:-/opt/instance-tools/bin/cloudflared}"
 PY="${PY:-/opt/vllm/bin/python}"
 DATASET="${TB_DATASET:-terminal-bench/terminal-bench@4.1.0}"
 AGENT="${TB_AGENT:-terminus-2}"
+CONTEXT_TOKENS="${TB_CONTEXT_TOKENS:-65536}"        # the server's --max-model-len and the window declared to the agent
+MAX_OUTPUT_TOKENS="${TB_MAX_OUTPUT_TOKENS:-32768}"  # the model's output budget declared to the agent (Harbor's model_info)
+HARBOR_CFG="${ROOT}/bench/terminal_bench_harbor.yaml"   # the error-policy layer (see that file)
+WALL_MSG="max_tokens must be at least 1, got 0"     # this vLLM build's message for a prompt that fills the window exactly
 export HF_HOME="${HF_HOME:-/dev/shm/hf}" HF_HUB_OFFLINE=1
 
 ARM="" OUT="" GPU="" PORT="" ATTEMPTS=3 CONC=12 RETRIES=2 LIMIT=0 TASKS="" EFFORT=xhigh JOB="" SUMMARY_ONLY=0
@@ -75,9 +94,9 @@ HARBOR_LOG="${OUT}/harbor_${TAG}.log"
 write_summary() {
   [[ -d "${JOB_DIR}" ]] || die "no job directory ${JOB_DIR}"
   local harbor_ver; harbor_ver="$("${HARBOR}" --version 2>/dev/null | grep -v -i warning | tr -d '\n' | sed 's/[^0-9A-Za-z. ]//g' || echo unknown)"
-  "${PY}" -I - "${JOB_DIR}" "${SUMMARY}" "${TAG}" "${MODE}" "${PASSES}" "${CKPT}" "${RUN_META}" "${harbor_ver}" "${TB_ALLOW_INCOMPLETE:-0}" <<'PY'
+  "${PY}" -I - "${JOB_DIR}" "${SUMMARY}" "${TAG}" "${MODE}" "${PASSES}" "${CKPT}" "${RUN_META}" "${harbor_ver}" "${TB_ALLOW_INCOMPLETE:-0}" "${WALL_MSG}" <<'PY'
 import glob, json, os, sys
-job_dir, out, tag, mode, passes, ckpt, run_meta_path, harbor_ver, allow_incomplete = sys.argv[1:10]
+job_dir, out, tag, mode, passes, ckpt, run_meta_path, harbor_ver, allow_incomplete, wall_msg = sys.argv[1:11]
 job = json.load(open(os.path.join(job_dir, "result.json")))
 run_meta = json.load(open(run_meta_path)) if os.path.isfile(run_meta_path) else {}
 trials = []
@@ -91,6 +110,7 @@ for f in sorted(glob.glob(os.path.join(job_dir, "*", "result.json"))):
         "trial": t.get("trial_name"), "task": (t.get("task_id") or {}).get("name") or t.get("task_name"),
         "reward": vr.get("reward"), "reward_valid": t.get("reward_valid"),
         "exception": (ex.get("exception_type") if isinstance(ex, dict) else (str(ex)[:200] if ex else None)),
+        "exception_message": (ex.get("exception_message") if isinstance(ex, dict) else None),
         "n_input_tokens": ag.get("n_input_tokens"), "n_output_tokens": ag.get("n_output_tokens"), "n_cache_tokens": ag.get("n_cache_tokens"),
         "agent_started": ae.get("started_at"), "agent_finished": ae.get("finished_at"),
     })
@@ -101,9 +121,15 @@ valid = [t for t in trials if graded(t)]
 # graded, not errors; an error is a trial that ended without a reward (sandbox build or start failure, ...).
 errors = [t for t in trials if t["exception"] and not graded(t)]
 timeouts = [t for t in trials if t["exception"] == "AgentTimeoutError"]
+# The context wall (summarisation is off): a prompt beyond the window -> ContextLengthExceededError; a prompt that fills it
+# exactly -> this vLLM build's BadRequestError "max_tokens must be at least 1, got 0" (given the same policy by the -c layer).
+# Both are graded as the sandbox stands. A BadRequestError with any other message is a harness problem: the summary is refused.
+badreq = [t for t in trials if t["exception"] == "BadRequestError"]
+badreq_other = [t for t in badreq if wall_msg not in (t.get("exception_message") or "")]
+wall = [t for t in trials if t["exception"] == "ContextLengthExceededError"] + [t for t in badreq if t not in badreq_other]
 per_task = {}
 for t in trials:
-    d = per_task.setdefault(t["task"], {"rewards": [], "invalid": 0, "errors": 0, "timeouts": 0})
+    d = per_task.setdefault(t["task"], {"rewards": [], "invalid": 0, "errors": 0, "timeouts": 0, "context_wall": 0})
     if graded(t):
         d["rewards"].append(float(t["reward"]))
     else:
@@ -112,6 +138,8 @@ for t in trials:
         d["errors"] += 1
     if t["exception"] == "AgentTimeoutError":
         d["timeouts"] += 1
+    if t in wall:
+        d["context_wall"] += 1
 for d in per_task.values():
     d["mean"] = (sum(d["rewards"]) / len(d["rewards"])) if d["rewards"] else None
 task_means = [d["mean"] for d in per_task.values() if d["mean"] is not None]
@@ -122,6 +150,7 @@ if want_tasks and len(per_task) != want_tasks: problems.append(f"{len(per_task)}
 if attempts and n_trials != len(per_task) * attempts: problems.append(f"{n_trials} trials, expected {len(per_task) * attempts} ({attempts} per task)")
 if job.get("finished_at") is None: problems.append("the job has not finished")
 if len(errors) > max(1, n_trials // 33): problems.append(f"{len(errors)} trials ended without a reward")
+if badreq_other: problems.append(f"{len(badreq_other)} BadRequestError trial(s) with a message other than the full-window message: " + "; ".join((t.get("exception_message") or "")[:120] for t in badreq_other[:3]))
 if problems and allow_incomplete != "1":
     sys.exit("[terminal_bench] REFUSING to write a summary: " + "; ".join(problems) + " (TB_ALLOW_INCOMPLETE=1 overrides)")
 evals = (job.get("stats") or {}).get("evals") or {}
@@ -146,10 +175,13 @@ summary = {
     "max_model_len": run_meta.get("max_model_len"),
     "n": len(per_task), "attempts": attempts or None, "n_trials": n_trials, "n_valid": len(valid), "n_invalid": n_trials - len(valid),
     "n_errors": len(errors), "n_agent_timeouts": len(timeouts), "resolved": int(sum(float(t["reward"]) for t in valid)),
+    "n_context_wall": len(wall), "n_badrequest_fullwindow": len(badreq) - len(badreq_other), "n_badrequest_other": len(badreq_other),
+    "context_tokens": run_meta.get("context_tokens"), "max_output_tokens": run_meta.get("max_output_tokens"),
+    "agent_kwargs": run_meta.get("agent_kwargs"), "override_error_policy": run_meta.get("override_error_policy"),
     "acc_pct": round(100.0 * sum(float(t["reward"]) for t in valid) / max(1, len(valid)), 2),           # mean over valid trials (Harbor's metric)
     "acc_pct_task_mean": round(100.0 * sum(task_means) / max(1, len(task_means)), 2) if task_means else None,   # per-task means averaged (AA's rule)
     "harbor_mean": harbor_mean,
-    "by_task": {k: {"mean": v["mean"], "rewards": v["rewards"], "invalid": v["invalid"], "errors": v["errors"], "timeouts": v["timeouts"]} for k, v in sorted(per_task.items())},
+    "by_task": {k: {"mean": v["mean"], "rewards": v["rewards"], "invalid": v["invalid"], "errors": v["errors"], "timeouts": v["timeouts"], "context_wall": v["context_wall"]} for k, v in sorted(per_task.items())},
     "exceptions": sorted({t["exception"] for t in trials if t["exception"]}),
     "mean_agent_seconds": round(sum(durs) / len(durs), 1) if durs else None,
     "mean_output_tokens": round(sum(out_tok) / len(out_tok), 1) if out_tok else None,
@@ -158,17 +190,19 @@ summary = {
     "limit": run_meta.get("limit"), "tasks_filter": run_meta.get("tasks"),
     "environment": "modal", "tunnel_host": run_meta.get("tunnel_host"),
     "harness": f"Harbor {harbor_ver} ({run_meta.get('dataset')}), agent {run_meta.get('agent')}, sandboxes on Modal",
-    "protocol": ("Terminal-Bench 4.1 through Harbor: Terminus 2 with its defaults, reasoning_effort xhigh on every request, sampling = the "
-                 "model's generation_config (no overrides), 65,536-token context, the dataset's own agent timeouts, no turn cap; "
-                 "K attempts per task averaged per task then across tasks (Artificial Analysis's protocol); reward = the task's test "
-                 "suite; invalid rewards excluded as Harbor does. The published figure is Artificial Analysis's own run; this is a "
-                 "reproduction under this study's protocol"),
+    "protocol": ("Terminal-Bench 4.1 through Harbor: Terminus 2 (json parser) with the served window declared (model_info: 65,536 input / "
+                 "32,768 output tokens) and context summarisation off -- the budget of a trial is one 65,536-token context, and a trial "
+                 "that fills it is verified as it stands (ContextLengthExceededError, or this vLLM build's full-window BadRequestError "
+                 "given the same policy; reward valid, no retry); reasoning_effort xhigh on every request, sampling = the model's "
+                 "generation_config (no overrides), the dataset's own agent timeouts, no turn cap; K attempts per task averaged per "
+                 "task then across tasks (Artificial Analysis's protocol); reward = the task's test suite; invalid rewards excluded as "
+                 "Harbor does. The published figure is Artificial Analysis's own run; this is a reproduction under this study's protocol"),
     "job_dir": job_dir, "job_id": job.get("id"), "started_at": job.get("started_at"), "finished_at": job.get("finished_at"),
     "problems": problems,
 }
 json.dump(summary, open(out, "w"), indent=1)
 print(f"[terminal_bench] {tag}: {summary['resolved']}/{len(valid)} valid trials = {summary['acc_pct']}% (task-mean {summary['acc_pct_task_mean']}%, "
-      f"{len(per_task)} tasks x {attempts or '?'} attempts, invalid {summary['n_invalid']}, errors {len(errors)}, agent timeouts {len(timeouts)}, mean agent {summary['mean_agent_seconds']} s)", flush=True)
+      f"{len(per_task)} tasks x {attempts or '?'} attempts, invalid {summary['n_invalid']}, errors {len(errors)}, agent timeouts {len(timeouts)}, context wall {len(wall)}, mean agent {summary['mean_agent_seconds']} s)", flush=True)
 PY
 }
 if [[ "${SUMMARY_ONLY}" == 1 ]]; then write_summary; exit 0; fi
@@ -177,6 +211,8 @@ if [[ "${SUMMARY_ONLY}" == 1 ]]; then write_summary; exit 0; fi
 [[ -x "${HARBOR}" ]] || die "harbor not found at ${HARBOR} (uv tool install 'harbor[modal]')"
 [[ -x "${CLOUDFLARED}" ]] || die "cloudflared not found at ${CLOUDFLARED}"
 [[ -f "${HOME}/.modal.toml" ]] || die "no ~/.modal.toml (Modal token)"
+[[ -f "${HARBOR_CFG}" ]] || die "missing ${HARBOR_CFG}"
+[[ "${CONTEXT_TOKENS}" =~ ^[0-9]+$ && "${MAX_OUTPUT_TOKENS}" =~ ^[0-9]+$ ]] || die "TB_CONTEXT_TOKENS / TB_MAX_OUTPUT_TOKENS must be integers"
 [[ -d "${JOB_DIR}" ]] && die "job directory exists: ${JOB_DIR} (pass another --job-name, or --summary-only)"
 umask 077; KEY_FILE="${OUT}/model_api_key"; [[ -f "${KEY_FILE}" ]] || openssl rand -hex 24 > "${KEY_FILE}"; chmod 600 "${KEY_FILE}"; umask 022
 TB_MODEL_API_KEY="$(cat "${KEY_FILE}")"
@@ -197,7 +233,7 @@ trap 'cleanup INT' INT
 trap 'cleanup TERM' TERM
 
 # ---- 1. the model server ----
-VLLM_API_KEY="${TB_MODEL_API_KEY}" "${ROOT}/bench/serve_arm.sh" start --arm "${ARM}" --gpu "${GPU}" --port "${PORT}" --out "${OUT}" || die "serve_arm.sh start failed"
+VLLM_API_KEY="${TB_MODEL_API_KEY}" "${ROOT}/bench/serve_arm.sh" start --arm "${ARM}" --gpu "${GPU}" --port "${PORT}" --out "${OUT}" --max-model-len "${CONTEXT_TOKENS}" || die "serve_arm.sh start failed"
 SERVE_META="${OUT}/serve_${TAG}.json"
 
 # ---- 2. the tunnel ----
@@ -219,17 +255,22 @@ log "tunnel ${URL} -> 127.0.0.1:${PORT} (bearer key required, verified end to en
 
 # ---- 3. harbor ----
 N_TASKS=66
+MODEL_INFO="{\"max_input_tokens\":${CONTEXT_TOKENS},\"max_output_tokens\":${MAX_OUTPUT_TOKENS}}"
 HARBOR_ARGS=(run -d "${DATASET}" -e modal -a "${AGENT}" -m "openai/${TAG}" --base-url "${URL}/v1" --api-key-name TB_MODEL_API_KEY
-  --effort "${EFFORT}" -k "${ATTEMPTS}" -n "${CONC}" -r "${RETRIES}" -o "${OUT}/jobs" --job-name "${JOB}" -y -q)
+  --effort "${EFFORT}" --ak enable_summarize=false --ak "model_info=${MODEL_INFO}" -c "${HARBOR_CFG}"
+  -k "${ATTEMPTS}" -n "${CONC}" -r "${RETRIES}" -o "${OUT}/jobs" --job-name "${JOB}" -y -q)
 if [[ "${LIMIT}" -gt 0 ]]; then HARBOR_ARGS+=(-l "${LIMIT}"); N_TASKS="${LIMIT}"; fi
 if [[ -n "${TASKS}" ]]; then IFS=',' read -ra TL <<< "${TASKS}"; for t in "${TL[@]}"; do HARBOR_ARGS+=(-i "${t}"); done; N_TASKS=0; fi
-"${PY}" -I - "${SERVE_META}" "${RUN_META}" "${DATASET}" "${AGENT}" "${EFFORT}" "${ATTEMPTS}" "${CONC}" "${LIMIT}" "${TASKS}" "${URL}" "${N_TASKS}" "${JOB_DIR}" "${RETRIES}" <<'PY'
+"${PY}" -I - "${SERVE_META}" "${RUN_META}" "${DATASET}" "${AGENT}" "${EFFORT}" "${ATTEMPTS}" "${CONC}" "${LIMIT}" "${TASKS}" "${URL}" "${N_TASKS}" "${JOB_DIR}" "${RETRIES}" "${CONTEXT_TOKENS}" "${MAX_OUTPUT_TOKENS}" "${HARBOR_CFG}" <<'PY'
 import json, sys
 from datetime import datetime, timezone
-serve, out, dataset, agent, effort, attempts, conc, limit, tasks, url, n_tasks, job_dir, retries = sys.argv[1:14]
+serve, out, dataset, agent, effort, attempts, conc, limit, tasks, url, n_tasks, job_dir, retries, ctx, max_out, cfg = sys.argv[1:17]
 m = json.load(open(serve))
 m.update({"dataset": dataset, "agent": agent, "effort": effort, "attempts": int(attempts), "concurrency": int(conc), "limit": int(limit), "retries": int(retries),
           "tasks": tasks or None, "n_tasks_expected": int(n_tasks), "tunnel_host": url.split("//", 1)[-1], "job_dir": job_dir,
+          "context_tokens": int(ctx), "max_output_tokens": int(max_out),
+          "agent_kwargs": {"enable_summarize": False, "model_info": {"max_input_tokens": int(ctx), "max_output_tokens": int(max_out)}},
+          "harbor_config": cfg, "override_error_policy": {"BadRequestError": {"has_valid_reward": True}},
           "run_started_utc": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")})
 json.dump(m, open(out, "w"), indent=1)
 PY

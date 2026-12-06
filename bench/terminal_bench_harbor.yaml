@@ -1,0 +1,12 @@
+# bench/terminal_bench_harbor.yaml -- the Harbor job-config layer bench/terminal_bench.sh passes with `harbor run -c`.
+#
+# The agent runs with context summarisation off, so a trial ends when its prompt fills the served 65,536-token window
+# (bench/terminal_bench.sh explains why). This vLLM build reports a prompt that goes beyond the window as "Input length ...
+# exceeds model's maximum context length", which Harbor maps to ContextLengthExceededError (policy: no retry, the sandbox is
+# verified as it stands, the reward is valid); a prompt that fills the window exactly leaves no room for output and is
+# reported as "max_tokens must be at least 1, got 0" instead -- a litellm BadRequestError, whose default policy marks the
+# reward invalid. Give that exact-fit case the policy of the context-length error. bench/terminal_bench.sh refuses to
+# write a summary if any BadRequestError in the job carries a different message (that would be a harness problem).
+override_error_policy:
+  BadRequestError:
+    has_valid_reward: true

@@ -246,49 +246,51 @@ screenshot of the model card's benchmark chart and clarifying the order of 05:08
 max tokens the actual max tokens for 35b which is ~32k" (the budget part of that order is the strict rule's 32,768).
 Part 1, the comparison against Qwen's published figures: for every benchmark of the Qwen/Qwen4-35B-A3B model card's
 chart that this study ran -- GPQA (published 86.9; run here as GPQA Diamond), HealthBench Professional (47.4),
-AutomationBench (57.9 for the AA variant; run here as the public set) and, since the author's order of 2026-12-06 ≈
-18:00 UTC, Terminal-Bench 4.1 (21.2, cited from Artificial Analysis; run here on the same 66 tasks through Harbor with
-the Terminus 2 agent, the sandboxes on Modal, §5; its cells read `pending` until each arm's run ends) -- the table and
-`results/chart.png` set Qwen's figure (transcribed into `scripts/make_results.py` `OFFICIAL_QWEN4_35B` from the chart
-image the card links, read 2026-12-06; the card states neither the precision of the evaluated checkpoint nor the
-harness, sampling or output budget) beside the stock model measured here under this study's own protocol (the FP8
-release, as in part 2; while the FP8 pass's run of a benchmark is still in progress, the BF16 run, flagged `BF16 run`
--- the FP8 pass queues AutomationBench after the reference sweeps: the stock's FP8 run finished 2026-12-06 10:09 UTC
-and the adapters' runs were in progress at this revision, so their cells read `pending` until they end) and the four
-adapter arms of each serving precision under the full protocol (pinned grader). Until 11:05 UTC the differences
-printed in the table and above the bars were to the stock measured here; on the author's order of 2026-12-06 ≈ 11:05
-UTC -- "I want the reference in the charts to be qwens figure not the stock regenerate the charts using this" -- the
-reference of the comparison is Qwen's published figure: every other bar and cell, the stock measured here included,
-prints its difference to that figure. The two protocols differ, so the stock's difference is the protocol gap and
-every adapter's difference carries it; an adapter's own effect is its cell minus the stock cell (both are printed).
-The strict table and chart_strict.png keep the stock FP8 release as their reference (Qwen publishes no figure for
-those suites) and the full-protocol charts keep each family's own stock. The nine benchmarks of that chart that this
-study did not run are listed with their published figures in the not-run section, and the full-protocol charts draw
-the published figure as a dashed bar on the three benchmarks. Part 2, the strict-scoring table of six suites for which
-the card publishes no figure -- LiveCodeBench v6 on the stratified 60 and on the hard 33, AIME 2024, AIME 2025,
-HumanEval+ direct, HumanEvalFix think -- plus a 6-suite macro row, with nine columns against one baseline: the stock
-model measured here on the official FP8 checkpoint (the order of 05:08 UTC: the model as released for serving; until
-then the table carried two stock columns, one per precision family), then this study's T=2 and T=3 adapters served on
-the BF16 base, the same with inference-time LoopCD, and the same four adapter columns served on the FP8 checkpoint;
-the table's notes state the BF16 snapshot's own figures under the same rule, for the like-for-like reading of the BF16
-columns. Every cell of part 2 is read by `scripts/make_results.py` `hub_table_data` from
-`scripts/study/rescore_strict.py`'s JSONs (`strict_rescore/rescore_bf16_arms.json`, `rescore_fp8_arms.json`;
-`scripts/study/strict_rescore.sh` writes both and the `results` stage of `run_adapter_study.sh` runs it before
-rendering): this study's own generation outputs scored under the strict rule (correct, stopped by itself, at most
-32,768 new tokens) on the fixed subsets, in percent. The full 12-benchmark table under this study's own scoring rule
-follows as "Full-protocol table". `results/chart_strict.png` draws part 2 exactly (author's answer of ≈ 02:30 UTC,
-"Yes, match the table"; redrawn in the idiom of a release chart on the author's orders of ≈ 04:10 and ≈ 05:00 UTC:
-`make_results.py` `render_hub_chart`, one panel per serving precision of the adapters (BF16, FP8), the macro first
-then the six suites, five bars per group in the order looped 2 passes, 2 passes + LoopCD, looped 3 passes, 3 passes +
-LoopCD, stock FP8, the score above every bar and the difference to stock FP8 above each looped bar, a pending cell
-drawn as the word); `results/chart.png` draws part 1 in the same idiom (`render_official_chart`: six bars per
-benchmark -- the four adapter arms, the stock measured here and, dashed, Qwen's published figure); the 12-benchmark
-charts of this study's own protocol are kept beside the full-protocol table (`results/chart_full_protocol.png`: the
-five arms served in BF16 against the BF16 stock; `chart_full_protocol_fp8.png`: the same five served on the FP8
-checkpoint; `chart_full_protocol_other_arms.png`: the GLM-style adapter and the two Rapid-MLX ablations against stock,
-both precisions). `hf_model_card.py` refuses to write a card while any cell of part 2 is pending. The launch artefacts
-(`scripts/study/launch_kit.py` → `results/launch/`: both tables as one image, a 16:9 summary card per serving
-precision with both parts, and the launch copy) are drawn from the same data.
+AutomationBench (57.9 for the AA variant; run here as the public set) and, since the author's orders of 2026-12-06 (≈
+18:00 and ≈ 20:00 UTC), Terminal-Bench 4.1 (21.2, cited from Artificial Analysis; run here on the same 66 tasks
+through Harbor with the Terminus 2 agent, the sandboxes on Modal, §5) and DeepSWE v1.1 (61.8, no source named; run
+here on the same 113 tasks through Pier with mini-swe-agent, the sandboxes on Modal, §5); their cells read `pending`
+until each arm's run ends -- the table and `results/chart.png` set Qwen's figure (transcribed into
+`scripts/make_results.py` `OFFICIAL_QWEN4_35B` from the chart image the card links, read 2026-12-06; the card states
+neither the precision of the evaluated checkpoint nor the harness, sampling or output budget) beside the stock model
+measured here under this study's own protocol (the FP8 release, as in part 2; while the FP8 pass's run of a benchmark
+is still in progress, the BF16 run, flagged `BF16 run` -- the FP8 pass queues AutomationBench after the reference
+sweeps: the stock's FP8 run finished 2026-12-06 10:09 UTC and the adapters' runs were in progress at this revision, so
+their cells read `pending` until they end) and the four adapter arms of each serving precision under the full protocol
+(pinned grader). Until 11:05 UTC the differences printed in the table and above the bars were to the stock measured
+here; on the author's order of 2026-12-06 ≈ 11:05 UTC -- "I want the reference in the charts to be qwens figure not
+the stock regenerate the charts using this" -- the reference of the comparison is Qwen's published figure: every other
+bar and cell, the stock measured here included, prints its difference to that figure. The two protocols differ, so the
+stock's difference is the protocol gap and every adapter's difference carries it; an adapter's own effect is its cell
+minus the stock cell (both are printed). The strict table and chart_strict.png keep the stock FP8 release as their
+reference (Qwen publishes no figure for those suites) and the full-protocol charts keep each family's own stock. The
+nine benchmarks of that chart that this study did not run are listed with their published figures in the not-run
+section, and the full-protocol charts draw the published figure as a dashed bar on the three benchmarks. Part 2, the
+strict-scoring table of six suites for which the card publishes no figure -- LiveCodeBench v6 on the stratified 60 and
+on the hard 33, AIME 2024, AIME 2025, HumanEval+ direct, HumanEvalFix think -- plus a 6-suite macro row, with nine
+columns against one baseline: the stock model measured here on the official FP8 checkpoint (the order of 05:08 UTC:
+the model as released for serving; until then the table carried two stock columns, one per precision family), then
+this study's T=2 and T=3 adapters served on the BF16 base, the same with inference-time LoopCD, and the same four
+adapter columns served on the FP8 checkpoint; the table's notes state the BF16 snapshot's own figures under the same
+rule, for the like-for-like reading of the BF16 columns. Every cell of part 2 is read by `scripts/make_results.py`
+`hub_table_data` from `scripts/study/rescore_strict.py`'s JSONs (`strict_rescore/rescore_bf16_arms.json`,
+`rescore_fp8_arms.json`; `scripts/study/strict_rescore.sh` writes both and the `results` stage of
+`run_adapter_study.sh` runs it before rendering): this study's own generation outputs scored under the strict rule
+(correct, stopped by itself, at most 32,768 new tokens) on the fixed subsets, in percent. The full 12-benchmark table
+under this study's own scoring rule follows as "Full-protocol table". `results/chart_strict.png` draws part 2 exactly
+(author's answer of ≈ 02:30 UTC, "Yes, match the table"; redrawn in the idiom of a release chart on the author's
+orders of ≈ 04:10 and ≈ 05:00 UTC: `make_results.py` `render_hub_chart`, one panel per serving precision of the
+adapters (BF16, FP8), the macro first then the six suites, five bars per group in the order looped 2 passes, 2 passes
++ LoopCD, looped 3 passes, 3 passes + LoopCD, stock FP8, the score above every bar and the difference to stock FP8
+above each looped bar, a pending cell drawn as the word); `results/chart.png` draws part 1 in the same idiom
+(`render_official_chart`: six bars per benchmark -- the four adapter arms, the stock measured here and, dashed, Qwen's
+published figure); the 12-benchmark charts of this study's own protocol are kept beside the full-protocol table
+(`results/chart_full_protocol.png`: the five arms served in BF16 against the BF16 stock;
+`chart_full_protocol_fp8.png`: the same five served on the FP8 checkpoint; `chart_full_protocol_other_arms.png`: the
+GLM-style adapter and the two Rapid-MLX ablations against stock, both precisions). `hf_model_card.py` refuses to write
+a card while any cell of part 2 is pending. The launch artefacts (`scripts/study/launch_kit.py` → `results/launch/`:
+both tables as one image, a 16:9 summary card per serving precision with both parts, and the launch copy) are drawn
+from the same data.
 
 ## 2. Data: self-distillation (the recorded recipe)
 
@@ -408,19 +410,19 @@ unchanged (`bench/common.py` clears both variables before every engine build, an
 ## 5. Evaluation
 
 Benchmarks: GPQA Diamond (198), HealthBench Professional (525 conversations, non-official grader), AutomationBench
-public, Terminal-Bench 4.1 (66 tasks, since 2026-12-06; the paragraph after the ablation arms), and nine reference
-suites (HumanEval+ direct/think, MBPP+ direct/think, HumanEvalFix, MMLU-Pro-500, LiveCodeBench v6, AIME 2024, AIME
-2025). Generation: `bench/run_arm_sweep.sh` (one engine = one topology; stock and adapters use identical prompts,
-seeds, caps and `VLLM_LOOPED_CD_OMEGA=0.0`). Every row stores the full completion. The LoopCD arms (§1) run through
-the same harness with a fifth arm field (`|cd_omega=<ω>,cd_ref=first`; `bench/common.py` `ArmSpec` / `activate_arm`):
-the engine starts with the arm's ω and reference pass, `activate_arm` sets ω for thinking-mode batches and 0 for the
-direct-answer suites (the reference suites run as two batches per LoopCD arm), and every summary and HealthBench row
-records `cd_omega` / `cd_ref`; AutomationBench's server is started with the same two variables, so the arm's ω applies
-to every generation it serves, and the run is refused unless the serve log shows the adapter loaded with that ω. The
-stock arm's generation runs (started 2026-12-05 in the earlier segment, no LLM involved) are kept and moved under
-`/dev/shm/bench/adapter_study/stock`; the loop arms are generated with the same harness after training. Every
-LLM-graded number is produced twice, by the pinned grader and by the second grader (GPT-5.4 low, §7), from the same
-responses.
+public, Terminal-Bench 4.1 (66 tasks) and DeepSWE v1.1 (113 tasks; both since 2026-12-06, the paragraphs after the
+ablation arms), and nine reference suites (HumanEval+ direct/think, MBPP+ direct/think, HumanEvalFix, MMLU-Pro-500,
+LiveCodeBench v6, AIME 2024, AIME 2025). Generation: `bench/run_arm_sweep.sh` (one engine = one topology; stock and
+adapters use identical prompts, seeds, caps and `VLLM_LOOPED_CD_OMEGA=0.0`). Every row stores the full completion. The
+LoopCD arms (§1) run through the same harness with a fifth arm field (`|cd_omega=<ω>,cd_ref=first`; `bench/common.py`
+`ArmSpec` / `activate_arm`): the engine starts with the arm's ω and reference pass, `activate_arm` sets ω for
+thinking-mode batches and 0 for the direct-answer suites (the reference suites run as two batches per LoopCD arm), and
+every summary and HealthBench row records `cd_omega` / `cd_ref`; AutomationBench's server is started with the same two
+variables, so the arm's ω applies to every generation it serves, and the run is refused unless the serve log shows the
+adapter loaded with that ω. The stock arm's generation runs (started 2026-12-05 in the earlier segment, no LLM
+involved) are kept and moved under `/dev/shm/bench/adapter_study/stock`; the loop arms are generated with the same
+harness after training. Every LLM-graded number is produced twice, by the pinned grader and by the second grader
+(GPT-5.4 low, §7), from the same responses.
 
 The Rapid-MLX ablation arms (§1) run through the same harness with the fifth arm field `|ple=off` (`abl_nople`) or
 `|qsa_budget=8192` (`abl_qsa8k`) on the stock model (`scripts/study/ablation_arm.sh sweep <nople|qsa8k>` →
@@ -475,6 +477,38 @@ are queued behind them. `scripts/make_results.py` reads the suite as `terminal_b
 it as the fourth row of the comparison against Qwen's figures; its length cell is mean output tokens per trial /
 errored trials.
 
+DeepSWE v1.1 (author's order of 2026-12-06 ≈ 20:00 UTC, verbatim: "no start DeepSWE as well", reversing the "Not now"
+of 19:55 UTC): the dataset `datacurve/deep-swe-1-1` (113 tasks, 91 repositories, five languages; downloaded from the
+Harbor registry to `/dev/shm/data/deepswe_1_1`, the count checked before every run) through Pier 0.3.1 (`uv tool
+install datacurve-pier`; Datacurve's Harbor fork, the harness behind every score on the public leaderboard, whose page
+states that all leaderboard scores were produced with Pier running mini-swe-agent on Modal and that pass rates are
+computed over the completed trials), agent mini-swe-agent pinned to 2.4.6 for every arm (`--ak version=2.4.6`,
+installed into the task image; the leaderboard names no version), model class auto = mini-swe-agent's
+`litellm_response` class for `openai/` models (the OpenAI Responses API of the vLLM server; the class Pier uses for
+the leaderboard's OpenAI-compatible models), `reasoning_effort xhigh`, sampling = the model's generation_config,
+65,536-token context, one attempt per task (`-k 1`: pass@1 over completed trials, the leaderboard's metric; the
+leaderboard does not state its attempts per task), concurrency 10, infrastructure retries 2, the dataset's own
+timeouts (agent 5,400 s; verifier 1,800 s in a separate fresh container that applies the collected `git diff` and runs
+the task's tests); reward 1 / 0; a trial whose agent timed out or exited non-zero is still verified and graded; a
+trial that ended without a reward is an error, excluded from the mean and counted. `bench/deepswe.sh` writes
+`deepswe_<arm>.summary.json` (pass@1 over graded trials with a 95% Wilson interval, the per-task mean, agent timeouts,
+non-zero exits, errors, agent seconds, output tokens) and refuses an incomplete or error-ridden job (fewer than 113
+tasks, trials ≠ tasks × attempts, more than max(1, trials/33) errors) unless `DS_ALLOW_INCOMPLETE=1`. The server,
+tunnel and key handling are Terminal-Bench's; the throwaway key and the tunnel URL reach Pier only as `OPENAI_API_KEY`
+/ `OPENAI_BASE_URL` / `OPENAI_API_BASE` in its own environment (Pier passes them into the agent sandbox and
+allow-lists the tunnel's host in the sandbox's egress proxy; the tasks otherwise run without network), with the real
+keys removed. mini-swe-agent has no context summarisation: a trial whose conversation fills the 65,536-token window
+ends there (vLLM caps each later output at the remaining room, three consecutive format errors end the run with
+`RepeatedFormatError` and an empty submission, and the verifier grades the sandbox as it stands) -- one context per
+trial. Smoke (2026-12-06 20:17-20:33 UTC, `_ds_smoke`, excluded from the results): one task (`abs-module-cache-flags`)
+through Pier on Modal against the running stock FP8 server: the Responses route worked end to end (47 calls, reasoning
+on every turn), the agent filled the window after 44 steps and exited `RepeatedFormatError`, and the verifier graded
+it 0 (F2P 0/20, P2P 3/3). Qwen's 61.8 names no source and the model is not on the public leaderboard, so the protocol
+behind the published figure is unknown; `make_results.py` reads the suite `deepswe_1_1` as the fifth row of the
+comparison against Qwen's figures (marker ¶), its cells `pending` until each arm's summary exists. The ten published
+arms run DeepSWE on Modal in per-GPU chains (`scripts/study/modal_chain.sh`: a job starts once no launcher names the
+GPU, `nvidia-smi` lists no compute process on it and its memory reads below 2,048 MiB twice 20 s apart).
+
 Grading — no verdict comes from Qwen4:
 
 | suite | verdict |
@@ -482,6 +516,7 @@ Grading — no verdict comes from Qwen4:
 | code suites, LiveCodeBench, HumanEvalFix | execution against the suites' tests (grader sandbox) |
 | AutomationBench | harness assertions over the simulated tool world's end state (no LLM verdict). The world's own ChatGPT tool and the Salesforce SOQL/SOSL fallbacks call the real OpenAI API (`gpt-5-mini` / `gpt-4o-mini` defaults; the agent may name the model), as the upstream README assumes; see §7 |
 | Terminal-Bench 4.1 | the task's own test suite, run by Harbor's verifier inside the sandbox after the agent finishes (reward 1 or 0; no LLM verdict); a trial whose sandbox failed is an error, excluded from the mean and counted |
+| DeepSWE v1.1 | the task's own test suite, run by Pier's verifier in a separate fresh container on the collected patch after the agent finishes (reward 1 or 0; no LLM verdict); a trial whose agent timed out or exited non-zero is still verified and graded; a trial that ended without a reward is an error, excluded from the mean and counted |
 | GPQA, MMLU-Pro, AIME | **The LLM grader reads off the final answer** (`bench/llm_answer_grade.py`: extraction only, never solving; a response whose `<think>` never closes has no answer), exact match with the gold key; the regex scorer's verdict is stored beside it and agreement is reported |
 | HealthBench Professional | **The LLM grader answers the simple-evals rubric template verbatim**, one call per rubric item (cap 16,384 tokens for reasoning + verdict), one re-sample with a different seed for an unreadable verdict; a rubric item still without a verdict counts as *not met* and is reported as `unparsed_grades` (`bench/healthbench_pro.py grade --grader llm`); every call's reasoning and verdict are stored |
 
@@ -1056,6 +1091,38 @@ tokens to the right) act per token. Files: `/dev/shm/bench/parity/*.json`; the d
   GPU 7 / 8108, loop_t2 GPU 1 / 8102, stock_fp8 GPU 0 / 8101, started 20 s apart; log `terminal_bench_wave1.log`);
   loopcd_t3_fp8 and the BF16 stock follow as GPUs free. Nothing of the first attempt enters any result.
 
+* **DeepSWE v1.1 ordered (2026-12-06 ≈ 20:00 UTC, verbatim "no start DeepSWE as well", reversing the "Not now" of
+  19:55 UTC).** Dataset downloaded 19:58 UTC (113 task directories, the count checked); `bench/deepswe.sh`,
+  `scripts/study/arm_specs.sh` and `scripts/study/modal_chain.sh` committed (44a1d14); the smoke (20:17-20:33 UTC, §5)
+  graded 0 after the agent filled the window; eight per-GPU chains started 20:23:35 UTC, each waiting for its GPU's
+  Terminal-Bench arm (GPU 0 `ds:stock_fp8 tb:stock`, GPU 1 `ds:loop_t2 ds:stock`, GPU 2 `ds:loop_t3 tb:loopcd_t3_fp8`,
+  GPU 3 `ds:loopcd_t2 ds:loopcd_t3_fp8`, GPUs 4-7 `ds:loopcd_t3` / `ds:loop_t2_fp8` / `ds:loop_t3_fp8` /
+  `ds:loopcd_t2_fp8`); `make_results.py` reads the suite as the fifth row of the comparison (d7411ad).
+
+* **Terminal-Bench wave found broken (2026-12-06 20:30-20:45 UTC); not stopped -- the author's word is required.** The
+  first finished trial (loop_t2, `vllm-deepseek-streaming`, 70 steps, 30 min) ended as `BadRequestError` ("max_tokens
+  must be at least 1, got 0": its prompt filled the 65,536-token window exactly) with an invalid reward, and 20 of the
+  72 trials in flight sat at 64-65.4k prompt tokens. Cause: Harbor's LiteLLM asks litellm's model registry for the
+  served model's context window; `openai/<arm>` is unknown to it, so Terminus 2 falls back to a 1,000,000-token
+  context and its proactive summarisation never fires; when vLLM rejects a prompt beyond the window ("exceeds model's
+  maximum context length"; 4,500 rejected requests across the eight servers by 20:45) Harbor raises
+  ContextLengthExceededError and Terminus 2's fallback summarisation unwinds nothing (it believes 939k tokens are
+  free), the full summary fails, the short summary succeeds, the next chat call fails again and the episode ends with
+  "Technical difficulties. Please continue with the task." -- 1,526 such cycles in the job logs by 20:45; a trial at
+  the wall thrashes until the dataset's 28,800-s agent timeout and produces nothing valid. Terminus 2 also counts
+  tokens with litellm's tiktoken-based counter, which undercounts Qwen4's tokenizer (47,124 against 51,995 on the
+  first trial's chat). The author was notified at 20:47 UTC. Fix prepared in `bench/terminal_bench.sh` (committed, not
+  yet run for an arm): the agent is told the served window (`--ak
+  model_info={"max_input_tokens":65536,"max_output_tokens":32768}`; checked offline, Terminus 2 then reports a
+  65,536-token context) and runs with context summarisation off (`--ak enable_summarize=false`): one 65,536-token
+  context per trial, a trial that fills it verified as it stands (reward valid, no retry) -- the budget notion of
+  mini-swe-agent on DeepSWE, independent of the arm's speed; summarisation on would run every unfinished trial to the
+  8-h timeout (198 × 8 h per arm), beyond this study's compute. `bench/terminal_bench_harbor.yaml` (`harbor run -c`)
+  gives the exact-fit `BadRequestError` the valid-reward policy of ContextLengthExceededError (checked offline through
+  Harbor's config loader), and the summary refuses a job in which a BadRequestError carries any other message. A
+  one-task smoke of the fix (`vllm-deepseek-streaming` against the running stock FP8 server, `_tb_smoke_fix`) started
+  20:52 UTC.
+
 ## 8. Limitations to state with the results
 
 One training run per adapter (no seed replication); the 48-row validation set makes `ckpt_best` a noisy choice among
@@ -1087,7 +1154,12 @@ run through Harbor with the Terminus 2 agent in Modal sandboxes, 3 attempts per 
 of the card's 21.2, states the three-attempt average but names neither its agent nor its sampling for 4.1, so the
 published figure and this study's share the task set and the attempt protocol, not necessarily the agent or the
 serving stack; each arm is one such run, one task is worth 1.5 points, and the agent's wall-clock inside the dataset's
-timeouts depends on the tunnel's latency and the server's load at concurrency 10.
+timeouts depends on the tunnel's latency and the server's load at concurrency 10. DeepSWE v1.1 is run through Pier
+with mini-swe-agent 2.4.6 at one attempt per task under a 65,536-token window with no context summarisation; the
+leaderboard Datacurve publishes names neither its attempts per task nor its mini-swe-agent version, its models are
+served with their full contexts, and this model is not on it, so the card's 61.8 and this study's share the task set
+and the harness family, not necessarily the protocol; one task is worth 0.9 points and a 95% Wilson interval over 113
+trials spans about ±9 points around 50%.
 
 ## 9. Results
 
