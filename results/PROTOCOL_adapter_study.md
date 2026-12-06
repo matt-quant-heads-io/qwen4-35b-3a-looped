@@ -919,32 +919,44 @@ tokens to the right) act per token. Files: `/dev/shm/bench/parity/*.json`; the d
   0.017 / 0.008 on BF16. Summary `summary_loop_t2_fp8.json`; the chain then started the queue: `stock_fp8` gpqa,hb,ref
   sweep on GPU 7 (port 8016) at 22:42:39 UTC.
 * **Reproduction of the released model card's protocol (question 23:36 UTC 2026-12-05; order "Yes" 00:01 UTC
-2026-12-06; design at the end of §1).** Implementation commit 44a50ad (the `kv=fp8` arm option with its `check_kv`
-engine gate and `kv_cache_dtype` provenance in every summary, `bench/author_protocol.py`,
-`scripts/study/author_protocol.sh`, `tests/test_author_protocol_cpu.py`; the AutomationBench scripts refuse `kv=fp8`,
-which they do not serve), installed in the main checkout and pushed at 00:21 UTC; the CPU tests pass.
-`author_protocol.sh prepare` (00:21 UTC, the only step with network access, for the BFCL v3 files): every suite loads
-at the card's size (164 / 120 / 80 / 164 / 60 / 30 / 30 / 33; the stratified 60 draws 15 easy / 18 medium / 27 hard,
-the 33 hard ids are all in `test6.jsonl`, 8 medium / 25 hard), the released adapter at
-`/dev/shm/hf/ref_adapter/ckpt_best_alesha_v3.safetensors` is byte-identical to the Hub file (sha256 `cd1328a2…`,
-version 3, step 40, T_max 3; the trainer-format `ckpt_best.safetensors` of the same repo differs in eight workspace
-tensors and is not used), harness sha256 `3a124757…`; `prepare.json`. Re-scoring
-(`scripts/study/rescore_author_cap.py`, 00:31 UTC; its 60-problem draw matches the harness's ids in `prepare.json`):
-figures in RESULTS.md ("The released model card's protocol"). The run is queued behind the FP8 pass: a scratchpad
-helper takes the first GPU whose memory drops below 1 GB (the FP8 chain is paused for the seconds it takes to reserve
-it; nothing running is stopped), then `author_protocol.sh run GPU=<g>`: smoke first (the T=3 engine on the FP8
-checkpoint with the FP8 KV cache and the released adapter, `check_base` + `check_kv` + the adapter's sha256, two
-greedy prompts; nothing is queued if it fails), then the arms in the order stock, T=3, stock with BF16 KV cache, T=3 +
-CD 0.15, T=2, T=2 + CD 0.20, d=1 control, one engine per arm, logs `$LOGS/author_protocol_<tag>.log`;
-`author_protocol.sh report` prints the ours-vs-card table. Smoke evidence, GPU and times are recorded below when the
-run starts.
-* **loopcd_t2 AutomationBench (GPU 5, port 8010; finished 00:33:36 UTC 2026-12-06).** 309 / 600 tasks = 51.5 %
-  (average partial score 84.23 %; by domain, of 100 each: finance 60, hr 54, marketing 51, operations 59, sales 46,
-  support 39); 0 aborted, 0 with errors, 0 empty, 0 at the 50-step cap; mean 15.11 steps and 8,905 output tokens per
-  task, 17,500 tool calls; 20 in-world ChatGPT / Salesforce-LLM tool calls on the real OpenAI key, 0 key errors; 7.07
-  h. Against the main arms on the same 600 tasks: stock 318 (53.0 %), 2x 307 (51.17 %), 3x 303 (50.5 %) -- the LoopCD
-  2x arm sits inside the main arms' spread. Summary `automationbench_loopcd_t2.summary.json`; the remaining
-  AutomationBench runs (loopcd_t3 on GPU 0, glm_t2 on GPU 6, abl_nople on GPU 1, abl_qsa8k on GPU 3) continue.
+  2026-12-06; design at the end of §1).** Implementation commit 44a50ad (the `kv=fp8` arm option with its `check_kv`
+  engine gate and `kv_cache_dtype` provenance in every summary, `bench/author_protocol.py`,
+  `scripts/study/author_protocol.sh`, `tests/test_author_protocol_cpu.py`; the AutomationBench scripts refuse
+  `kv=fp8`, which they do not serve), installed in the main checkout and pushed at 00:21 UTC; the CPU tests pass.
+  `author_protocol.sh prepare` (00:21 UTC, the only step with network access, for the BFCL v3 files): every suite
+  loads at the card's size (164 / 120 / 80 / 164 / 60 / 30 / 30 / 33; the stratified 60 draws 15 easy / 18 medium / 27
+  hard, the 33 hard ids are all in `test6.jsonl`, 8 medium / 25 hard), the released adapter at
+  `/dev/shm/hf/ref_adapter/ckpt_best_alesha_v3.safetensors` is byte-identical to the Hub file (sha256 `cd1328a2…`,
+  version 3, step 40, T_max 3; the trainer-format `ckpt_best.safetensors` of the same repo differs in eight workspace
+  tensors and is not used), harness sha256 `3a124757…`; `prepare.json`. Re-scoring
+  (`scripts/study/rescore_author_cap.py`, 00:31 UTC; its 60-problem draw matches the harness's ids in `prepare.json`):
+  figures in RESULTS.md ("The released model card's protocol"). The run is queued behind the FP8 pass: a scratchpad
+  helper takes the first GPU whose memory drops below 1 GB (the FP8 chain is paused for the seconds it takes to
+  reserve it; nothing running is stopped), then `author_protocol.sh run GPU=<g>`: smoke first (the T=3 engine on the
+  FP8 checkpoint with the FP8 KV cache and the released adapter, `check_base` + `check_kv` + the adapter's sha256, two
+  greedy prompts; nothing is queued if it fails), then the arms in the order stock, T=3, stock with BF16 KV cache, T=3
+  + CD 0.15, T=2, T=2 + CD 0.20, d=1 control, one engine per arm, logs `$LOGS/author_protocol_<tag>.log`;
+  `author_protocol.sh report` prints the ours-vs-card table. Run: the GPU helper (scratchpad `claim_and_run.sh`; a GPU
+  counts as free only when its memory is below 1 GB, no sweep or AutomationBench process names it and the chain's last
+  job on it has exited, confirmed twice 15 s apart -- an earlier memory-only helper had mistaken a running sweep's
+  between-steps gap on GPU 2 for a free GPU at 00:33 UTC and failed harmlessly, after which the chain took GPU 5)
+  found GPU 6 free at 01:00:40 UTC after the glm_t2 AutomationBench run, paused the chain at 01:00:57, started
+  `author_protocol.sh run GPU=6` and resumed the chain at 01:01:10 once the smoke engine held the GPU. Smoke
+  (`author_protocol_smoke.log`): the T=3 engine built from the FP8 checkpoint in 46 s with vLLM resolving
+  `quantization=fp8` and `cache_dtype=fp8` (`check_base` and `check_kv` passed), the adapter's sha256 `cd1328a2…`
+  equal to the released file, two greedy LiveCodeBench prompts generated; `SMOKE PASSED` 01:01:55 UTC, then arm
+  `ap_stock` started at 01:01:55 (engine built in 34 s with the same evidence; its first suite, HumanEval+ direct,
+  127/164 = 77.44 %, the scorecard's own count for stock). A 1.3 GiB reservation process (scratchpad
+  `gpu6_reservation.log`) keeps GPU 6 above the chain scheduler's 1 GB free threshold between arms; engine builds take
+  `gpu_memory_utilization` 0.93 of the 95.1 GB total and are unaffected by it. Engine evidence in every summary: vLLM
+  `0.1.dev26393+gf247de72b`, NVIDIA RTX PRO 6000 Blackwell Server Edition, 95.1 GB. * **loopcd_t2 AutomationBench (GPU
+  5, port 8010; finished 00:33:36 UTC 2026-12-06).** 309 / 600 tasks = 51.5 % (average partial score 84.23 %; by
+  domain, of 100 each: finance 60, hr 54, marketing 51, operations 59, sales 46, support 39); 0 aborted, 0 with
+  errors, 0 empty, 0 at the 50-step cap; mean 15.11 steps and 8,905 output tokens per task, 17,500 tool calls; 20
+  in-world ChatGPT / Salesforce-LLM tool calls on the real OpenAI key, 0 key errors; 7.07 h. Against the main arms on
+  the same 600 tasks: stock 318 (53.0 %), 2x 307 (51.17 %), 3x 303 (50.5 %) -- the LoopCD 2x arm sits inside the main
+  arms' spread. Summary `automationbench_loopcd_t2.summary.json`; the remaining AutomationBench runs (loopcd_t3 on GPU
+  0, glm_t2 on GPU 6, abl_nople on GPU 1, abl_qsa8k on GPU 3) continue.
 
 ## 8. Limitations to state with the results
 
