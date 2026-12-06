@@ -1,0 +1,28 @@
+{
+ "kind": "aime",
+ "rows": "/dev/shm/bench/adapter_study/abl_nople/ref_suites_gpt54low/aime_2024_official_abl_nople.jsonl",
+ "n": 30,
+ "llm_correct": 13,
+ "llm_acc_pct": 43.33,
+ "prog_correct": 13,
+ "prog_acc_pct": 43.33,
+ "agreement": 30,
+ "no_final_section": 11,
+ "llm_no_answer": 0,
+ "unparsed_or_failed_calls": 0,
+ "grader": {
+  "model": "openai/gpt-5.4",
+  "provider": "OpenAI",
+  "effort": "low",
+  "role": "final-answer extraction only; gold comparison is exact match"
+ },
+ "api": {
+  "calls": 19,
+  "failed": 0,
+  "cost_usd": 0.0661,
+  "prompt_tokens": 22046,
+  "completion_tokens": 731,
+  "reasoning_tokens": 115
+ },
+ "finished_utc": "2026-12-06T08:31:00Z"
+}

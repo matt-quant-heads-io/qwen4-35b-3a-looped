@@ -1852,7 +1852,6 @@ OFFICIAL_GROUP = {   # suite -> (group label, sub-label) under the bars of the c
     "healthbench_professional": ("HealthBench Professional", "525 conversations · grader differs†"),
     "automationbench_public": ("AutomationBench", "AA variant published · public set here‡"),
 }
-FP8_PASS_NOT_RUN = {"automationbench_public": "not in the FP8 pass"}   # the FP8 serving pass runs GPQA, HealthBench and the reference suites only
 
 
 def _esc(s: str) -> str:
@@ -2148,8 +2147,8 @@ def _arm_flag(suite: str, s: Optional[dict]) -> str:
 def official_comparison_data(bf16: Dict[Tuple[str, str], dict], fp8: Dict[Tuple[str, str], dict], second: Optional[Dict[Tuple[str, str], dict]] = None,
                              fp8_second: Optional[Dict[Tuple[str, str], dict]] = None) -> Dict[str, Any]:
     """The published comparison against Qwen's figures: for every benchmark of the model card's chart that this study ran, Qwen's
-    published figure, the stock model measured here (the FP8 release, as in the strict table; the BF16 run where the FP8 pass did not
-    run the suite) and the four adapter arms of each serving precision under this study's own protocol (full-protocol scores, pinned
+    published figure, the stock model measured here (the FP8 release, as in the strict table; the BF16 run, flagged, while the FP8
+    pass's run of the suite is still in progress) and the four adapter arms of each serving precision under this study's own protocol (full-protocol scores, pinned
     grader; per cell a flag as in protocol_groups).  bf16: the (suite, arm) summaries of the BF16 arms (stock, loop_t2, loop_t3,
     loopcd_t2, loopcd_t3); fp8: those of the FP8 arms; second / fp8_second: the second grader's summaries, quoted in the notes."""
     second, fp8_second = second or {}, fp8_second or {}
@@ -2171,7 +2170,7 @@ def official_comparison_data(bf16: Dict[Tuple[str, str], dict], fp8: Dict[Tuple[
                 vals[k] = score_of(s)
                 if (f := _arm_flag(suite, s)):
                     flags[k] = f
-                if s is None and not (family == "fp8" and suite in FP8_PASS_NOT_RUN):
+                if s is None:
                     pending.append(f"{flab} {k} / {label}")
             fams[family] = {"values": vals, "flags": flags}
         if st is None:
@@ -2194,7 +2193,7 @@ def _stocks(r: Dict[str, Any]) -> str:
 
 def official_groups(data: Dict[str, Any], family: str) -> List[Dict[str, Any]]:
     """One group per benchmark of the comparison: the family's four adapter arms, the stock measured here and Qwen's published figure
-    (keys t2 / cd2 / t3 / cd3 / stock / published); a benchmark the FP8 pass does not run keeps only its stock and published bars."""
+    (keys t2 / cd2 / t3 / cd3 / stock / published); a cell the FP8 pass has not produced yet is None and draws as pending."""
     groups = []
     for r in data["rows"]:
         lab, sub = OFFICIAL_GROUP.get(r["suite"], (_short(r["label"]), ""))
@@ -2203,12 +2202,8 @@ def official_groups(data: Dict[str, Any], family: str) -> List[Dict[str, Any]]:
         if r["stock_flag"]:
             g["flags"]["stock"] = r["stock_flag"]
         extra = ["stock: BF16 run"] if r["stock_src"] == "bf16" else []
-        if family == "fp8" and r["suite"] in FP8_PASS_NOT_RUN:
-            sub = sub.split(" · ")[-1]                       # room for the two notes: the published figure's variant is in the table
-            extra.append(FP8_PASS_NOT_RUN[r["suite"]])
-        else:
-            g["values"].update(f["values"])
-            g["flags"].update(f["flags"])
+        g["values"].update(f["values"])
+        g["flags"].update(f["flags"])
         g["sub"] = " · ".join([x for x in [sub] + extra if x])
         groups.append(g)
     return groups
@@ -2230,7 +2225,7 @@ def official_markdown(data: Dict[str, Any]) -> str:
             for k in ("t2", "t3", "cd2", "cd3"):
                 v = f["values"].get(k)
                 if v is None:
-                    cells.append("not run" if (fam == "fp8" and r["suite"] in FP8_PASS_NOT_RUN) else "pending")
+                    cells.append("pending")
                 else:
                     cells.append(f"{v:.1f}{f['flags'].get(k, '')}" + ("" if r["stock"] is None else f" ({v - r['stock']:+.1f})"))
         rows.append([r["label"]] + cells)
@@ -2245,15 +2240,15 @@ def official_markdown(data: Dict[str, Any]) -> str:
              f"image {src['chart']}, read {src['read']}; the FP8 checkpoint's card embeds the same chart). The card states neither the precision of the evaluated "
              "checkpoint nor the harness, sampling or output budget behind the figures, and cites AutomationBench-AA from Artificial Analysis: these figures are "
              "Qwen's, not measurements of this study, and they are transcribed, not re-run. **stock, measured here**: the unmodified stock model under this study's own "
-             "protocol -- the official FP8 checkpoint `Qwen/Qwen4-35B-A3B-FP8` (the baseline of the strict table below), or the BF16 snapshot where the FP8 pass did not "
-             f"run the suite (AutomationBench); both snapshots: {stocks} (BF16 / FP8). The gap between a published figure and the stock measured here is the difference "
+             "protocol -- the official FP8 checkpoint `Qwen/Qwen4-35B-A3B-FP8` (the baseline of the strict table below), or, flagged `BF16 run`, the BF16 snapshot "
+             f"while the FP8 pass's run of a benchmark is still in progress; both snapshots: {stocks} (BF16 / FP8). The gap between a published figure and the stock measured here is the difference "
              "between the two protocols, not a property of the adapters: GPQA is published as \"GPQA\" and run here as GPQA Diamond (198 questions, thinking xhigh, "
              f"32,768-token cap, the final answer read by {JUDGE_LABEL}); HealthBench Professional is the public set (525 conversations) graded here by {JUDGE_LABEL} on the "
              f"simple-evals rubric template, thinking high, 16,384-token cap{sg}; AutomationBench-AA is Artificial Analysis's private variant, this study ran the public "
              "set (600 tasks in 6 domains, `api` toolset, step cap 50). **The adapter columns** are the full-protocol scores of this study's adapters (pinned grader) "
              "served in BF16 and in FP8 -- 2x / 3x: one adapter per depth, trained and served at that depth; + LoopCD: the same adapters with inference-time "
              "LoopCD-Hidden -- and in parentheses the difference to the stock measured here, never to Qwen's figure. `*`: regex-read score, the LLM read is pending; "
-             "`⚠`: partial run; `pending`: not graded yet; `not run`: the FP8 pass does not run AutomationBench. The nine benchmarks of the card's chart that this study "
+             "`⚠`: partial run; `pending`: not run or not graded yet. The nine benchmarks of the card's chart that this study "
              "did not run are listed with their published figures under \"Benchmarks deliberately not run\". The chart `chart.png` draws this table (one panel per "
              "serving precision of the adapters; the dashed bar is Qwen's figure, the differences above the looped bars are to the stock measured here).")
     return table + "\n\n" + notes + "\n"
@@ -2294,7 +2289,7 @@ def render_official_chart(data: Dict[str, Any], out_svg: Path, out_png: Path, *,
         subtitle=f"Qwen4-35B-A3B's published scores (its model card's chart, read {src['read']}) beside this study's runs of the same benchmarks: the stock model measured "
                  "here under the adapters' own protocol, then the adapters at 2 and 3 passes, with and without LoopCD · one run per cell",
         notes=("Dashed bar: Qwen's published figure (Qwen's own harness; the card states neither precision nor budget) -- no difference is printed against it. Stock, measured here: "
-               "the unmodified official FP8 checkpoint under this study's protocol (AutomationBench: the BF16 run; the FP8 pass does not run it). Above each looped bar: its "
+               "the unmodified official FP8 checkpoint under this study's protocol (the BF16 run, flagged, while a benchmark's FP8 run is still in progress). Above each looped bar: its "
                "difference to the stock measured here, in points.",
                f"Protocol here: GPQA = GPQA Diamond, 198 questions, thinking xhigh, 32k cap, final answer read by {JUDGE_SHORT}; † HealthBench Professional: 525 public "
                f"conversations, simple-evals rubric template graded by {JUDGE_SHORT} (non-official grader), thinking high, 16k cap; ‡ AutomationBench: the public set, "

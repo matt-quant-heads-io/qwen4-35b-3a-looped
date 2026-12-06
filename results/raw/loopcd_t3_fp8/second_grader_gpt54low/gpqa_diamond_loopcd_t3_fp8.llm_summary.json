@@ -1,0 +1,28 @@
+{
+ "kind": "gpqa",
+ "rows": "/dev/shm/bench/adapter_study/loopcd_t3_fp8/gpqa_diamond_gpt54low/gpqa_diamond_loopcd_t3_fp8.jsonl",
+ "n": 198,
+ "llm_correct": 160,
+ "llm_acc_pct": 80.81,
+ "prog_correct": 165,
+ "prog_acc_pct": 83.33,
+ "agreement": 193,
+ "no_final_section": 17,
+ "llm_no_answer": 0,
+ "unparsed_or_failed_calls": 0,
+ "grader": {
+  "model": "openai/gpt-5.4",
+  "provider": "OpenAI",
+  "effort": "low",
+  "role": "final-answer extraction only; gold comparison is exact match"
+ },
+ "api": {
+  "calls": 181,
+  "failed": 0,
+  "cost_usd": 0.4225,
+  "prompt_tokens": 142088,
+  "completion_tokens": 4486,
+  "reasoning_tokens": 252
+ },
+ "finished_utc": "2026-12-06T08:29:33Z"
+}

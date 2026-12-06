@@ -1,0 +1,28 @@
+{
+ "kind": "mmlu_pro",
+ "rows": "/dev/shm/bench/adapter_study/loopcd_t2_fp8/ref_suites_gpt54low/mmlu_pro_500_loopcd_t2_fp8.jsonl",
+ "n": 500,
+ "llm_correct": 410,
+ "llm_acc_pct": 82.0,
+ "prog_correct": 413,
+ "prog_acc_pct": 82.6,
+ "agreement": 497,
+ "no_final_section": 6,
+ "llm_no_answer": 0,
+ "unparsed_or_failed_calls": 0,
+ "grader": {
+  "model": "openai/gpt-5.4",
+  "provider": "OpenAI",
+  "effort": "low",
+  "role": "final-answer extraction only; gold comparison is exact match"
+ },
+ "api": {
+  "calls": 494,
+  "failed": 0,
+  "cost_usd": 0.9109,
+  "prompt_tokens": 290330,
+  "completion_tokens": 12336,
+  "reasoning_tokens": 1107
+ },
+ "finished_utc": "2026-12-06T07:01:08Z"
+}

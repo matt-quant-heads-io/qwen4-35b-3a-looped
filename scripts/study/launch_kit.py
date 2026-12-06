@@ -81,7 +81,7 @@ def table_block(out: List[str], y: float, *, title: str, subtitle: str, cols: Li
         out.append(f'<text x="{left + 8}" y="{y}" font-family="{MR.FONT_SANS}" font-size="13" font-weight="{700 if rule else 600}" fill="{Q["ink"]}">{MR._esc(lab)}</text>')
         for j, (text, small, col, weight, small_col) in enumerate(cells):
             x = left + label_w + j * cw + cw / 2
-            size = 11.5 if text in ("pending", "not run") else 13.5
+            size = 11.5 if text == "pending" else 13.5
             out.append(f'<text x="{x:.1f}" y="{y}" text-anchor="middle" font-family="{MR.FONT_SANS}" font-size="{size}" font-weight="{weight}" fill="{col}">{MR._esc(text)}</text>')
             if small:
                 out.append(f'<text x="{x:.1f}" y="{y + 11}" text-anchor="middle" font-family="{MR.FONT_SANS}" font-size="10" font-weight="600" fill="{small_col}">{MR._esc(small)}</text>')
@@ -110,7 +110,7 @@ def official_table(official: Dict[str, Any], *, W_: int, left: int) -> Tuple[Lis
                 v = f["values"].get(k)
                 col = Q["t2_text"] if "2x" in lab else Q["t3_text"]
                 if v is None:
-                    cells.append(("not run" if (fam == "fp8" and r["suite"] in MR.FP8_PASS_NOT_RUN) else "pending", None, Q["sub"], 400, Q["sub"]))
+                    cells.append(("pending", None, Q["sub"], 400, Q["sub"]))
                 else:
                     d = None if st is None else v - st
                     cells.append((f"{v:.1f}{f['flags'].get(k, '')}", None if d is None else f"{d:+.1f}", col, 700, delta_colour(d)))
@@ -119,8 +119,8 @@ def official_table(official: Dict[str, Any], *, W_: int, left: int) -> Tuple[Lis
     stocks = "; ".join(f"{MR._short(r['label'])} {MR._stocks(r)}" for r in official["rows"])
     foot = [l for s_ in (
         f"Qwen's published figure: Qwen4-35B-A3B's score in its model card's benchmark chart (read {src['read']}; Qwen's own harness, precision and budget not stated; AutomationBench-AA "
-        "cited from Artificial Analysis) -- transcribed, not re-run. Stock, measured here: the unmodified official FP8 checkpoint under this study's protocol (AutomationBench: the "
-        f"BF16 run, the FP8 pass does not run it); both snapshots: {stocks} (BF16 / FP8). The gap to the published figure is the protocol difference, not the adapters.",
+        "cited from Artificial Analysis) -- transcribed, not re-run. Stock, measured here: the unmodified official FP8 checkpoint under this study's protocol (the BF16 run, "
+        f"flagged, while a benchmark's FP8 run is still in progress); both snapshots: {stocks} (BF16 / FP8). The gap to the published figure is the protocol difference, not the adapters.",
         "Protocol here: GPQA = GPQA Diamond, 198 questions, thinking xhigh, 32k cap, final answer read by the LLM grader; † HealthBench Professional: the public set, 525 conversations, "
         "simple-evals rubric template, non-official LLM grader, thinking high, 16k cap; ‡ AutomationBench: the public set (600 tasks, 6 domains), not the AA variant. Small print under "
         "each adapter value: difference to the stock measured here, points. * regex-read score (LLM read pending) · ⚠ partial run.")
