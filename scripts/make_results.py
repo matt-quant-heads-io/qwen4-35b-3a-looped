@@ -26,7 +26,8 @@ three non-agentic benchmarks of that chart this study ran -- one panel per servi
 benchmark (looped 2 passes, 2 passes + LoopCD, looped 3 passes, 3 passes + LoopCD, and Qwen's figure as a dashed bar) with the difference
 to Qwen's figure above every adapter bar; the stock model measured here is not drawn and no chart draws the two agentic suites (author's
 order of 2026-12-06 ≈ 22:40 UTC; CHART_OMIT_SUITES, stock_note: the stock figures stand in the notes as the protocol gap, and the tables
-keep the stock column and the agentic rows); results/chart_strict.png draws the strict six-suite table the same
+keep the stock column; the two agentic suites are withheld from the tables too while WITHHELD_SUITES names them, the
+author's order of ≈ 23:00 UTC); results/chart_strict.png draws the strict six-suite table the same
 way (five bars per group, stock = the official FP8 checkpoint, the one baseline of that table); results/chart_full_protocol.png is this
 study's own protocol (12 benchmarks x the five BF16 arms against the BF16 stock, two rows), results/chart_full_protocol_fp8.png the same
 five arms served from the FP8 checkpoint, and results/chart_full_protocol_other_arms.png the GLM-style adapter and the two ablations
@@ -136,13 +137,21 @@ SECOND_GRADER = "gpt54low"
 SG = GRADER_PROFILES[SECOND_GRADER]
 
 # (suite key, short label, protocol note).  Keys are the `suite` strings the harnesses write.
-CHART_BENCHMARKS: List[Tuple[str, str, str]] = [
+ALL_CHART_BENCHMARKS: List[Tuple[str, str, str]] = [
     ("gpqa_diamond", "GPQA Diamond", "198 Q, thinking xhigh, 32k cap, final answer read by the LLM grader"),
     ("healthbench_professional", "HealthBench Professional †", "525 examples, thinking high, 16k cap, LLM rubric grader (non-official)"),
     ("automationbench_public", "AutomationBench (public) ‡", "600 tasks, api toolset, xhigh, step cap 50, unseeded sampling"),
     ("terminal_bench_4_1", "Terminal-Bench 4.1 §", "66 tasks through Harbor, Terminus 2 agent (no context summarisation), 3 attempts per task, reasoning xhigh, one 64k context per trial, sandboxes on Modal"),
     ("deepswe_1_1", "DeepSWE v1.1 ¶", "113 tasks through Pier, mini-swe-agent 2.4.6, 1 attempt per task (pass@1), reasoning xhigh, one 64k context per trial, sandboxes on Modal"),
 ]
+# The two agentic suites are withheld from every artefact for now -- author's orders of 2026-12-06: ≈ 22:40 UTC ("remove the stock plot from the
+# graphs just compare to Qwen's published figure" remove terminal and deepSWE") for the graphs, ≈ 23:00 UTC ("remove all of this shit for now:" with
+# the two pending rows of the headline table pasted) for the tables.  While WITHHELD_SUITES names a suite, load_summaries() drops its summaries,
+# so no table, section, chart, raw copy or launch artefact carries it; its published figure stays in the not-run record with a note, its runs
+# continue, and the protocol keeps its paragraphs.  Empty the tuple to report it again (the code paths are unchanged).  CHART_BENCHMARKS is the
+# reported list; ALL_CHART_BENCHMARKS the full one.
+WITHHELD_SUITES: Tuple[str, ...] = ("terminal_bench_4_1", "deepswe_1_1")
+CHART_BENCHMARKS: List[Tuple[str, str, str]] = [b for b in ALL_CHART_BENCHMARKS if b[0] not in WITHHELD_SUITES]
 # Reference suites: "{cap}" is filled from each suite's summary (`max_tokens`).
 REF_SUITES: List[Tuple[str, str, str]] = [
     ("humaneval_plus_direct", "HumanEval+ (direct)", "greedy, no thinking, {cap} cap, execution"),
@@ -166,9 +175,15 @@ AGENTIC_SUITES = ("terminal_bench_4_1", "deepswe_1_1")   # agent harnesses in Mo
 # The graphs (author's order of 2026-12-06 ≈ 22:40 UTC, verbatim: "remove the stock plot from the graphs just compare to Qwen's published figure"
 # remove terminal and deepSWE"): the comparison against Qwen's figures (chart.png, the launch kit's table image and summary cards) draws the
 # adapter arms against Qwen's published figure alone -- no bar for the stock model measured here (stock_note() states its figures as the
-# protocol gap; the tables of RESULTS.md keep the stock column) -- and no chart draws these two suites (their rows stay in the tables and
-# the protocol; the launch kit leaves them out of every artefact).
+# protocol gap; the tables of RESULTS.md keep the stock column) -- and no chart draws these two suites whatever the tables carry (the tables
+# kept their rows until the ≈ 23:00 UTC order withheld them too: WITHHELD_SUITES above; the launch kit leaves them out of every artefact).
 CHART_OMIT_SUITES = AGENTIC_SUITES
+
+
+def charted(rows: List[Tuple[str, str, str]]) -> List[Tuple[str, str, str]]:
+    """The benchmark rows the charts draw: those outside CHART_OMIT_SUITES."""
+    return [r for r in rows if r[0] not in CHART_OMIT_SUITES]
+
 SKIP_DIR_PREFIXES = ("smoke", "run1_", "_", "strict_rescore")   # smoke tests, superseded runs kept for the record, caches, the re-scoring JSONs (their own section)
 
 # The recipe recorded in the vendored code (third_party/loopedqwen/scripts/runpod_qwen4_35b_smart.py @ 33bc0da), run by
@@ -181,7 +196,8 @@ TRAIN_FLAGS = ("core L12..27, mixers L15/19/23/27 (`--mixer-source core_exit`), 
 NOT_RUN_FALLBACK = f"""\
 * VideoIndex v1.1 — removed from scope by the user (data deleted).
 * NL2Repo, APEX-Agents v1.1 — need Docker/container sandboxes this unprivileged container cannot run.
-  (Terminal-Bench 4.1 and DeepSWE v1.1 are run since 2026-12-06 with their sandboxes on Modal — see the headline table.)
+  (Terminal-Bench 4.1 and DeepSWE v1.1 are being run since 2026-12-06 with their sandboxes on Modal; their rows are withheld from this document
+  for now -- author's order of 2026-12-06 ≈ 23:00 UTC -- and return with their results on the author's word.)
 * Work360, AA-Briefcase Elo, FrontierCode-AA 2.0, Chartography, AutomationBench-AA — private harnesses
   / gated; not reproducible outside their owners. (Public AutomationBench is the substitute.)
 * HealthBench Professional is run with a non-official grader ({JUDGE_SHORT} over the published rubric)."""
@@ -246,6 +262,7 @@ def load_summaries(bench: Path, arms: Sequence[str], quiet_skip: Sequence[str] =
     without a note (they belong to another arm set that is loaded separately)."""
     found: Dict[Tuple[str, str], dict] = {}
     problems: List[str] = []
+    withheld: set = set()
     if not bench.is_dir():
         print(f"[results] WARNING: bench dir {bench} does not exist")
         return found, problems
@@ -263,6 +280,9 @@ def load_summaries(bench: Path, arms: Sequence[str], quiet_skip: Sequence[str] =
                 print(f"[results] skipping {p} (arm {arm!r} not in {list(arms)})")
             continue
         suite = s.get("suite") or stem[: -(len(arm) + 1)]
+        if suite in WITHHELD_SUITES:                      # withheld from every artefact for now (author's order of 2026-12-06 ≈ 23:00 UTC)
+            withheld.add(suite)
+            continue
         if s.get("acc_pct") is None and s.get("score_pct") is None:
             print(f"[results] WARNING: {p} has neither acc_pct nor score_pct -- skipped")
             continue
@@ -305,6 +325,8 @@ def load_summaries(bench: Path, arms: Sequence[str], quiet_skip: Sequence[str] =
         ns = {arm: found[(suite, arm)].get("n") for arm in arms if (suite, arm) in found}
         if len(set(ns.values())) > 1:
             problems.append(f"`{suite}`: item counts differ across arms: " + ", ".join(f"{a} {n}" for a, n in ns.items()))
+    if withheld:
+        print(f"[results] withheld from every artefact (author's order of 2026-12-06 ≈ 23:00 UTC): summaries of {sorted(withheld)} left out")
     return found, problems
 
 
@@ -330,7 +352,7 @@ def score_of(s: Optional[dict]) -> Optional[float]:
 
 
 def benchmark_rows(summaries: Dict[Tuple[str, str], dict]) -> Tuple[List[Tuple[str, str, str]], List[Tuple[str, str, str]]]:
-    known = {k for k, _, _ in CHART_BENCHMARKS + REF_SUITES}
+    known = {k for k, _, _ in ALL_CHART_BENCHMARKS + REF_SUITES}   # a withheld suite is known, not an "extra" row
     extra = sorted({suite for (suite, _arm) in summaries} - known)
     refs = []
     for suite, label, note in REF_SUITES:
@@ -2064,7 +2086,7 @@ def render_protocol_chart(rows: List[Tuple[str, str, str]], summaries: Dict[Tupl
     """results/chart_full_protocol.png (BF16) and chart_full_protocol_fp8.png: the benchmarks of the full-protocol table outside
     CHART_OMIT_SUITES x the five published arms of one precision family (stock, 2 and 3 passes, each with and without LoopCD); summaries
     holds the (suite, arm) summaries of those arms."""
-    rows = [r for r in rows if r[0] not in CHART_OMIT_SUITES]   # the two agentic suites are in the table, not the charts (author's order of 2026-12-06 ≈ 22:40 UTC)
+    all_in, rows = rows, charted(rows)                            # the two agentic suites are drawn in no chart (author's order of 2026-12-06 ≈ 22:40 UTC)
     flab = HUB_FAMILIES[family][0]
     served = "BF16 (Qwen/Qwen4-35B-A3B)" if family == "bf16" else "the official FP8 checkpoint (Qwen/Qwen4-35B-A3B-FP8) with the same adapters, nothing retrained"
     svg = grouped_bars_svg(
@@ -2075,8 +2097,9 @@ def render_protocol_chart(rows: List[Tuple[str, str, str]], summaries: Dict[Tupl
         notes=("Looped 2 / 3 passes: two isolated adapters (T=2, T=3; entry + 4 mixers, no LoRA) on the unchanged stock weights, the same self-distilled data, recipe, base and sampling · "
                "+ LoopCD: the same adapters with inference-time LoopCD-Hidden (ω 0.20 at 2 passes, 0.15 at 3; nothing retrained) · above each non-stock bar: its difference to stock in points.",
                PUBLISHED_NOTE,
-               f"† HealthBench: non-official grader ({JUDGE_SHORT}) · ‡ AutomationBench: public Zapier set, not AutomationBench-AA · Terminal-Bench 4.1 and DeepSWE v1.1: "
-               "in the full-protocol table of RESULTS.md, not drawn · pending: the cell is not measured yet "
+               f"† HealthBench: non-official grader ({JUDGE_SHORT}) · ‡ AutomationBench: public Zapier set, not AutomationBench-AA"
+               + (" · Terminal-Bench 4.1 and DeepSWE v1.1: in the full-protocol table of RESULTS.md, not drawn" if len(all_in) > len(rows) else "")
+               + " · pending: the cell is not measured yet "
                "(its sweep or its grading still runs) · * after a value: regex-read score, the LLM read of that arm's answers is still pending · ⚠ after a value: partial run."),
         footer_left=PROTOCOL_FOOTER, footer_right=f"results/RESULTS.md · commit {git_rev()}",
     )
@@ -2087,7 +2110,7 @@ def render_other_arms_chart(rows: List[Tuple[str, str, str]], summaries: Dict[Tu
     """results/chart_full_protocol_other_arms.png: the benchmarks of the full-protocol table outside CHART_OMIT_SUITES x the GLM-style
     adapter, the two Rapid-MLX ablations and stock, one panel per precision family (the FP8 panel fills in as its sweeps finish); summaries
     holds the (suite, arm) summaries of those arms."""
-    rows = [r for r in rows if r[0] not in CHART_OMIT_SUITES]   # the two agentic suites are in the table, not the charts (author's order of 2026-12-06 ≈ 22:40 UTC)
+    all_in, rows = rows, charted(rows)                            # the two agentic suites are drawn in no chart (author's order of 2026-12-06 ≈ 22:40 UTC)
     panels = [{"title": HUB_PANEL["bf16"][0], "sub": "Qwen/Qwen4-35B-A3B", "groups": protocol_groups(rows, summaries, OTHER_FAMILIES["bf16"])},
               {"title": HUB_PANEL["fp8"][0], "sub": "the official Qwen/Qwen4-35B-A3B-FP8 checkpoint, the same adapter and switches, nothing retrained",
                "groups": protocol_groups(rows, summaries, OTHER_FAMILIES["fp8"])}]
@@ -2313,14 +2336,21 @@ def official_markdown(data: Dict[str, Any], *, launch: bool = False) -> str:
                    "DeepSWE v1.1 is run here on the same 113 tasks (datacurve/deep-swe-1-1 through Pier, Datacurve's Harbor fork and the harness behind the public "
                    "leaderboard, the sandboxes on Modal) with mini-swe-agent 2.4.6, one attempt per task (the leaderboard's pass@1), reasoning xhigh, one 65,536-token context per trial (the agent has no summarisation) "
                    "-- the card names no source for its DeepSWE figure and the model is not on the public leaderboard, so the protocol behind the published figure is unknown")
+    if not any(r["suite"] in AGENTIC_SUITES for r in data["rows"]):
+        gap_agentic = ""                                                  # the agentic rows are withheld (WITHHELD_SUITES)
+    withheld_labels = [OFFICIAL_BY_SUITE[s]["label"] for s in WITHHELD_SUITES if s in OFFICIAL_BY_SUITE]
+    withheld_txt = ("" if not withheld_labels else
+                    f", as are the {NUM_WORDS.get(len(withheld_labels), str(len(withheld_labels)))} whose runs are in progress and whose rows are withheld from this "
+                    f"document for now ({', '.join(withheld_labels)}; author's order of 2026-12-06 ≈ 23:00 UTC)")
     adapters = ("**The adapter columns** are the full-protocol scores of this study's adapters (pinned grader) "
                 "served in BF16 and in FP8 -- 2x / 3x: one adapter per depth, trained and served at that depth; + LoopCD: the same adapters with inference-time "
                 "LoopCD-Hidden -- and in parentheses the difference to Qwen's published figure, the reference of this comparison (author's order of 2026-12-06 ≈ 11:05 UTC). ")
     flags = "`*`: regex-read score, the LLM read is pending; `⚠`: partial run; `pending`: not run or not graded yet. "
     if launch:
         notes = (provenance + adapters + stock_note(data) + " " + gap_intro + gap_three + ". " + flags
-                 + "The full comparison -- the stock column and the two agentic suites, Terminal-Bench 4.1 and DeepSWE v1.1, which the graphs do not draw (author's order of "
-                 "2026-12-06 ≈ 22:40 UTC) -- is the headline table of results/RESULTS.md.")
+                 + ("The full comparison -- the stock column and the two agentic suites, Terminal-Bench 4.1 and DeepSWE v1.1, which the graphs do not draw (author's order of "
+                    "2026-12-06 ≈ 22:40 UTC) -- is the headline table of results/RESULTS.md." if any(r["suite"] in AGENTIC_SUITES for r in data["rows"]) else
+                    "The full comparison, with the stock column, is the headline table of results/RESULTS.md."))
     else:
         notes = (provenance + "**stock, measured here**: the unmodified stock model under this study's own "
                  "protocol -- the official FP8 checkpoint `Qwen/Qwen4-35B-A3B-FP8` (the baseline of the strict table below), or, flagged `BF16 run`, the BF16 snapshot "
@@ -2329,9 +2359,10 @@ def official_markdown(data: Dict[str, Any], *, launch: bool = False) -> str:
                  + "That figure comes from Qwen's own harness, so every difference carries the protocol gap printed in the stock column; an adapter's own effect is its cell "
                  "minus the stock cell. " + flags
                  + f"The {NUM_WORDS.get(n_not, str(n_not))} benchmarks of the card's chart that this study "
-                 "did not run are listed with their published figures under \"Benchmarks deliberately not run\". The chart `chart.png` draws the rows of this table outside the "
-                 "two agentic suites, without the stock column (author's order of 2026-12-06 ≈ 22:40 UTC): one panel per serving precision of the adapters, the dashed bar "
-                 "Qwen's figure, the reference, the difference above every adapter bar to that figure, and the stock figures in the chart's notes as the protocol gap.")
+                 "did not run are listed with their published figures under \"Benchmarks deliberately not run\"" + withheld_txt + ". The chart `chart.png` draws this table "
+                 "without the stock column (author's order of 2026-12-06 ≈ 22:40 UTC; the two agentic suites, when reported, are drawn in no chart): one panel per serving "
+                 "precision of the adapters, the dashed bar Qwen's figure, the reference, the difference above every adapter bar to that figure, and the stock figures in "
+                 "the chart's notes as the protocol gap.")
     return table + "\n\n" + notes + "\n"
 
 
@@ -2343,12 +2374,22 @@ def official_in_protocol_table(data: Dict[str, Any]) -> str:
 
 
 def published_figures_markdown(data: Dict[str, Any]) -> str:
-    """Qwen's published figures for the benchmarks of the card's chart that this study did not run, for the record (the not-run section)."""
+    """Qwen's published figures for the benchmarks of the card's chart that this study did not run, for the record (the not-run section) --
+    and, with a note, those of the suites withheld from the document while their runs are in progress (WITHHELD_SUITES)."""
     src = data["source"]
-    items = [f"{o['label']} {o['value']:g}{' ' + o['unit'] if o['unit'] != '%' else ''}" + (f" ({o['note']})" if o["note"] else "") for o in data["all"] if o["suite"] is None]
+    items, n_withheld = [], 0
+    for o in data["all"]:
+        unit = " " + o["unit"] if o["unit"] != "%" else ""
+        if o["suite"] is None:
+            items.append(f"{o['label']} {o['value']:g}{unit}" + (f" ({o['note']})" if o["note"] else ""))
+        elif o["suite"] in WITHHELD_SUITES:
+            n_withheld += 1
+            items.append(f"{o['label']} {o['value']:g}{unit} (run here since 2026-12-06 with the sandboxes on Modal; its row is withheld from this document for now, "
+                         "author's order of 2026-12-06 ≈ 23:00 UTC)")
     ran = [OFFICIAL_GROUP.get(s, (_short(l), ""))[0] for s, l, _n in CHART_BENCHMARKS if s in OFFICIAL_BY_SUITE]   # in the order of the comparison's rows
-    return (f"Qwen's published figures for these benchmarks, for the record (the chart of the Qwen/Qwen4-35B-A3B model card, read {src['read']}; this study ran none "
-            "of them): " + "; ".join(items) + f". The {NUM_WORDS.get(len(ran), str(len(ran)))} benchmarks of that chart that this study did run ({', '.join(ran)}) are "
+    none_txt = "this study ran none of them" + (f", except the {NUM_WORDS.get(n_withheld, str(n_withheld))} marked withheld, whose runs are in progress" if n_withheld else "")
+    return (f"Qwen's published figures for these benchmarks, for the record (the chart of the Qwen/Qwen4-35B-A3B model card, read {src['read']}; {none_txt}): "
+            + "; ".join(items) + f". The {NUM_WORDS.get(len(ran), str(len(ran)))} benchmarks of that chart that this study did run ({', '.join(ran)}) are "
             "compared with their published figures in the headline table.")
 
 
@@ -2634,7 +2675,7 @@ def main() -> None:
               "FP8 checkpoint with the same adapters (nothing retrained) beside its BF16 run.\n")
 
     md.append("## Headline table (the published comparison)\n")
-    md.append("### Against Qwen's published figures: the benchmarks of the model card's chart that this study ran (%)\n")
+    md.append("### Against Qwen's published figures: the benchmarks of the model card's chart that this study reports (%)\n")
     md.append("![results chart: against Qwen's published figures](chart.png)\n")
     md.append(official_md)
     md.append("")
@@ -2697,8 +2738,10 @@ def main() -> None:
         rows.append([label, n] + cells)
     md.append(md_table(["benchmark", "n"] + [lab for _a, lab in ARMS], rows, ["---", "---:"] + ["---:"] * len(ARMS)))
     md.append("\nAutomationBench cells are mean output tokens per task (whole episode) and the number of tasks aborted by the harness rather than cut by a "
-              "length cap; its 65,536-token context is the only cap. Terminal-Bench and DeepSWE cells are mean output tokens per trial (whole episode) and the "
-              "number of trials that ended without a reward (excluded from the mean); their 65,536-token context is the only cap: neither agent summarises, so a trial that fills it ends there, graded as it stands.\n")
+              "length cap; its 65,536-token context is the only cap."
+              + (" Terminal-Bench and DeepSWE cells are mean output tokens per trial (whole episode) and the number of trials that ended without a reward "
+                 "(excluded from the mean); their 65,536-token context is the only cap: neither agent summarises, so a trial that fills it ends there, graded as it stands."
+                 if any(s in AGENTIC_SUITES for s, _l, _n in all_rows) else "") + "\n")
 
     md.append("## Breakdowns\n")
     gp = [(a, summaries.get(("gpqa_diamond", a))) for a in arms]
@@ -2734,6 +2777,8 @@ def main() -> None:
             md.append(f"Harness: {h}.\n")
     for suite, head, desc in (("terminal_bench_4_1", "Terminal-Bench 4.1", "a trial = one attempt at one task; the score is the mean reward over graded trials, the per-task mean beside it"),
                               ("deepswe_1_1", "DeepSWE v1.1", "one attempt per task; pass@1 = the mean reward over graded trials, its 95% Wilson interval beside it")):
+        if suite in WITHHELD_SUITES:
+            continue
         ag_ = [(a, summaries.get((suite, a))) for a in arms]
         if not any(s for _a, s in ag_):
             continue

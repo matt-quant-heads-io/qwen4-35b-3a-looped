@@ -23,7 +23,7 @@ All cells measured.
 
 7/ Served from the official FP8 checkpoint, same adapters: strict macro stock FP8 76.2 → 2x 75.2 (-1.0) → 3x 76.8 (+0.6); with LoopCD 2x 77.0 (+0.9), 3x 77.2 (+1.0).
 
-8/ Under this study's own, looser scoring rule (65,536-token caps, AIME read by an LLM grader) the full 14-benchmark table is in results/RESULTS.md, with parity and causality checks of the serving path, the self-distillation recipe, and the list of benchmarks deliberately not run (with Qwen's published figures for them).
+8/ Under this study's own, looser scoring rule (65,536-token caps, AIME read by an LLM grader) the full 12-benchmark table is in results/RESULTS.md, with parity and causality checks of the serving path, the self-distillation recipe, and the list of benchmarks deliberately not run (with Qwen's published figures for them).
 
 ## Model-card blurb (one paragraph)
 
@@ -36,6 +36,6 @@ Two Open-Channel Phase A adapters for `Qwen/Qwen4-35B-A3B` that re-run the core 
 * `results/launch/headline_table.png` -- both published tables as one image (the comparison in its launch form: no stock column, no agentic rows; then the strict table)
 * `results/launch/summary_card.png` -- 16:9 summary card (both parts, one serving precision)
 * `results/launch/summary_card_fp8.png` -- 16:9 summary card (both parts, one serving precision)
-* `results/chart_full_protocol.png` -- this study's own protocol, 12 benchmarks x the five BF16 arms (the two agentic suites in the table only; Qwen's figure dashed where the card reports the benchmark)
+* `results/chart_full_protocol.png` -- this study's own protocol, 12 benchmarks x the five BF16 arms (Qwen's figure dashed where the card reports the benchmark)
 * `results/chart_full_protocol_fp8.png` -- the same five arms served from the official FP8 checkpoint
 * `results/chart_full_protocol_other_arms.png` -- the GLM-style adapter and the two Rapid-MLX ablations vs stock, both families

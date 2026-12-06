@@ -133,8 +133,8 @@ def official_table(official: Dict[str, Any], *, W_: int, left: int) -> Tuple[Lis
         "cited from Artificial Analysis) -- transcribed, not re-run. Small print under each adapter value: difference to Qwen's published figure, points. " + MR.stock_note(official),
         "Protocol here: GPQA = GPQA Diamond, 198 questions, thinking xhigh, 32k cap, final answer read by the LLM grader; † HealthBench Professional: the public set, 525 conversations, "
         "simple-evals rubric template, non-official LLM grader, thinking high, 16k cap; ‡ AutomationBench: the public set (600 tasks, 6 domains), not the AA variant. "
-        "* regex-read score (LLM read pending) · ⚠ partial run. The full comparison -- the stock column, Terminal-Bench 4.1 and DeepSWE v1.1, not drawn here -- is the headline "
-        "table of results/RESULTS.md.")
+        "* regex-read score (LLM read pending) · ⚠ partial run. The full comparison, with the stock column"
+        + (", Terminal-Bench 4.1 and DeepSWE v1.1" if any(r["suite"] in MR.AGENTIC_SUITES for r in official["rows"]) else "") + ", is the headline table of results/RESULTS.md.")
         for l in textwrap.wrap(s_, int((W_ - 2 * left) / 6.1), break_on_hyphens=False)]
     return cols, rows, foot
 
@@ -309,8 +309,8 @@ def copy_md(official: Dict[str, Any], data: Dict[str, Any], cards: List[str]) ->
     lines.append("* `results/launch/headline_table.png` -- both published tables as one image (the comparison in its launch form: no stock column, no agentic rows; then the strict table)")
     for c in cards:
         lines.append(f"* `results/launch/{c}` -- 16:9 summary card (both parts, one serving precision)")
-    lines.append(f"* `results/chart_full_protocol.png` -- this study's own protocol, {MR.N_BENCH - len(MR.CHART_OMIT_SUITES)} benchmarks x the five BF16 arms (the two agentic suites "
-                 "in the table only; Qwen's figure dashed where the card reports the benchmark)")
+    lines.append(f"* `results/chart_full_protocol.png` -- this study's own protocol, {len(MR.charted(MR.CHART_BENCHMARKS + MR.REF_SUITES))} benchmarks x the five BF16 arms "
+                 "(Qwen's figure dashed where the card reports the benchmark)")
     lines.append("* `results/chart_full_protocol_fp8.png` -- the same five arms served from the official FP8 checkpoint")
     lines.append("* `results/chart_full_protocol_other_arms.png` -- the GLM-style adapter and the two Rapid-MLX ablations vs stock, both families")
     return "\n".join(lines) + "\n"

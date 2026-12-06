@@ -1,6 +1,6 @@
 # Looped Qwen4-35B-A3B: stock / 2x / 3x open-channel loop adapters — results
 
-Generated 2026-12-06 22:47 UTC by `scripts/make_results.py` at commit `c64cc0c` from the summaries under `/dev/shm/bench/adapter_study` (copies in `results/raw/`). Model: `Qwen/Qwen4-35B-A3B` (BF16, 40 layers; prelude 0-11 once, core 12-27 looped T times, coda 28-39 once); the FP8 serving pass section serves every arm from `Qwen/Qwen4-35B-A3B-FP8` with the same adapters. Protocol: `results/PROTOCOL_adapter_study.md`.
+Generated 2026-12-06 23:16 UTC by `scripts/make_results.py` at commit `09550c4` from the summaries under `/dev/shm/bench/adapter_study` (copies in `results/raw/`). Model: `Qwen/Qwen4-35B-A3B` (BF16, 40 layers; prelude 0-11 once, core 12-27 looped T times, coda 28-39 once); the FP8 serving pass section serves every arm from `Qwen/Qwen4-35B-A3B-FP8` with the same adapters. Protocol: `results/PROTOCOL_adapter_study.md`.
 
 ![results chart](chart.png)
 
@@ -16,7 +16,7 @@ Generated 2026-12-06 22:47 UTC by `scripts/make_results.py` at commit `c64cc0c` 
 
 ## Headline table (the published comparison)
 
-### Against Qwen's published figures: the benchmarks of the model card's chart that this study ran (%)
+### Against Qwen's published figures: the benchmarks of the model card's chart that this study reports (%)
 
 ![results chart: against Qwen's published figures](chart.png)
 
@@ -25,10 +25,8 @@ Generated 2026-12-06 22:47 UTC by `scripts/make_results.py` at commit `c64cc0c` 
 | GPQA Diamond | **86.9** (GPQA) | 82.8 (-4.1) | 84.3 (-2.6) | 85.3 (-1.6) | 83.8 (-3.1) | 84.3 (-2.6) | 84.3 (-2.6) | 83.3 (-3.6) | 84.8 (-2.1) | 80.8 (-6.1) |
 | HealthBench Professional † | **47.4** | 61.2 (+13.8) | 61.4 (+14.0) | 62.3 (+14.9) | 61.3 (+13.9) | 60.8 (+13.4) | 60.7 (+13.3) | 63.0 (+15.6) | 61.4 (+14.0) | 59.2 (+11.9) |
 | AutomationBench (public) ‡ | **57.9** (AutomationBench-AA) | 50.8 (-7.1) | 51.2 (-6.7) | 50.5 (-7.4) | 51.5 (-6.4) | 49.0 (-8.9) | 51.3 (-6.6) | 50.3 (-7.6) | 51.5 (-6.4) | 52.2 (-5.7) |
-| Terminal-Bench 4.1 § | **21.2** (Terminal Bench 4.1) | pending | pending | pending | pending | pending | pending | pending | pending | pending |
-| DeepSWE v1.1 ¶ | **61.8** | pending | pending | pending | pending | pending | pending | pending | pending | pending |
 
-**Qwen's published figure**: Qwen4-35B-A3B's score in the benchmark chart of its model card (https://huggingface.co/Qwen/Qwen4-35B-A3B, snapshot `849378c8db0d`; the chart image https://qianwen-res.oss-cn-beijing.aliyuncs.com/qwen4-35ba3b/score.png, read 2026-12-06; the FP8 checkpoint's card embeds the same chart). The card states neither the precision of the evaluated checkpoint nor the harness, sampling or output budget behind the figures, and cites AutomationBench-AA from Artificial Analysis: these figures are Qwen's, not measurements of this study, and they are transcribed, not re-run. **stock, measured here**: the unmodified stock model under this study's own protocol -- the official FP8 checkpoint `Qwen/Qwen4-35B-A3B-FP8` (the baseline of the strict table below), or, flagged `BF16 run`, the BF16 snapshot while the FP8 pass's run of a benchmark is still in progress; both snapshots: GPQA Diamond 82.3 BF16 / 82.8 FP8; HealthBench Professional 61.3 BF16 / 61.2 FP8; AutomationBench 53.0 BF16 / 50.8 FP8; Terminal-Bench 4.1 pending; DeepSWE v1.1 pending (BF16 / FP8); in parentheses its difference to Qwen's figure. The gap between a published figure and the stock measured here is the difference between the two protocols, not a property of the adapters: GPQA is published as "GPQA" and run here as GPQA Diamond (198 questions, thinking xhigh, 32,768-token cap, the final answer read by DeepSeek V4.1 Flash (1017)); HealthBench Professional is the public set (525 conversations) graded here by DeepSeek V4.1 Flash (1017) on the simple-evals rubric template, thinking high, 16,384-token cap (under the official judge model, GPT-5.4 low -- this study's second grader on the same public template -- the stock model scores 60.5 BF16 / 59.8 FP8); AutomationBench-AA is Artificial Analysis's private variant, this study ran the public set (600 tasks in 6 domains, `api` toolset, step cap 50); Terminal-Bench 4.1 is published from Artificial Analysis's run and run here on the same 66 tasks (terminal-bench@4.1.0 through Harbor, the sandboxes on Modal) with the Terminus 2 agent, 3 attempts per task averaged per task then across tasks -- Artificial Analysis's protocol, whose methodology page states the three-attempt average but names no agent for 4.1 -- reasoning xhigh, one 65,536-token context per trial with the agent's context summarisation off (a trial that fills the window is graded as it stands); DeepSWE v1.1 is run here on the same 113 tasks (datacurve/deep-swe-1-1 through Pier, Datacurve's Harbor fork and the harness behind the public leaderboard, the sandboxes on Modal) with mini-swe-agent 2.4.6, one attempt per task (the leaderboard's pass@1), reasoning xhigh, one 65,536-token context per trial (the agent has no summarisation) -- the card names no source for its DeepSWE figure and the model is not on the public leaderboard, so the protocol behind the published figure is unknown. **The adapter columns** are the full-protocol scores of this study's adapters (pinned grader) served in BF16 and in FP8 -- 2x / 3x: one adapter per depth, trained and served at that depth; + LoopCD: the same adapters with inference-time LoopCD-Hidden -- and in parentheses the difference to Qwen's published figure, the reference of this comparison (author's order of 2026-12-06 ≈ 11:05 UTC). That figure comes from Qwen's own harness, so every difference carries the protocol gap printed in the stock column; an adapter's own effect is its cell minus the stock cell. `*`: regex-read score, the LLM read is pending; `⚠`: partial run; `pending`: not run or not graded yet. The seven benchmarks of the card's chart that this study did not run are listed with their published figures under "Benchmarks deliberately not run". The chart `chart.png` draws the rows of this table outside the two agentic suites, without the stock column (author's order of 2026-12-06 ≈ 22:40 UTC): one panel per serving precision of the adapters, the dashed bar Qwen's figure, the reference, the difference above every adapter bar to that figure, and the stock figures in the chart's notes as the protocol gap.
+**Qwen's published figure**: Qwen4-35B-A3B's score in the benchmark chart of its model card (https://huggingface.co/Qwen/Qwen4-35B-A3B, snapshot `849378c8db0d`; the chart image https://qianwen-res.oss-cn-beijing.aliyuncs.com/qwen4-35ba3b/score.png, read 2026-12-06; the FP8 checkpoint's card embeds the same chart). The card states neither the precision of the evaluated checkpoint nor the harness, sampling or output budget behind the figures, and cites AutomationBench-AA from Artificial Analysis: these figures are Qwen's, not measurements of this study, and they are transcribed, not re-run. **stock, measured here**: the unmodified stock model under this study's own protocol -- the official FP8 checkpoint `Qwen/Qwen4-35B-A3B-FP8` (the baseline of the strict table below), or, flagged `BF16 run`, the BF16 snapshot while the FP8 pass's run of a benchmark is still in progress; both snapshots: GPQA Diamond 82.3 BF16 / 82.8 FP8; HealthBench Professional 61.3 BF16 / 61.2 FP8; AutomationBench 53.0 BF16 / 50.8 FP8 (BF16 / FP8); in parentheses its difference to Qwen's figure. The gap between a published figure and the stock measured here is the difference between the two protocols, not a property of the adapters: GPQA is published as "GPQA" and run here as GPQA Diamond (198 questions, thinking xhigh, 32,768-token cap, the final answer read by DeepSeek V4.1 Flash (1017)); HealthBench Professional is the public set (525 conversations) graded here by DeepSeek V4.1 Flash (1017) on the simple-evals rubric template, thinking high, 16,384-token cap (under the official judge model, GPT-5.4 low -- this study's second grader on the same public template -- the stock model scores 60.5 BF16 / 59.8 FP8); AutomationBench-AA is Artificial Analysis's private variant, this study ran the public set (600 tasks in 6 domains, `api` toolset, step cap 50). **The adapter columns** are the full-protocol scores of this study's adapters (pinned grader) served in BF16 and in FP8 -- 2x / 3x: one adapter per depth, trained and served at that depth; + LoopCD: the same adapters with inference-time LoopCD-Hidden -- and in parentheses the difference to Qwen's published figure, the reference of this comparison (author's order of 2026-12-06 ≈ 11:05 UTC). That figure comes from Qwen's own harness, so every difference carries the protocol gap printed in the stock column; an adapter's own effect is its cell minus the stock cell. `*`: regex-read score, the LLM read is pending; `⚠`: partial run; `pending`: not run or not graded yet. The seven benchmarks of the card's chart that this study did not run are listed with their published figures under "Benchmarks deliberately not run", as are the two whose runs are in progress and whose rows are withheld from this document for now (Terminal Bench 4.1, DeepSWE v1.1; author's order of 2026-12-06 ≈ 23:00 UTC). The chart `chart.png` draws this table without the stock column (author's order of 2026-12-06 ≈ 22:40 UTC; the two agentic suites, when reported, are drawn in no chart): one panel per serving precision of the adapters, the dashed bar Qwen's figure, the reference, the difference above every adapter bar to that figure, and the stock figures in the chart's notes as the protocol gap.
 
 
 ### Strict scoring on six public suites the model card does not report (stock measured here, %)
@@ -57,8 +55,6 @@ Every number is this study's own measurement: one generation run per cell on thi
 | GPQA Diamond | 198 Q, thinking xhigh, 32k cap, final answer read by the LLM grader | 82.3 | 84.3 | 85.3 | +2.0 | +3.0 | +1.0 |
 | HealthBench Professional † | 525 examples, thinking high, 16k cap, LLM rubric grader (non-official) | 61.3 | 61.4 | 62.3 | +0.1 | +1.0 | +0.9 |
 | AutomationBench (public) ‡ | 600 tasks, api toolset, xhigh, step cap 50, unseeded sampling | 53.0 | 51.2 | 50.5 | -1.8 | -2.5 | -0.7 |
-| Terminal-Bench 4.1 § | 66 tasks through Harbor, Terminus 2 agent (no context summarisation), 3 attempts per task, reasoning xhigh, one 64k context per trial, sandboxes on Modal | — | — | — | — | — | — |
-| DeepSWE v1.1 ¶ | 113 tasks through Pier, mini-swe-agent 2.4.6, 1 attempt per task (pass@1), reasoning xhigh, one 64k context per trial, sandboxes on Modal | — | — | — | — | — | — |
 | HumanEval+ (direct) | greedy, no thinking, 2k cap, execution | 78.7 | 78.0 | 77.4 | -0.6 | -1.2 | -0.6 |
 | MBPP+ (direct) | greedy, no thinking, 2k cap, execution | 77.8 | 76.7 | 77.2 | -1.1 | -0.5 | +0.5 |
 | HumanEval+ (think) | thinking xhigh, 32k cap, execution | 78.7 | 78.7 | 80.5 | +0.0 | +1.8 | +1.8 |
@@ -71,7 +67,7 @@ Every number is this study's own measurement: one generation run per cell on thi
 
 GPQA Diamond, MMLU-Pro and AIME: the score is the accuracy of the **final answer read off by DeepSeek V4.1 Flash (1017)** (extraction only, exact match with the gold key; a completion whose `<think>` never closes has no answer); the regex scorer's accuracy and the agreement between the two readers are in the like-for-like section. "(regex)" marks a cell whose LLM grade was missing at render time. † HealthBench Professional: non-official grader — DeepSeek V4.1 Flash (1017) answers the simple-evals rubric template verbatim, one call per rubric item (official grader: GPT-5.4 low, internal implementation); paired across arms, not comparable with the published chart. ‡ AutomationBench: public Zapier set (6 domains × 100 tasks, `api` toolset, step cap 50, `reasoning_effort=xhigh`), not the private AutomationBench-AA variant; the harness sends no seed, so its sampling is unpaired across arms, unlike the offline suites (seed 42+i per item). Code suites are scored by execution in the grader sandbox. Reference-suite rows follow the vendored `vllm_eval_uncapped` full-external protocol (thinking suites at `reasoning_effort=xhigh` with the protocol's cap, direct suites greedy at 2k). ⚠ marks a summary that does not cover the full suite.
 
-Qwen's published figures for the benchmarks of this table that the model card's chart reports (read 2026-12-06; Qwen's own harness, not this protocol): GPQA 86.9 (this study's stock on GPQA Diamond: 82.3 BF16 / 82.8 FP8); HealthBench Professional 47.4 (this study's stock on HealthBench Professional: 61.3 BF16 / 61.2 FP8); AutomationBench-AA 57.9 (this study's stock on AutomationBench: 53.0 BF16 / 50.8 FP8); Terminal Bench 4.1 21.2 (this study's stock on Terminal-Bench 4.1: pending); DeepSWE v1.1 61.8 (this study's stock on DeepSWE v1.1: pending). The headline table sets them beside the adapters; the charts draw them as a dashed bar.
+Qwen's published figures for the benchmarks of this table that the model card's chart reports (read 2026-12-06; Qwen's own harness, not this protocol): GPQA 86.9 (this study's stock on GPQA Diamond: 82.3 BF16 / 82.8 FP8); HealthBench Professional 47.4 (this study's stock on HealthBench Professional: 61.3 BF16 / 61.2 FP8); AutomationBench-AA 57.9 (this study's stock on AutomationBench: 53.0 BF16 / 50.8 FP8). The headline table sets them beside the adapters; the charts draw them as a dashed bar.
 
 ## Output length and truncation (mean new tokens / answers cut by the length cap)
 
@@ -80,8 +76,6 @@ Qwen's published figures for the benchmarks of this table that the model card's 
 | GPQA Diamond | 198 | 6,635 / 20 (cap 32,768) | 6,009 / 16 | 6,462 / 16 |
 | HealthBench Professional † | 525 | 4,283 / 5 | 4,162 / 4 | 4,180 / 2 |
 | AutomationBench (public) ‡ | 600 | 9,079 / 1 | 9,038 / 2 | 8,934 / 1 |
-| Terminal-Bench 4.1 § | — | — | — | — |
-| DeepSWE v1.1 ¶ | — | — | — | — |
 | HumanEval+ (direct) | 164 | 203 / 0 (cap 2,048) | 208 / 0 | 208 / 0 |
 | MBPP+ (direct) | 378 | 140 / 3 (cap 2,048) | 133 / 2 | 138 / 3 |
 | HumanEval+ (think) | 164 | 694 / 0 (cap 32,768) | 600 / 0 | 820 / 0 |
@@ -92,7 +86,7 @@ Qwen's published figures for the benchmarks of this table that the model card's 
 | AIME 2024 | 30 | 10,078 / 2 (cap 65,536) | 8,975 / 1 | 9,661 / 2 |
 | AIME 2025 | 30 | 9,561 / 1 (cap 65,536) | 10,151 / 1 | 9,116 / 1 |
 
-AutomationBench cells are mean output tokens per task (whole episode) and the number of tasks aborted by the harness rather than cut by a length cap; its 65,536-token context is the only cap. Terminal-Bench and DeepSWE cells are mean output tokens per trial (whole episode) and the number of trials that ended without a reward (excluded from the mean); their 65,536-token context is the only cap: neither agent summarises, so a trial that fills it ends there, graded as it stands.
+AutomationBench cells are mean output tokens per task (whole episode) and the number of tasks aborted by the harness rather than cut by a length cap; its 65,536-token context is the only cap.
 
 ## Breakdowns
 
@@ -331,8 +325,6 @@ Accuracy / score (%), pinned grader where one is involved; flags as in the full-
 | GPQA Diamond | 84.3 | 83.8 | -0.5 | 85.3 | 84.3 | -1.0 |
 | HealthBench Professional † | 61.4 | 61.3 | -0.1 | 62.3 | 60.8 | -1.5 |
 | AutomationBench (public) ‡ | 51.2 | 51.5 | +0.3 | 50.5 | 49.0 | -1.5 |
-| Terminal-Bench 4.1 § | — | — | — | — | — | — |
-| DeepSWE v1.1 ¶ | — | — | — | — | — | — |
 | HumanEval+ (direct) | 78.0 | 78.0 | +0.0 | 77.4 | 77.4 | +0.0 |
 | MBPP+ (direct) | 76.7 | 77.5 | +0.8 | 77.2 | 76.5 | -0.8 |
 | HumanEval+ (think) | 78.7 | 75.6 | -3.0 | 80.5 | 78.0 | -2.4 |
@@ -350,8 +342,6 @@ Mean new tokens per item / answers cut by the length cap (AutomationBench: tasks
 | GPQA Diamond | 6,009 / 16 | 5,771 / 15 | 6,462 / 16 | 5,869 / 15 |
 | HealthBench Professional † | 4,162 / 4 | 4,152 / 3 | 4,180 / 2 | 4,122 / 7 |
 | AutomationBench (public) ‡ | 9,038 / 2 | 8,905 / 0 | 8,934 / 1 | 8,999 / 1 |
-| Terminal-Bench 4.1 § | — | — | — | — |
-| DeepSWE v1.1 ¶ | — | — | — | — |
 | HumanEval+ (direct) | 208 / 0 | 206 / 0 | 208 / 0 | 208 / 0 |
 | MBPP+ (direct) | 133 / 2 | 137 / 3 | 138 / 3 | 133 / 4 |
 | HumanEval+ (think) | 600 / 0 | 724 / 0 | 820 / 0 | 695 / 0 |
@@ -399,8 +389,6 @@ Accuracy / score (%), pinned grader where one is involved; flags as in the full-
 | GPQA Diamond | 82.3 | 84.3 | 81.8 | -0.5 | -2.5 |
 | HealthBench Professional † | 61.3 | 61.4 | 61.3 | -0.0 | -0.1 |
 | AutomationBench (public) ‡ | 53.0 | 51.2 | 50.8 | -2.2 | -0.3 |
-| Terminal-Bench 4.1 § | — | — | — | — | — |
-| DeepSWE v1.1 ¶ | — | — | — | — | — |
 | HumanEval+ (direct) | 78.7 | 78.0 | 77.4 | -1.2 | -0.6 |
 | MBPP+ (direct) | 77.8 | 76.7 | 77.0 | -0.8 | +0.3 |
 | HumanEval+ (think) | 78.7 | 78.7 | 78.7 | +0.0 | +0.0 |
@@ -418,8 +406,6 @@ Mean new tokens per item / answers cut by the length cap (AutomationBench: tasks
 | GPQA Diamond | 6,635 / 20 | 6,009 / 16 | 6,845 / 18 |
 | HealthBench Professional † | 4,283 / 5 | 4,162 / 4 | 4,617 / 12 |
 | AutomationBench (public) ‡ | 9,079 / 1 | 9,038 / 2 | 9,831 / 2 |
-| Terminal-Bench 4.1 § | — | — | — |
-| DeepSWE v1.1 ¶ | — | — | — |
 | HumanEval+ (direct) | 203 / 0 | 208 / 0 | 202 / 0 |
 | MBPP+ (direct) | 140 / 3 | 133 / 2 | 144 / 3 |
 | HumanEval+ (think) | 694 / 0 | 600 / 0 | 1,009 / 0 |
@@ -492,8 +478,6 @@ Accuracy / score (%), pinned grader where one is involved; flags as in the full-
 | GPQA Diamond | 82.3 | 22.2 | -60.1 | 83.8 | +1.5 |
 | HealthBench Professional † | 61.3 | 11.0 | -50.3 | 60.6 | -0.7 |
 | AutomationBench (public) ‡ | 53.0 | 0.8 | -52.2 | 51.5 | -1.5 |
-| Terminal-Bench 4.1 § | — | — | — | — | — |
-| DeepSWE v1.1 ¶ | — | — | — | — | — |
 | HumanEval+ (direct) | 78.7 | 16.5 | -62.2 | 78.0 | -0.6 |
 | MBPP+ (direct) | 77.8 | 13.2 | -64.5 | 77.8 | +0.0 |
 | HumanEval+ (think) | 78.7 | 20.7 | -57.9 | 79.3 | +0.6 |
@@ -511,8 +495,6 @@ Mean new tokens per item / answers cut by the length cap (AutomationBench: tasks
 | GPQA Diamond | 6,635 / 20 | 20,366 / 100 | 6,116 / 15 |
 | HealthBench Professional † | 4,283 / 5 | 12,550 / 333 | 4,283 / 7 |
 | AutomationBench (public) ‡ | 9,079 / 1 | 12,415 / 0 | 10,419 / 3 |
-| Terminal-Bench 4.1 § | — | — | — |
-| DeepSWE v1.1 ¶ | — | — | — |
 | HumanEval+ (direct) | 203 / 0 | 1,163 / 83 | 202 / 0 |
 | MBPP+ (direct) | 140 / 3 | 1,724 / 307 | 145 / 3 |
 | HumanEval+ (think) | 694 / 0 | 22,246 / 106 | 1,098 / 1 |
@@ -631,8 +613,6 @@ Main arms:
 | GPQA Diamond | 82.3 | 82.8 | +0.5 | 84.3 | 84.3 | +0.0 | 85.3 | 83.3 | -2.0 |
 | HealthBench Professional † | 61.3 | 61.2 | -0.1 | 61.4 | 60.7 | -0.7 | 62.3 | 63.0 | +0.7 |
 | AutomationBench (public) ‡ | 53.0 | 50.8 | -2.2 | 51.2 | 51.3 | +0.2 | 50.5 | 50.3 | -0.2 |
-| Terminal-Bench 4.1 § | — | — | — | — | — | — | — | — | — |
-| DeepSWE v1.1 ¶ | — | — | — | — | — | — | — | — | — |
 | HumanEval+ (direct) | 78.7 | 79.9 | +1.2 | 78.0 | 76.8 | -1.2 | 77.4 | 78.7 | +1.2 |
 | MBPP+ (direct) | 77.8 | 77.8 | +0.0 | 76.7 | 76.5 | -0.3 | 77.2 | 78.6 | +1.3 |
 | HumanEval+ (think) | 78.7 | 81.1 | +2.4 | 78.7 | 78.7 | +0.0 | 80.5 | 76.8 | -3.7 |
@@ -650,8 +630,6 @@ GLM-style and LoopCD arms:
 | GPQA Diamond | 81.8 | 84.8 | +3.0 | 83.8 | 84.8 | +1.0 | 84.3 | 80.8 | -3.5 |
 | HealthBench Professional † | 61.3 | 61.8 | +0.5 | 61.3 | 61.4 | +0.1 | 60.8 | 59.2 | -1.5 |
 | AutomationBench (public) ‡ | 50.8 | 52.5 | +1.7 | 51.5 | 51.5 | +0.0 | 49.0 | 52.2 | +3.2 |
-| Terminal-Bench 4.1 § | — | — | — | — | — | — | — | — | — |
-| DeepSWE v1.1 ¶ | — | — | — | — | — | — | — | — | — |
 | HumanEval+ (direct) | 77.4 | 78.0 | +0.6 | 78.0 | 78.0 | +0.0 | 77.4 | 78.7 | +1.2 |
 | MBPP+ (direct) | 77.0 | 77.0 | +0.0 | 77.5 | 77.5 | +0.0 | 76.5 | 78.3 | +1.9 |
 | HumanEval+ (think) | 78.7 | 76.8 | -1.8 | 75.6 | 75.6 | +0.0 | 78.0 | 76.2 | -1.8 |
@@ -669,8 +647,6 @@ Rapid-MLX lesions:
 | GPQA Diamond | 22.2 | 22.7 | +0.5 | 83.8 | 82.3 | -1.5 |
 | HealthBench Professional † | 11.0 | 9.2 | -1.8 | 60.6 | 61.9 | +1.3 |
 | AutomationBench (public) ‡ | 0.8 | 0.5 | -0.3 | 51.5 | 52.5 | +1.0 |
-| Terminal-Bench 4.1 § | — | — | — | — | — | — |
-| DeepSWE v1.1 ¶ | — | — | — | — | — | — |
 | HumanEval+ (direct) | 16.5 | 15.8 | -0.6 | 78.0 | 79.9 | +1.8 |
 | MBPP+ (direct) | 13.2 | 12.4 | -0.8 | 77.8 | 77.8 | +0.0 |
 | HumanEval+ (think) | 20.7 | 20.1 | -0.6 | 79.3 | 80.5 | +1.2 |
@@ -691,8 +667,6 @@ The question the pass answers for the adapters -- does each arm's gain over stoc
 | GPQA Diamond | +2.0 | +1.5 | +3.0 | +0.5 | -0.5 | +2.0 | +1.5 | +2.0 | +2.0 | -2.0 |
 | HealthBench Professional † | +0.1 | -0.5 | +1.0 | +1.9 | -0.0 | +0.6 | +0.0 | +0.2 | -0.5 | -1.9 |
 | AutomationBench (public) ‡ | -1.8 | +0.5 | -2.5 | -0.5 | -2.2 | +1.7 | -1.5 | +0.7 | -4.0 | +1.3 |
-| Terminal-Bench 4.1 § | — | — | — | — | — | — | — | — | — | — |
-| DeepSWE v1.1 ¶ | — | — | — | — | — | — | — | — | — | — |
 | HumanEval+ (direct) | -0.6 | -3.0 | -1.2 | -1.2 | -1.2 | -1.8 | -0.6 | -1.8 | -1.2 | -1.2 |
 | MBPP+ (direct) | -1.1 | -1.3 | -0.5 | +0.8 | -0.8 | -0.8 | -0.3 | -0.3 | -1.3 | +0.5 |
 | HumanEval+ (think) | +0.0 | -2.4 | +1.8 | -4.3 | +0.0 | -4.3 | -3.0 | -5.5 | -0.6 | -4.9 |
@@ -710,8 +684,6 @@ Mean new tokens per item / answers cut by the length cap (AutomationBench: tasks
 | GPQA Diamond | 6,635 / 20 | 6,387 / 18 | 6,009 / 16 | 5,669 / 13 | 6,462 / 16 | 5,325 / 13 |
 | HealthBench Professional † | 4,283 / 5 | 4,296 / 4 | 4,162 / 4 | 4,134 / 8 | 4,180 / 2 | 4,146 / 6 |
 | AutomationBench (public) ‡ | 9,079 / 1 | 9,007 / 2 | 9,038 / 2 | 9,118 / 2 | 8,934 / 1 | 9,206 / 0 |
-| Terminal-Bench 4.1 § | — | — | — | — | — | — |
-| DeepSWE v1.1 ¶ | — | — | — | — | — | — |
 | HumanEval+ (direct) | 203 / 0 | 205 / 0 | 208 / 0 | 203 / 0 | 208 / 0 | 206 / 0 |
 | MBPP+ (direct) | 140 / 3 | 144 / 3 | 133 / 2 | 129 / 4 | 138 / 3 | 128 / 2 |
 | HumanEval+ (think) | 694 / 0 | 862 / 0 | 600 / 0 | 814 / 0 | 820 / 0 | 593 / 0 |
@@ -979,10 +951,11 @@ Correct answers at this study's cap → under the strict rule (32,768 new tokens
 
 * VideoIndex v1.1 — removed from scope by the user (data deleted).
 * NL2Repo, APEX-Agents v1.1 — need Docker/container sandboxes this unprivileged container cannot run.
-  (Terminal-Bench 4.1 and DeepSWE v1.1 are run since 2026-12-06 with their sandboxes on Modal — see the headline table.)
+  (Terminal-Bench 4.1 and DeepSWE v1.1 are being run since 2026-12-06 with their sandboxes on Modal; their rows are withheld from this document
+  for now -- author's order of 2026-12-06 ≈ 23:00 UTC -- and return with their results on the author's word.)
 * Work360, AA-Briefcase Elo, FrontierCode-AA 2.0, Chartography, AutomationBench-AA — private harnesses
   / gated; not reproducible outside their owners. (Public AutomationBench §5.4 is the substitute.)
 * HealthBench Professional is run with a non-official grader (stock Qwen4, see §5.2).
 
-Qwen's published figures for these benchmarks, for the record (the chart of the Qwen/Qwen4-35B-A3B model card, read 2026-12-06; this study ran none of them): FrontierCode-AA 2.0 16.1 (cited from Artificial Analysis); NL2Repo 51.7; Work360 42.9 (Qwen's built-in benchmark); APEX Agents v1.1 59 (cited from the Mercor leaderboard); AA-Briefcase v1.1 (Elo) 1486 Elo (cited from Artificial Analysis); Chartography 27.8 (min_pixels 4096×32×32 (card note)); VideoIndex 52.9. The five benchmarks of that chart that this study did run (GPQA, HealthBench Professional, AutomationBench, Terminal-Bench 4.1, DeepSWE v1.1) are compared with their published figures in the headline table.
+Qwen's published figures for these benchmarks, for the record (the chart of the Qwen/Qwen4-35B-A3B model card, read 2026-12-06; this study ran none of them, except the two marked withheld, whose runs are in progress): DeepSWE v1.1 61.8 (run here since 2026-12-06 with the sandboxes on Modal; its row is withheld from this document for now, author's order of 2026-12-06 ≈ 23:00 UTC); Terminal Bench 4.1 21.2 (run here since 2026-12-06 with the sandboxes on Modal; its row is withheld from this document for now, author's order of 2026-12-06 ≈ 23:00 UTC); FrontierCode-AA 2.0 16.1 (cited from Artificial Analysis); NL2Repo 51.7; Work360 42.9 (Qwen's built-in benchmark); APEX Agents v1.1 59 (cited from the Mercor leaderboard); AA-Briefcase v1.1 (Elo) 1486 Elo (cited from Artificial Analysis); Chartography 27.8 (min_pixels 4096×32×32 (card note)); VideoIndex 52.9. The three benchmarks of that chart that this study did run (GPQA, HealthBench Professional, AutomationBench) are compared with their published figures in the headline table.
 

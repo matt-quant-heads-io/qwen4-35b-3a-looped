@@ -115,7 +115,8 @@ def official_part(hub):
     second = {("healthbench_professional", "stock"): summary("healthbench_professional", "stock", 59.0)}
     official = MR.official_comparison_data(bf16, fp8, second, {})
     rows = {r["suite"]: r for r in official["rows"]}
-    assert [r["suite"] for r in official["rows"]] == ["gpqa_diamond", "healthbench_professional", "automationbench_public", "terminal_bench_4_1", "deepswe_1_1"]
+    assert MR.WITHHELD_SUITES == ("terminal_bench_4_1", "deepswe_1_1") and [b[0] for b in MR.ALL_CHART_BENCHMARKS][3:] == list(MR.WITHHELD_SUITES) and MR.N_BENCH == 12
+    assert [r["suite"] for r in official["rows"]] == ["gpqa_diamond", "healthbench_professional", "automationbench_public"], "the withheld suites have no row"
     g = rows["gpqa_diamond"]
     assert g["stock"] == 80.5 and g["stock_src"] == "fp8" and g["stock_bf16"] == 80.0 and g["official"]["value"] == 86.9 and g["stock_flag"] == "", g
     assert g["families"]["bf16"]["values"] == {"t2": 81.0, "t3": 82.0, "cd2": 83.0, "cd3": 84.0} and g["families"]["fp8"]["flags"] == {"t3": "*"}, g["families"]
@@ -133,11 +134,8 @@ def official_part(hub):
     assert c[:3] == ["HealthBench Professional †", "**47.4**", "60.5 (+13.1)"], c
     c = [x.strip() for x in lines[4].split("|")[1:-1]]
     assert c[:4] == ["AutomationBench (public) ‡", "**57.9** (AutomationBench-AA)", "50.5 (-7.4)", "51.0 (-6.9)"] and c[7] == "51.5 (-6.4)" and c[10] == "54.5 (-3.4)", c
-    c = [x.strip() for x in lines[5].split("|")[1:-1]]
-    assert c[:4] == ["Terminal-Bench 4.1 §", "**21.2** (Terminal Bench 4.1)", "20.5 (-0.7)", "21.0 (-0.2)"] and c[10] == "24.5 (+3.3)", c
-    c = [x.strip() for x in lines[6].split("|")[1:-1]]
-    assert c[:4] == ["DeepSWE v1.1 ¶", "**61.8**", "60.5 (-1.3)", "61.0 (-0.8)"] and c[10] == "64.5 (+2.7)", c
-    assert "Terminus 2" in md and "sandboxes on Modal" in md and "mini-swe-agent 2.4.6" in md and "The seven benchmarks of the card's chart that this study did not run" in md
+    assert len(lines) == 5 and "Terminal-Bench" not in "\n".join(lines) and "Terminus 2" not in md, "the two withheld suites: no row, no protocol sentence"
+    assert "The seven benchmarks of the card's chart that this study did not run" in md and "whose rows are withheld from this document for now (Terminal Bench 4.1, DeepSWE v1.1" in md
     assert "59.0 BF16" in md and "transcribed, not re-run" in md and "the reference of this comparison" in md and "`chart.png`" in md and MR.OFFICIAL_SOURCE["chart"] in md
     assert MR.CHART_OMIT_SUITES == ("terminal_bench_4_1", "deepswe_1_1") and [r["suite"] for r in MR.chart_rows(official)] == ["gpqa_diamond", "healthbench_professional", "automationbench_public"]
     svg = official_chart(official)
@@ -178,15 +176,20 @@ def official_part(hub):
     assert "Stock (FP8), measured here" in card and "Terminal-Bench" not in card
     assert MR._esc("Against Qwen's published figures") in card and "Strict scoring, six public suites" in card and 'width="1600" height="900"' in card
     groups = MR.protocol_groups(list(MR.CHART_BENCHMARKS), bf16, MR.protocol_arms("bf16"))
+    assert [g["values"].get("published") for g in groups] == [86.9, 47.4, 57.9] and [g["values"]["stock"] for g in groups] == [80.0, 60.0, 50.0], groups
+    groups = MR.protocol_groups(list(MR.ALL_CHART_BENCHMARKS), bf16, MR.protocol_arms("bf16"))   # the full list still carries the withheld suites
     assert [g["values"].get("published") for g in groups] == [86.9, 47.4, 57.9, 21.2, 61.8] and [g["values"]["stock"] for g in groups] == [80.0, 60.0, 50.0, 20.0, 60.0], groups
     assert groups[3]["sub"] == "Terminal agent§ · 66 items" and groups[4]["sub"] == "SWE agent¶ · 113 items", (groups[3]["sub"], groups[4]["sub"])
+    assert [g["label"] for g in MR.protocol_groups(MR.charted(list(MR.ALL_CHART_BENCHMARKS)), bf16, MR.protocol_arms("bf16"))] == ["GPQA Diamond", "HealthBench Pro", "AutomationBench"]
     assert MR.protocol_arms("bf16")["stock"] == "stock" and MR.protocol_arms("fp8")["stock"] == "stock_fp8" and MR.protocol_arms("bf16")["t2"] == "loop_t2"
     rec = MR.published_figures_markdown(official)
     head_ = rec.split(" benchmarks of that chart that this study did run")[0]
-    assert "DeepSWE" not in head_ and "AA-Briefcase v1.1 (Elo) 1486 Elo" in rec and "GPQA" not in head_ and "Terminal Bench" not in head_ and head_.endswith("The five"), rec
-    assert "(GPQA, HealthBench Professional, AutomationBench, Terminal-Bench 4.1, DeepSWE v1.1)" in rec, rec
+    assert "AA-Briefcase v1.1 (Elo) 1486 Elo" in rec and "GPQA" not in head_ and head_.endswith("The three"), rec
+    assert "Terminal Bench 4.1 21.2 (run here since 2026-12-06 with the sandboxes on Modal; its row is withheld" in head_ and "DeepSWE v1.1 61.8 (run here since" in head_ \
+        and "except the two marked withheld" in head_, rec
+    assert "(GPQA, HealthBench Professional, AutomationBench)" in rec, rec
     assert MR.len_cell({"mean_output_tokens": 12345.6, "n_errors": 2}, "terminal_bench_4_1") == "12,346 / 2" and MR.len_cell(None, "terminal_bench_4_1") == "—"
-    assert MR.len_cell({"mean_output_tokens": 10.0}, "terminal_bench_4_1") == "10 / ?" and MR.EXPECTED_N["terminal_bench_4_1"] == 66 and MR.N_BENCH == 14
+    assert MR.len_cell({"mean_output_tokens": 10.0}, "terminal_bench_4_1") == "10 / ?" and MR.EXPECTED_N["terminal_bench_4_1"] == 66 and len(MR.ALL_CHART_BENCHMARKS) + len(MR.REF_SUITES) == 14
     assert MR.len_cell({"mean_output_tokens": 2345.6, "n_errors": 0}, "deepswe_1_1") == "2,346 / 0" and MR.len_cell(None, "deepswe_1_1") == "—" and MR.EXPECTED_N["deepswe_1_1"] == 113
     line = MR.official_in_protocol_table(official)
     assert "GPQA 86.9 (this study's stock on GPQA Diamond: 80.0 BF16 / 80.5 FP8)" in line and "AutomationBench-AA 57.9 (this study's stock on AutomationBench: 50.0 BF16 / 50.5 FP8)" in line, line

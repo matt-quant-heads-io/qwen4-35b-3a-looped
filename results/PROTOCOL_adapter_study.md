@@ -250,43 +250,50 @@ AutomationBench (57.9 for the AA variant; run here as the public set) and, since
 18:00 and ≈ 20:00 UTC), Terminal-Bench 4.1 (21.2, cited from Artificial Analysis; run here on the same 66 tasks
 through Harbor with the Terminus 2 agent, the sandboxes on Modal, §5) and DeepSWE v1.1 (61.8, no source named; run
 here on the same 113 tasks through Pier with mini-swe-agent, the sandboxes on Modal, §5); their cells read `pending`
-until each arm's run ends -- the table and `results/chart.png` set Qwen's figure (transcribed into
-`scripts/make_results.py` `OFFICIAL_QWEN4_35B` from the chart image the card links, read 2026-12-06; the card states
-neither the precision of the evaluated checkpoint nor the harness, sampling or output budget) beside the stock model
-measured here under this study's own protocol (the FP8 release, as in part 2; while the FP8 pass's run of a benchmark
-is still in progress, the BF16 run, flagged `BF16 run` -- the FP8 pass queues AutomationBench after the reference
-sweeps: the stock's FP8 run finished 2026-12-06 10:09 UTC and the adapters' runs were in progress at this revision, so
-their cells read `pending` until they end) and the four adapter arms of each serving precision under the full protocol
-(pinned grader). Until 11:05 UTC the differences printed in the table and above the bars were to the stock measured
-here; on the author's order of 2026-12-06 ≈ 11:05 UTC -- "I want the reference in the charts to be qwens figure not
-the stock regenerate the charts using this" -- the reference of the comparison is Qwen's published figure: every other
-bar and cell, the stock measured here included, prints its difference to that figure. The two protocols differ, so the
-stock's difference is the protocol gap and every adapter's difference carries it; an adapter's own effect is its cell
-minus the stock cell (both are printed). The strict table and chart_strict.png keep the stock FP8 release as their
-reference (Qwen publishes no figure for those suites) and the full-protocol charts keep each family's own stock. On
-the author's order of 2026-12-06 ≈ 22:40 UTC -- verbatim "remove the stock plot from the graphs just compare to Qwen's
-published figure" remove terminal and deepSWE" -- the graphs draw neither the stock measured here nor the two agentic
-suites: `results/chart.png`, the launch kit's table image and its summary cards set the four adapter arms of each
-serving precision against Qwen's figure alone on GPQA, HealthBench Professional and AutomationBench, the stock figures
-and their differences to Qwen's figure (the protocol gap) stated in their notes (`make_results.py`
-`CHART_OMIT_SUITES`, `chart_rows`, `stock_note`; `official_markdown(launch=True)` is the launch kit's table, without
-the stock column and the agentic rows), the full-protocol charts drop the two agentic groups, and the tables of
-RESULTS.md keep the stock column and the Terminal-Bench and DeepSWE rows (the order concerns the graphs; it says
-nothing about the running jobs, which continue). The nine benchmarks of that chart that this study did not run are
-listed with their published figures in the not-run section, and the full-protocol charts draw the published figure as
-a dashed bar on the three benchmarks. Part 2, the strict-scoring table of six suites for which the card publishes no
-figure -- LiveCodeBench v6 on the stratified 60 and on the hard 33, AIME 2024, AIME 2025, HumanEval+ direct,
-HumanEvalFix think -- plus a 6-suite macro row, with nine columns against one baseline: the stock model measured here
-on the official FP8 checkpoint (the order of 05:08 UTC: the model as released for serving; until then the table
-carried two stock columns, one per precision family), then this study's T=2 and T=3 adapters served on the BF16 base,
-the same with inference-time LoopCD, and the same four adapter columns served on the FP8 checkpoint; the table's notes
-state the BF16 snapshot's own figures under the same rule, for the like-for-like reading of the BF16 columns. Every
-cell of part 2 is read by `scripts/make_results.py` `hub_table_data` from `scripts/study/rescore_strict.py`'s JSONs
-(`strict_rescore/rescore_bf16_arms.json`, `rescore_fp8_arms.json`; `scripts/study/strict_rescore.sh` writes both and
-the `results` stage of `run_adapter_study.sh` runs it before rendering): this study's own generation outputs scored
-under the strict rule (correct, stopped by itself, at most 32,768 new tokens) on the fixed subsets, in percent. The
-full 14-benchmark table (the two agentic suites included) under this study's own scoring rule follows as
-"Full-protocol table". `results/chart_strict.png` draws part 2 exactly (author's answer of ≈ 02:30 UTC, "Yes, match
+until each arm's run ends (and since ≈ 23:00 UTC their rows are withheld altogether, below) -- the table and
+`results/chart.png` set Qwen's figure (transcribed into `scripts/make_results.py` `OFFICIAL_QWEN4_35B` from the chart
+image the card links, read 2026-12-06; the card states neither the precision of the evaluated checkpoint nor the
+harness, sampling or output budget) beside the stock model measured here under this study's own protocol (the FP8
+release, as in part 2; while the FP8 pass's run of a benchmark is still in progress, the BF16 run, flagged `BF16 run`
+-- the FP8 pass queues AutomationBench after the reference sweeps: the stock's FP8 run finished 2026-12-06 10:09 UTC
+and the adapters' runs were in progress at this revision, so their cells read `pending` until they end) and the four
+adapter arms of each serving precision under the full protocol (pinned grader). Until 11:05 UTC the differences
+printed in the table and above the bars were to the stock measured here; on the author's order of 2026-12-06 ≈ 11:05
+UTC -- "I want the reference in the charts to be qwens figure not the stock regenerate the charts using this" -- the
+reference of the comparison is Qwen's published figure: every other bar and cell, the stock measured here included,
+prints its difference to that figure. The two protocols differ, so the stock's difference is the protocol gap and
+every adapter's difference carries it; an adapter's own effect is its cell minus the stock cell (both are printed).
+The strict table and chart_strict.png keep the stock FP8 release as their reference (Qwen publishes no figure for
+those suites) and the full-protocol charts keep each family's own stock. On the author's order of 2026-12-06 ≈ 22:40
+UTC -- verbatim "remove the stock plot from the graphs just compare to Qwen's published figure" remove terminal and
+deepSWE" -- the graphs draw neither the stock measured here nor the two agentic suites: `results/chart.png`, the
+launch kit's table image and its summary cards set the four adapter arms of each serving precision against Qwen's
+figure alone on GPQA, HealthBench Professional and AutomationBench, the stock figures and their differences to Qwen's
+figure (the protocol gap) stated in their notes (`make_results.py` `CHART_OMIT_SUITES`, `chart_rows`, `stock_note`;
+`official_markdown(launch=True)` is the launch kit's table, without the stock column and the agentic rows), the
+full-protocol charts drop the two agentic groups, and the tables of RESULTS.md keep the stock column and the
+Terminal-Bench and DeepSWE rows (the order concerns the graphs; it says nothing about the running jobs, which
+continue). Since the author's order of ≈ 23:00 UTC -- verbatim "remove all of this shit for now:", the Terminal-Bench
+4.1 and DeepSWE v1.1 rows of the headline table pasted, every cell pending -- the tables leave the two suites out as
+well: `WITHHELD_SUITES` in `make_results.py` makes `load_summaries` drop their summaries, so no table, section, chart,
+raw copy or launch artefact carries them while it names them (`CHART_BENCHMARKS` is the reported list,
+`ALL_CHART_BENCHMARKS` the full one); their published figures stay in the not-run record with the note that their runs
+are in progress; the runs continue and §5 keeps their paragraphs; the rows return on the author's word by emptying the
+tuple. The nine benchmarks of that chart that this study did not run are listed with their published figures in the
+not-run section, and the full-protocol charts draw the published figure as a dashed bar on the three benchmarks. Part
+2, the strict-scoring table of six suites for which the card publishes no figure -- LiveCodeBench v6 on the stratified
+60 and on the hard 33, AIME 2024, AIME 2025, HumanEval+ direct, HumanEvalFix think -- plus a 6-suite macro row, with
+nine columns against one baseline: the stock model measured here on the official FP8 checkpoint (the order of 05:08
+UTC: the model as released for serving; until then the table carried two stock columns, one per precision family),
+then this study's T=2 and T=3 adapters served on the BF16 base, the same with inference-time LoopCD, and the same four
+adapter columns served on the FP8 checkpoint; the table's notes state the BF16 snapshot's own figures under the same
+rule, for the like-for-like reading of the BF16 columns. Every cell of part 2 is read by `scripts/make_results.py`
+`hub_table_data` from `scripts/study/rescore_strict.py`'s JSONs (`strict_rescore/rescore_bf16_arms.json`,
+`rescore_fp8_arms.json`; `scripts/study/strict_rescore.sh` writes both and the `results` stage of
+`run_adapter_study.sh` runs it before rendering): this study's own generation outputs scored under the strict rule
+(correct, stopped by itself, at most 32,768 new tokens) on the fixed subsets, in percent. The full-protocol table
+under this study's own scoring rule follows as "Full-protocol table" (12 benchmarks while the two agentic suites are
+withheld, 14 with them). `results/chart_strict.png` draws part 2 exactly (author's answer of ≈ 02:30 UTC, "Yes, match
 the table"; redrawn in the idiom of a release chart on the author's orders of ≈ 04:10 and ≈ 05:00 UTC:
 `make_results.py` `render_hub_chart`, one panel per serving precision of the adapters (BF16, FP8), the macro first
 then the six suites, five bars per group in the order looped 2 passes, 2 passes + LoopCD, looped 3 passes, 3 passes +
@@ -1233,6 +1240,18 @@ tokens to the right) act per token. Files: `/dev/shm/bench/parity/*.json`; the d
   those suites. Code: `make_results.py` `CHART_OMIT_SUITES`, `chart_rows`, `stock_note`, `official_groups`,
   `official_markdown(launch=True)`, `hero_series(stock=False)`; `launch_kit.py` (`launch_pending`). The order says
   nothing about the running jobs: both suites keep running (stopping them needs the author's word).
+
+* **Tables: the two agentic suites withheld for now (author's order of 2026-12-06 ≈ 23:00 UTC, verbatim "remove all of
+  this shit for now:" followed by the Terminal-Bench 4.1 and DeepSWE v1.1 rows of the headline table, every cell
+  pending).** `make_results.py` `WITHHELD_SUITES` (the two suites) makes `load_summaries` drop their summaries and
+  `CHART_BENCHMARKS` the list without them (`ALL_CHART_BENCHMARKS` keeps the full one): RESULTS.md loses their rows in
+  the headline comparison and in every other table (the full-protocol table is 12 benchmarks again; the length table;
+  the LoopCD, GLM-style, ablation and FP8 sections) and their two breakdown sections, nothing of theirs is copied to
+  `results/raw/`, the charts and the launch kit were already without them, and the Hub card, which copies the headline
+  section, follows. The not-run record lists their published figures with the note that their runs are in progress and
+  the rows withheld. Nothing is deleted: the bench directory keeps every file, the runs continue untouched (both
+  suites were still running at this revision), §5 keeps their paragraphs, and the rows return by emptying the tuple on
+  the author's word.
 
 ## 8. Limitations to state with the results
 
