@@ -957,6 +957,12 @@ tokens to the right) act per token. Files: `/dev/shm/bench/parity/*.json`; the d
   the same 600 tasks: stock 318 (53.0 %), 2x 307 (51.17 %), 3x 303 (50.5 %) -- the LoopCD 2x arm sits inside the main
   arms' spread. Summary `automationbench_loopcd_t2.summary.json`; the remaining AutomationBench runs (loopcd_t3 on GPU
   0, glm_t2 on GPU 6, abl_nople on GPU 1, abl_qsa8k on GPU 3) continue.
+* **glm_t2 AutomationBench (GLM-style 2x arm; GPU 6, port 8012; summary written 01:00:34 UTC 2026-12-06).** 305 / 600
+  tasks = 50.83 % (average partial score 83.3 %; by domain, of 100 each: finance 57, hr 55, marketing 54, operations
+  60, sales 39, support 40); 2 aborted, 0 with errors, 0 empty, 0 at the 50-step cap; mean 14.83 steps and 9,831
+  output tokens per task, 17,571 tool calls; 18 in-world ChatGPT / Salesforce-LLM tool calls on the real OpenAI key, 0
+  key errors; 6.87 h. Against the main arms on the same 600 tasks: stock 318 (53.0 %), 2x 307 (51.17 %), 3x 303 (50.5
+  %) -- inside the main arms' spread. Summary `automationbench_glm_t2.summary.json`.
 
 ## 8. Limitations to state with the results
 
