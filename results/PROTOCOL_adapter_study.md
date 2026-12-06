@@ -1029,6 +1029,19 @@ tokens to the right) act per token. Files: `/dev/shm/bench/parity/*.json`; the d
   fail its remaining trials (counted as errors; the summary guard refuses such a job, so no partial run is published).
   The results of each arm are recorded here as the summaries are written.
 
+* **Terminal-Bench 4.1, first attempt stopped by Modal's spend limit (2026-12-06 18:51 UTC).** With the eight arms' 80
+  trial sandboxes running, the Modal workspace reached its billing-cycle spend limit: the first
+  `ResourceExhaustedError` ("Workspace ... has exceeded its spend limit") is timed 18:50:59 UTC and the first
+  `ImageBuildError` ("Container terminated due to reaching billing cycle spend limit") 18:51:26 UTC; every running
+  sandbox was terminated by Modal, so the trials in flight (up to 77 agent steps) ended as errors, and every later
+  trial failed at environment setup within seconds. Harbor retried each failed trial twice (`-r 2`) and then moved on,
+  so by 19:09 UTC each of the eight jobs had consumed its 198 trials with no completed trial at all (1,127
+  `ImageBuildError` + 426 `ResourceExhaustedError` records over the eight jobs); no reward was produced, the summary
+  guard refuses every job, and no summary exists. The job directories are kept beside the outputs as
+  `jobs_spendlimit_1851/` for the record (never a result). The re-run of every arm waits for the workspace's spend
+  limit to be raised by the author (a setting of the Modal account, outside this instance); the first 35 minutes of
+  the eight jobs are the only Modal usage of this study so far.
+
 ## 8. Limitations to state with the results
 
 One training run per adapter (no seed replication); the 48-row validation set makes `ckpt_best` a noisy choice among
