@@ -138,8 +138,8 @@ CHART_BENCHMARKS: List[Tuple[str, str, str]] = [
     ("gpqa_diamond", "GPQA Diamond", "198 Q, thinking xhigh, 32k cap, final answer read by the LLM grader"),
     ("healthbench_professional", "HealthBench Professional †", "525 examples, thinking high, 16k cap, LLM rubric grader (non-official)"),
     ("automationbench_public", "AutomationBench (public) ‡", "600 tasks, api toolset, xhigh, step cap 50, unseeded sampling"),
-    ("terminal_bench_4_1", "Terminal-Bench 4.1 §", "66 tasks through Harbor, Terminus 2 agent, 3 attempts per task, reasoning xhigh, 64k context, sandboxes on Modal"),
-    ("deepswe_1_1", "DeepSWE v1.1 ¶", "113 tasks through Pier, mini-swe-agent 2.4.6, 1 attempt per task (pass@1), reasoning xhigh, 64k context, sandboxes on Modal"),
+    ("terminal_bench_4_1", "Terminal-Bench 4.1 §", "66 tasks through Harbor, Terminus 2 agent (no context summarisation), 3 attempts per task, reasoning xhigh, one 64k context per trial, sandboxes on Modal"),
+    ("deepswe_1_1", "DeepSWE v1.1 ¶", "113 tasks through Pier, mini-swe-agent 2.4.6, 1 attempt per task (pass@1), reasoning xhigh, one 64k context per trial, sandboxes on Modal"),
 ]
 # Reference suites: "{cap}" is filled from each suite's summary (`max_tokens`).
 REF_SUITES: List[Tuple[str, str, str]] = [
@@ -1842,11 +1842,11 @@ OFFICIAL_SOURCE = {"model": "Qwen4-35B-A3B", "card": "https://huggingface.co/Qwe
 OFFICIAL_QWEN4_35B: List[Dict[str, Any]] = [
     dict(key="deepswe", label="DeepSWE v1.1", category="Software Engineering", value=61.8, unit="%", suite="deepswe_1_1",
          note="the card names no source; this study: the same 113 tasks (datacurve/deep-swe-1-1 through Pier, Datacurve's harness behind the public leaderboard), "
-              "mini-swe-agent 2.4.6, 1 attempt per task (pass@1), reasoning xhigh, 65,536-token context, sandboxes on Modal; the model is not on the public "
+              "mini-swe-agent 2.4.6, 1 attempt per task (pass@1), reasoning xhigh, one 65,536-token context per trial (the agent has no summarisation), sandboxes on Modal; the model is not on the public "
               "leaderboard, so the protocol behind the published figure is unknown"),
     dict(key="terminalbench", label="Terminal Bench 4.1", category="Terminal Agent", value=21.2, unit="%", suite="terminal_bench_4_1",
-         note="cited from Artificial Analysis; this study: the same 66 tasks (terminal-bench@4.1.0 through Harbor), Terminus 2 agent, 3 attempts per task averaged "
-              "per task then across tasks (Artificial Analysis's protocol), reasoning xhigh, 65,536-token context, sandboxes on Modal"),
+         note="cited from Artificial Analysis; this study: the same 66 tasks (terminal-bench@4.1.0 through Harbor), Terminus 2 agent with context summarisation off, 3 attempts per task averaged "
+              "per task then across tasks (Artificial Analysis's protocol), reasoning xhigh, one 65,536-token context per trial, sandboxes on Modal"),
     dict(key="frontiercode", label="FrontierCode-AA 2.0", category="Software Engineering", value=16.1, unit="%", suite=None, note="cited from Artificial Analysis"),
     dict(key="nl2repo", label="NL2Repo", category="Repository Development", value=51.7, unit="%", suite=None, note=""),
     dict(key="work360", label="Work360", category="Professional Work", value=42.9, unit="%", suite=None, note="Qwen's built-in benchmark"),
@@ -2063,7 +2063,7 @@ def render_protocol_chart(rows: List[Tuple[str, str, str]], summaries: Dict[Tupl
                "+ LoopCD: the same adapters with inference-time LoopCD-Hidden (ω 0.20 at 2 passes, 0.15 at 3; nothing retrained) · above each non-stock bar: its difference to stock in points.",
                PUBLISHED_NOTE,
                f"† HealthBench: non-official grader ({JUDGE_SHORT}) · ‡ AutomationBench: public Zapier set, not AutomationBench-AA · § Terminal-Bench 4.1: Terminus 2 agent, "
-               "3 attempts per task, sandboxes on Modal · ¶ DeepSWE v1.1: mini-swe-agent, 1 attempt per task, sandboxes on Modal · pending: the cell is not measured yet "
+               "3 attempts per task, one 64k context per trial, sandboxes on Modal · ¶ DeepSWE v1.1: mini-swe-agent, 1 attempt per task, one 64k context per trial, sandboxes on Modal · pending: the cell is not measured yet "
                "(its sweep or its grading still runs) · * after a value: regex-read score, the LLM read of that arm's answers is still pending · ⚠ after a value: partial run."),
         footer_left=PROTOCOL_FOOTER, footer_right=f"results/RESULTS.md · commit {git_rev()}",
     )
@@ -2273,9 +2273,9 @@ def official_markdown(data: Dict[str, Any]) -> str:
              f"simple-evals rubric template, thinking high, 16,384-token cap{sg}; AutomationBench-AA is Artificial Analysis's private variant, this study ran the public "
              "set (600 tasks in 6 domains, `api` toolset, step cap 50); Terminal-Bench 4.1 is published from Artificial Analysis's run and run here on the same 66 tasks "
              "(terminal-bench@4.1.0 through Harbor, the sandboxes on Modal) with the Terminus 2 agent, 3 attempts per task averaged per task then across tasks -- Artificial "
-             "Analysis's protocol, whose methodology page states the three-attempt average but names no agent for 4.1 -- reasoning xhigh, 65,536-token context; "
+             "Analysis's protocol, whose methodology page states the three-attempt average but names no agent for 4.1 -- reasoning xhigh, one 65,536-token context per trial with the agent's context summarisation off (a trial that fills the window is graded as it stands); "
              "DeepSWE v1.1 is run here on the same 113 tasks (datacurve/deep-swe-1-1 through Pier, Datacurve's Harbor fork and the harness behind the public "
-             "leaderboard, the sandboxes on Modal) with mini-swe-agent 2.4.6, one attempt per task (the leaderboard's pass@1), reasoning xhigh, 65,536-token context "
+             "leaderboard, the sandboxes on Modal) with mini-swe-agent 2.4.6, one attempt per task (the leaderboard's pass@1), reasoning xhigh, one 65,536-token context per trial (the agent has no summarisation) "
              "-- the card names no source for its DeepSWE figure and the model is not on the public leaderboard, so the protocol behind the published figure is unknown. "
              "**The adapter columns** are the full-protocol scores of this study's adapters (pinned grader) "
              "served in BF16 and in FP8 -- 2x / 3x: one adapter per depth, trained and served at that depth; + LoopCD: the same adapters with inference-time "
@@ -2329,8 +2329,8 @@ def render_official_chart(data: Dict[str, Any], out_svg: Path, out_png: Path, *,
                "benchmark's FP8 run is still in progress); its difference is the protocol gap, which every adapter bar carries -- an adapter's own effect is its bar minus the stock bar.",
                f"Protocol here: GPQA = GPQA Diamond, 198 questions, thinking xhigh, 32k cap, final answer read by {JUDGE_SHORT}; † HealthBench Professional: 525 public "
                f"conversations, simple-evals rubric template graded by {JUDGE_SHORT} (non-official grader), thinking high, 16k cap; ‡ AutomationBench: the public set, "
-               "not the AA variant Qwen cites; § Terminal-Bench 4.1: the same 66 tasks through Harbor, Terminus 2 agent, 3 attempts per task, xhigh, 64k context, "
-               "sandboxes on Modal; ¶ DeepSWE v1.1: the same 113 tasks through Pier, mini-swe-agent, 1 attempt per task (pass@1), xhigh, 64k context, sandboxes on "
+               "not the AA variant Qwen cites; § Terminal-Bench 4.1: the same 66 tasks through Harbor, Terminus 2 agent, 3 attempts per task, xhigh, one 64k context per trial (no summarisation), "
+               "sandboxes on Modal; ¶ DeepSWE v1.1: the same 113 tasks through Pier, mini-swe-agent, 1 attempt per task (pass@1), xhigh, one 64k context per trial, sandboxes on "
                "Modal. * regex-read score (LLM read pending) · ⚠ partial run · pending: not graded yet."),
         footer_left=PROTOCOL_FOOTER, footer_right=f"results/RESULTS.md · commit {git_rev()}", plot_h=250,
     )
@@ -2653,7 +2653,7 @@ def main() -> None:
     md.append(md_table(["benchmark", "n"] + [lab for _a, lab in ARMS], rows, ["---", "---:"] + ["---:"] * len(ARMS)))
     md.append("\nAutomationBench cells are mean output tokens per task (whole episode) and the number of tasks aborted by the harness rather than cut by a "
               "length cap; its 65,536-token context is the only cap. Terminal-Bench and DeepSWE cells are mean output tokens per trial (whole episode) and the "
-              "number of trials that ended without a reward (excluded from the mean); their 65,536-token context is the only cap.\n")
+              "number of trials that ended without a reward (excluded from the mean); their 65,536-token context is the only cap: neither agent summarises, so a trial that fills it ends there, graded as it stands.\n")
 
     md.append("## Breakdowns\n")
     gp = [(a, summaries.get(("gpqa_diamond", a))) for a in arms]
