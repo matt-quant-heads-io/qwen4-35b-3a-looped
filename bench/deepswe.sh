@@ -8,8 +8,8 @@
 #                    [--model-class auto|litellm|litellm_response] [--job-name NAME]
 #   bench/deepswe.sh --summary-only --arm "..." --out DIR [--job-name NAME]     # rebuild the summary from the job directory
 #
-# Steps: serve_arm.sh start (VLLM_API_KEY from DIR/model_api_key, created 0600 if absent) -> cloudflared quick tunnel to the
-# server, checked end to end with the key -> pier run -p <dataset dir> -e modal -a mini-swe-agent -m openai/<tag>
+# Steps: serve_arm.sh start (VLLM_API_KEY from DIR/model_api_key, created 0600 if absent) -> scripts/study/keepalive_relay.py on
+# 127.0.0.1:<port+1000> in front of the server -> cloudflared quick tunnel to the relay, checked end to end with the key -> pier run -p <dataset dir> -e modal -a mini-swe-agent -m openai/<tag>
 # --ak reasoning_effort=<effort> --ak version=<mini-swe-agent version> -k K -n N -r R -o DIR/jobs --job-name NAME, with
 # OPENAI_API_KEY (the throwaway key) and OPENAI_BASE_URL / OPENAI_API_BASE (<tunnel>/v1) set for the pier process only: Pier
 # hands them to the agent sandbox and allowlists the tunnel's host in the sandbox's egress proxy (the tasks run with
@@ -39,6 +39,15 @@
 # trial: mini-swe-agent does not summarise, so a trial that fills the window ends there, graded as it stands), K attempts per task (default 1: the leaderboard reports pass@1 over completed trials), reward = the task's test suite
 # (1 / 0).  The published figure's protocol is not public (the model is not on the public leaderboard and its card names
 # no run); this is a run under this study's protocol.
+#
+# Transport: Cloudflare answers 524 when the origin sends no response headers within 100 s and cloudflared then closes the
+# origin connection, so a non-streaming completion whose generation lasts over 100 s is cancelled (vLLM aborts it), litellm
+# raises Timeout and mini-swe-agent retries the step -- a step can then only succeed by a shorter sample, a loss that grows with
+# the arm's time per token (2026-12-06 21:16-22:05 UTC, tunnels straight to the servers: 16% of the stock FP8 server's requests
+# cancelled, 25-39% of the looped arms'; the wave was stopped on the author's word).  The relay forwards every request verbatim
+# and relays every answer that arrives within 85 s as it is; past 85 s it commits a 200 application/json chunked response and
+# writes one space every 30 s until the server answers, then the body (leading whitespace is valid JSON); a late non-200 drops
+# the connection, which the client retries.  Its log is DIR/relay_<tag>.log; its counters enter the summary (relay_stats).
 #
 # Keys: the model server's bearer key is a throwaway generated here and is the only credential handed to the sandboxes;
 # the real OPENAI / ANTHROPIC / OPENROUTER keys and HF_TOKEN are removed from pier's environment.
@@ -92,6 +101,8 @@ JOB_DIR="${OUT}/jobs/${JOB}"
 SUMMARY="${OUT}/deepswe_${TAG}.summary.json"
 RUN_META="${OUT}/deepswe_${TAG}.run.json"
 PIER_LOG="${OUT}/pier_${TAG}.log"
+RELAY="${ROOT}/scripts/study/keepalive_relay.py"
+RELAY_LOG="${OUT}/relay_${TAG}.log"
 
 # ---- summary: Pier's job + trial results -> bench/-style summary.json (stdlib only, isolated mode) ----
 write_summary() {
@@ -252,8 +263,9 @@ summary = {
     "effort": run_meta.get("effort"),
     "concurrency": run_meta.get("concurrency"), "retries": run_meta.get("retries"), "n_retries": (job.get("stats") or {}).get("n_retries"),
     "limit": run_meta.get("limit"), "tasks_filter": run_meta.get("tasks"),
-    "environment": "modal", "tunnel_host": run_meta.get("tunnel_host"),
-    "harness": f"Pier {pier_ver} ({run_meta.get('dataset')}), agent {run_meta.get('agent')} {run_meta.get('agent_version')}, sandboxes on Modal",
+    "environment": "modal", "tunnel_host": run_meta.get("tunnel_host"), "transport": run_meta.get("transport"), "relay_stats": run_meta.get("relay_stats"),
+    "harness": f"Pier {pier_ver} ({run_meta.get('dataset')}), agent {run_meta.get('agent')} {run_meta.get('agent_version')}, sandboxes on Modal, the model reached "
+               "through a Cloudflare quick tunnel and scripts/study/keepalive_relay.py (no answer lost to the tunnel's 100-s limit)",
     "protocol": ("DeepSWE v1.1 through Pier: mini-swe-agent with its packaged mini.yaml (no step or cost limit, no sampling overrides), "
                  f"model class {run_meta.get('model_class')}, reasoning_effort {run_meta.get('effort')} on every request, sampling = the model's "
                  "generation_config, 65,536-token context (one per trial, no summarisation: a trial that fills the window ends there -- three "
@@ -278,6 +290,9 @@ if [[ "${SUMMARY_ONLY}" == 1 ]]; then write_summary; exit 0; fi
 [[ -n "${GPU}" && -n "${PORT}" ]] || die "--gpu and --port are required (unless --summary-only)"
 [[ -x "${PIER}" ]] || die "pier not found at ${PIER} (uv tool install datacurve-pier)"
 [[ -x "${CLOUDFLARED}" ]] || die "cloudflared not found at ${CLOUDFLARED}"
+[[ -f "${RELAY}" ]] || die "relay not found at ${RELAY}"
+RELAY_PORT="${DS_RELAY_PORT:-$((PORT + 1000))}"
+! ss -ltn 2>/dev/null | grep -q -E "[:.]${RELAY_PORT} " || die "relay port ${RELAY_PORT} is already in use"
 [[ -f "${HOME}/.modal.toml" ]] || die "no ~/.modal.toml (Modal token)"
 [[ -d "${DATASET_DIR}" ]] || die "no dataset directory ${DATASET_DIR} (harbor datasets download ${DATASET_NAME})"
 N_FOUND="$(find "${DATASET_DIR}" -mindepth 2 -maxdepth 2 -name task.toml | wc -l | tr -d ' ')"
@@ -286,7 +301,7 @@ N_FOUND="$(find "${DATASET_DIR}" -mindepth 2 -maxdepth 2 -name task.toml | wc -l
 umask 077; KEY_FILE="${OUT}/model_api_key"; [[ -f "${KEY_FILE}" ]] || openssl rand -hex 24 > "${KEY_FILE}"; chmod 600 "${KEY_FILE}"; umask 022
 DS_MODEL_API_KEY="$(cat "${KEY_FILE}")"
 
-TUNNEL_PID="" PIER_PID=""
+TUNNEL_PID="" PIER_PID="" RELAY_PID=""
 proc_tree() { local p="$1"; echo "${p}"; local c; for c in $(pgrep -P "${p}" 2>/dev/null); do proc_tree "${c}"; done; }
 cleanup() {
   local rc=$? why="${1:-EXIT}"
@@ -294,6 +309,7 @@ cleanup() {
   case "${why}" in INT) rc=130 ;; TERM) rc=143 ;; esac
   if [[ -n "${PIER_PID}" ]] && kill -0 "${PIER_PID}" 2>/dev/null; then log "stopping pier pid ${PIER_PID}"; kill -TERM $(proc_tree "${PIER_PID}") 2>/dev/null || true; fi
   if [[ -n "${TUNNEL_PID}" ]] && kill -0 "${TUNNEL_PID}" 2>/dev/null; then log "stopping cloudflared pid ${TUNNEL_PID}"; kill -TERM "${TUNNEL_PID}" 2>/dev/null || true; fi
+  if [[ -n "${RELAY_PID}" ]] && kill -0 "${RELAY_PID}" 2>/dev/null; then log "stopping relay pid ${RELAY_PID}"; kill -TERM "${RELAY_PID}" 2>/dev/null || true; fi
   if [[ -f "${OUT}/serve_${TAG}.pid" ]]; then "${ROOT}/bench/serve_arm.sh" stop --out "${OUT}" --tag "${TAG}" || true; fi
   exit "${rc}"
 }
@@ -305,9 +321,15 @@ trap 'cleanup TERM' TERM
 VLLM_API_KEY="${DS_MODEL_API_KEY}" "${ROOT}/bench/serve_arm.sh" start --arm "${ARM}" --gpu "${GPU}" --port "${PORT}" --out "${OUT}" || die "serve_arm.sh start failed"
 SERVE_META="${OUT}/serve_${TAG}.json"
 
-# ---- 2. the tunnel ----
+# ---- 2. the relay and the tunnel ----
+setsid "${PY}" "${RELAY}" --port "${RELAY_PORT}" --upstream "http://127.0.0.1:${PORT}" > "${RELAY_LOG}" 2>&1 < /dev/null &
+RELAY_PID=$!
+for i in $(seq 1 20); do ss -ltn 2>/dev/null | grep -q -E "127.0.0.1:${RELAY_PORT} " && break; sleep 1; done
+kill -0 "${RELAY_PID}" 2>/dev/null && ss -ltn 2>/dev/null | grep -q -E "127.0.0.1:${RELAY_PORT} " || { tail -n 5 "${RELAY_LOG}" >&2; die "the relay did not come up on 127.0.0.1:${RELAY_PORT} (see ${RELAY_LOG})"; }
+printf 'header = "Authorization: Bearer %s"\nurl = "http://127.0.0.1:%s/v1/models"\n' "${DS_MODEL_API_KEY}" "${RELAY_PORT}" | curl -s -m 30 -K - 2>/dev/null | grep -q "\"${TAG}\"" || die "the server does not answer through the relay on 127.0.0.1:${RELAY_PORT}"
+log "relay 127.0.0.1:${RELAY_PORT} -> 127.0.0.1:${PORT} (pid ${RELAY_PID})"
 TUNNEL_LOG="${OUT}/tunnel_${TAG}.log"
-setsid "${CLOUDFLARED}" tunnel --url "http://127.0.0.1:${PORT}" --no-autoupdate > "${TUNNEL_LOG}" 2>&1 < /dev/null &
+setsid "${CLOUDFLARED}" tunnel --url "http://127.0.0.1:${RELAY_PORT}" --no-autoupdate > "${TUNNEL_LOG}" 2>&1 < /dev/null &
 TUNNEL_PID=$!
 URL=""
 for i in $(seq 1 24); do URL="$(grep -o -E 'https://[a-z0-9-]+\.trycloudflare\.com' "${TUNNEL_LOG}" | head -n 1 || true)"; [[ -n "${URL}" ]] && break; sleep 5; done
@@ -320,7 +342,7 @@ done
 [[ "${ok}" == 1 ]] || die "the server does not answer through the tunnel ${URL} (see ${TUNNEL_LOG})"
 code="$(curl -s -m 30 -o /dev/null -w '%{http_code}' "${URL}/v1/models" || true)"
 [[ "${code}" == 401 ]] || die "an unauthenticated request through the tunnel got HTTP ${code}, not 401"
-log "tunnel ${URL} -> 127.0.0.1:${PORT} (bearer key required, verified end to end)"
+log "tunnel ${URL} -> relay 127.0.0.1:${RELAY_PORT} -> 127.0.0.1:${PORT} (bearer key required, verified end to end)"
 
 # ---- 3. pier ----
 N_TASKS="${N_TASKS_EXPECTED}"
@@ -329,14 +351,15 @@ PIER_ARGS=(run -p "${DATASET_DIR}" -e modal -a "${AGENT}" -m "openai/${TAG}" --a
 [[ "${MODEL_CLASS}" != auto ]] && PIER_ARGS+=(--ak "model_class=${MODEL_CLASS}")
 if [[ "${LIMIT}" -gt 0 ]]; then PIER_ARGS+=(-l "${LIMIT}"); N_TASKS="${LIMIT}"; fi
 if [[ -n "${TASKS}" ]]; then IFS=',' read -ra TL <<< "${TASKS}"; for t in "${TL[@]}"; do PIER_ARGS+=(-i "${t}"); done; N_TASKS=0; fi
-"${PY}" -I - "${SERVE_META}" "${RUN_META}" "${DATASET_NAME}" "${DATASET_DIR}" "${AGENT}" "${AGENT_VERSION}" "${MODEL_CLASS}" "${EFFORT}" "${ATTEMPTS}" "${CONC}" "${LIMIT}" "${TASKS}" "${URL}" "${N_TASKS}" "${JOB_DIR}" "${RETRIES}" <<'PY'
+"${PY}" -I - "${SERVE_META}" "${RUN_META}" "${DATASET_NAME}" "${DATASET_DIR}" "${AGENT}" "${AGENT_VERSION}" "${MODEL_CLASS}" "${EFFORT}" "${ATTEMPTS}" "${CONC}" "${LIMIT}" "${TASKS}" "${URL}" "${N_TASKS}" "${JOB_DIR}" "${RETRIES}" "${RELAY_PORT}" <<'PY'
 import json, sys
 from datetime import datetime, timezone
-serve, out, dataset, dataset_dir, agent, agent_version, model_class, effort, attempts, conc, limit, tasks, url, n_tasks, job_dir, retries = sys.argv[1:17]
+serve, out, dataset, dataset_dir, agent, agent_version, model_class, effort, attempts, conc, limit, tasks, url, n_tasks, job_dir, retries, relay_port = sys.argv[1:18]
 m = json.load(open(serve))
 m.update({"dataset": dataset, "dataset_dir": dataset_dir, "agent": agent, "agent_version": agent_version, "model_class": model_class, "effort": effort,
           "attempts": int(attempts), "concurrency": int(conc), "limit": int(limit), "retries": int(retries),
           "tasks": tasks or None, "n_tasks_expected": int(n_tasks), "tunnel_host": url.split("//", 1)[-1], "job_dir": job_dir,
+          "transport": {"path": "cloudflared quick tunnel -> keepalive_relay.py -> vLLM", "relay_port": int(relay_port), "relay_commit_after_s": 85, "relay_keepalive_s": 30},
           "run_started_utc": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")})
 json.dump(m, open(out, "w"), indent=1)
 PY
@@ -349,4 +372,15 @@ PIER_PID=$!
 wait "${PIER_PID}" && prc=0 || prc=$?
 PIER_PID=""
 log "pier finished (rc=${prc}); job ${JOB_DIR}"
+# the relay's counters (answers it committed past 85 s, late non-200 answers it dropped, its last periodic counter line) -> run meta -> summary
+"${PY}" -I - "${RUN_META}" "${RELAY_LOG}" <<'PY'
+import json, os, re, sys
+meta_path, relay_log = sys.argv[1:3]
+m = json.load(open(meta_path))
+lines = open(relay_log, errors="replace").read().splitlines() if os.path.isfile(relay_log) else []
+last = next((l for l in reversed(lines) if "stats requests=" in l), "")
+m["relay_stats"] = {"committed": sum(1 for l in lines if " INFO committed " in l), "late_errors_dropped": sum(1 for l in lines if " WARNING late " in l),
+                    "last_counters": {k: int(v) for k, v in re.findall(r"(\w+)=(\d+)", last.split("stats", 1)[-1])} if last else None}
+json.dump(m, open(meta_path, "w"), indent=1)
+PY
 write_summary

@@ -526,6 +526,26 @@ each arm's summary exists. The ten published arms run DeepSWE on Modal in per-GP
 (`scripts/study/modal_chain.sh`: a job starts once no launcher names the GPU, `nvidia-smi` lists no compute process on
 it and its memory reads below 2,048 MiB twice 20 s apart).
 
+Transport of the agentic suites (Terminal-Bench 4.1 and DeepSWE v1.1): the sandboxes reach each arm's vLLM server
+through a Cloudflare quick tunnel (HTTPS; the server requires the throwaway bearer key) and, from the relaunch
+recorded in §7 on, through `scripts/study/keepalive_relay.py` between the tunnel and the server. Cloudflare answers
+524 when the origin sends no response headers within 100 s and cloudflared then closes the origin connection, so a
+non-streaming completion whose generation lasts over 100 s is cancelled (vLLM aborts it), litellm raises Timeout and
+the agent retries the step -- a step can then only succeed by a shorter sample, a loss that grows with the arm's time
+per token. On the DeepSWE wave of 21:15 UTC, with the tunnels straight to the servers, cloudflared's own request log
+against the servers' completed requests gives, for the wave's first 50 minutes, 16% of the stock FP8 server's requests
+cancelled and 25-39% of the looped arms' (loop T=2 31%, loop T=3 31%, LoopCD T=2 29%, LoopCD T=3 39%, loop T=2 FP8
+30%, loop T=3 FP8 36%, LoopCD T=2 FP8 25%); the agent logs of the finished trials hold the 524 pages Cloudflare
+returned. The relay forwards every request verbatim and relays every answer that arrives within 85 s as it is; past 85
+s it commits a 200 application/json chunked response and writes one space every 30 s until the server answers, then
+the body (leading whitespace is valid JSON; the client parses the answer as usual); a late answer that is not a 200
+drops the connection, which the client reads as a connection error and retries -- the only case in which the relay
+changes what the client sees. Test against the running stock FP8 server (2026-12-06 22:10-22:20 UTC): a 14,000-token
+chat completion of 316 s through a quick tunnel to the relay arrived whole (headers after 25 s, no 524, nothing
+cancelled), the same request to the relay directly likewise, and a 4,000-token completion of 94 s through the tunnel
+parsed as JSON after Cloudflare's gzip. Every run's summary carries the relay's counters (`relay_stats`: answers
+committed past 85 s, late answers dropped).
+
 Grading — no verdict comes from Qwen4:
 
 | suite | verdict |
@@ -1161,6 +1181,19 @@ tokens to the right) act per token. Files: `/dev/shm/bench/parity/*.json`; the d
   verified by 21:16:36 and their Pier runs launched by 21:16:47 UTC. Expected: about 1-2 h per DeepSWE arm, then about
   15 h per Terminal-Bench arm (trials end at the wall after 15-45 min), the two leftover Terminal-Bench arms on GPUs 0
   and 2 last.
+
+* **Tunnel cancellations found (2026-12-06 22:00-22:05 UTC); keep-alive relay built and tested (22:10-22:20 UTC); the
+  relaunch awaits the author's word (put to the author 22:20 UTC).** The agent logs of the first finished DeepSWE
+  trials held litellm Timeout retries carrying Cloudflare 524 pages ("A timeout occurred"); cloudflared's logs showed
+  it cancelling 116-157 requests per server in the wave's first 50 minutes -- 16% of the stock FP8 server's requests
+  and 25-39% of the looped arms' (§5, transport). A cancelled generation is lost GPU time and a retried step, and a
+  step whose generation lasts over 100 s can only succeed by a shorter sample, which penalises the slower arms: the
+  wave of 21:15 UTC does not compare the arms on equal terms. The relay (`scripts/study/keepalive_relay.py`) was
+  written into both launchers (between tunnel and server, on the port 1,000 above the server's, its counters in the
+  summary) and tested against the running stock FP8 server: through a quick tunnel to the relay a 316-s chat
+  completion arrived whole. Until the author decides, the wave keeps running on the old transport; if relaunched,
+  nothing of it enters any result (archive `<arm>/deepswe/jobs_tunnel524_<HHMM>/`) and its first finished trials (all
+  at the window, reward 0) are discarded with it.
 
 ## 8. Limitations to state with the results
 

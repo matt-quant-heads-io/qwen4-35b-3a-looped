@@ -7,8 +7,8 @@
 #                           [--attempts K] [--concurrency N] [--retries R] [--limit L] [--tasks glob,glob] [--effort xhigh] [--job-name NAME]
 #   bench/terminal_bench.sh --summary-only --arm "..." --out DIR [--job-name NAME]     # rebuild the summary from the job directory
 #
-# Steps: serve_arm.sh start (VLLM_API_KEY from DIR/model_api_key, created 0600 if absent) -> cloudflared quick tunnel to the
-# server, checked end to end with the key -> harbor run -d terminal-bench/terminal-bench@4.1.0 -e modal -a terminus-2
+# Steps: serve_arm.sh start (VLLM_API_KEY from DIR/model_api_key, created 0600 if absent) -> scripts/study/keepalive_relay.py on
+# 127.0.0.1:<port+1000> in front of the server -> cloudflared quick tunnel to the relay, checked end to end with the key -> harbor run -d terminal-bench/terminal-bench@4.1.0 -e modal -a terminus-2
 # -m openai/<tag> --base-url <tunnel>/v1 --api-key-name TB_MODEL_API_KEY --effort <effort> --ak enable_summarize=false
 # --ak model_info={"max_input_tokens":65536,"max_output_tokens":32768} -c bench/terminal_bench_harbor.yaml -k K -n N
 # -o DIR/jobs --job-name NAME -> DIR/terminal_bench_<tag>.summary.json in the shape of the other bench/ summaries -> stop the
@@ -38,6 +38,15 @@
 # Harbor marks invalid counts in neither numerator nor denominator (Harbor's rule).  The published figure is Artificial
 # Analysis's own run with its own agent configuration (and, presumably, the model's full context); this is a reproduction
 # under this study's protocol.
+#
+# Transport: Cloudflare answers 524 when the origin sends no response headers within 100 s and cloudflared then closes the
+# origin connection, so a non-streaming completion whose generation lasts over 100 s is cancelled (vLLM aborts it), litellm
+# raises Timeout and the agent retries the step -- a step can then only succeed by a shorter sample, a loss that grows with the
+# arm's time per token (measured 2026-12-06 21:16-22:05 UTC on the DeepSWE wave, tunnels straight to the servers: 16% of the
+# stock FP8 server's requests cancelled, 25-39% of the looped arms').  The relay forwards every request verbatim and relays
+# every answer that arrives within 85 s as it is; past 85 s it commits a 200 application/json chunked response and writes one
+# space every 30 s until the server answers, then the body (leading whitespace is valid JSON); a late non-200 drops the
+# connection, which the client retries.  Its log is DIR/relay_<tag>.log; its counters enter the summary (relay_stats).
 #
 # Keys: the model server's bearer key is a throwaway generated here and is the only credential handed to the sandboxes;
 # the real OPENAI / ANTHROPIC / OPENROUTER keys and HF_TOKEN are removed from harbor's environment.
@@ -188,8 +197,9 @@ summary = {
     "dataset": run_meta.get("dataset"), "agent": run_meta.get("agent"), "effort": run_meta.get("effort"),
     "concurrency": run_meta.get("concurrency"), "retries": run_meta.get("retries"), "n_retries": (job.get("stats") or {}).get("n_retries"),
     "limit": run_meta.get("limit"), "tasks_filter": run_meta.get("tasks"),
-    "environment": "modal", "tunnel_host": run_meta.get("tunnel_host"),
-    "harness": f"Harbor {harbor_ver} ({run_meta.get('dataset')}), agent {run_meta.get('agent')}, sandboxes on Modal",
+    "environment": "modal", "tunnel_host": run_meta.get("tunnel_host"), "transport": run_meta.get("transport"), "relay_stats": run_meta.get("relay_stats"),
+    "harness": f"Harbor {harbor_ver} ({run_meta.get('dataset')}), agent {run_meta.get('agent')}, sandboxes on Modal, the model reached through a Cloudflare "
+               "quick tunnel and scripts/study/keepalive_relay.py (no answer lost to the tunnel's 100-s limit)",
     "protocol": ("Terminal-Bench 4.1 through Harbor: Terminus 2 (json parser) with the served window declared (model_info: 65,536 input / "
                  "32,768 output tokens) and context summarisation off -- the budget of a trial is one 65,536-token context, and a trial "
                  "that fills it is verified as it stands (ContextLengthExceededError, or this vLLM build's full-window BadRequestError "
@@ -212,12 +222,17 @@ if [[ "${SUMMARY_ONLY}" == 1 ]]; then write_summary; exit 0; fi
 [[ -x "${CLOUDFLARED}" ]] || die "cloudflared not found at ${CLOUDFLARED}"
 [[ -f "${HOME}/.modal.toml" ]] || die "no ~/.modal.toml (Modal token)"
 [[ -f "${HARBOR_CFG}" ]] || die "missing ${HARBOR_CFG}"
+RELAY="${ROOT}/scripts/study/keepalive_relay.py"
+RELAY_LOG="${OUT}/relay_${TAG}.log"
+[[ -f "${RELAY}" ]] || die "relay not found at ${RELAY}"
+RELAY_PORT="${TB_RELAY_PORT:-$((PORT + 1000))}"
+! ss -ltn 2>/dev/null | grep -q -E "[:.]${RELAY_PORT} " || die "relay port ${RELAY_PORT} is already in use"
 [[ "${CONTEXT_TOKENS}" =~ ^[0-9]+$ && "${MAX_OUTPUT_TOKENS}" =~ ^[0-9]+$ ]] || die "TB_CONTEXT_TOKENS / TB_MAX_OUTPUT_TOKENS must be integers"
 [[ -d "${JOB_DIR}" ]] && die "job directory exists: ${JOB_DIR} (pass another --job-name, or --summary-only)"
 umask 077; KEY_FILE="${OUT}/model_api_key"; [[ -f "${KEY_FILE}" ]] || openssl rand -hex 24 > "${KEY_FILE}"; chmod 600 "${KEY_FILE}"; umask 022
 TB_MODEL_API_KEY="$(cat "${KEY_FILE}")"
 
-TUNNEL_PID="" HARBOR_PID=""
+TUNNEL_PID="" HARBOR_PID="" RELAY_PID=""
 proc_tree() { local p="$1"; echo "${p}"; local c; for c in $(pgrep -P "${p}" 2>/dev/null); do proc_tree "${c}"; done; }
 cleanup() {
   local rc=$? why="${1:-EXIT}"
@@ -225,6 +240,7 @@ cleanup() {
   case "${why}" in INT) rc=130 ;; TERM) rc=143 ;; esac
   if [[ -n "${HARBOR_PID}" ]] && kill -0 "${HARBOR_PID}" 2>/dev/null; then log "stopping harbor pid ${HARBOR_PID}"; kill -TERM $(proc_tree "${HARBOR_PID}") 2>/dev/null || true; fi
   if [[ -n "${TUNNEL_PID}" ]] && kill -0 "${TUNNEL_PID}" 2>/dev/null; then log "stopping cloudflared pid ${TUNNEL_PID}"; kill -TERM "${TUNNEL_PID}" 2>/dev/null || true; fi
+  if [[ -n "${RELAY_PID}" ]] && kill -0 "${RELAY_PID}" 2>/dev/null; then log "stopping relay pid ${RELAY_PID}"; kill -TERM "${RELAY_PID}" 2>/dev/null || true; fi
   if [[ -f "${OUT}/serve_${TAG}.pid" ]]; then "${ROOT}/bench/serve_arm.sh" stop --out "${OUT}" --tag "${TAG}" || true; fi
   exit "${rc}"
 }
@@ -236,9 +252,15 @@ trap 'cleanup TERM' TERM
 VLLM_API_KEY="${TB_MODEL_API_KEY}" "${ROOT}/bench/serve_arm.sh" start --arm "${ARM}" --gpu "${GPU}" --port "${PORT}" --out "${OUT}" --max-model-len "${CONTEXT_TOKENS}" || die "serve_arm.sh start failed"
 SERVE_META="${OUT}/serve_${TAG}.json"
 
-# ---- 2. the tunnel ----
+# ---- 2. the relay and the tunnel ----
+setsid "${PY}" "${RELAY}" --port "${RELAY_PORT}" --upstream "http://127.0.0.1:${PORT}" > "${RELAY_LOG}" 2>&1 < /dev/null &
+RELAY_PID=$!
+for i in $(seq 1 20); do ss -ltn 2>/dev/null | grep -q -E "127.0.0.1:${RELAY_PORT} " && break; sleep 1; done
+kill -0 "${RELAY_PID}" 2>/dev/null && ss -ltn 2>/dev/null | grep -q -E "127.0.0.1:${RELAY_PORT} " || { tail -n 5 "${RELAY_LOG}" >&2; die "the relay did not come up on 127.0.0.1:${RELAY_PORT} (see ${RELAY_LOG})"; }
+printf 'header = "Authorization: Bearer %s"\nurl = "http://127.0.0.1:%s/v1/models"\n' "${TB_MODEL_API_KEY}" "${RELAY_PORT}" | curl -s -m 30 -K - 2>/dev/null | grep -q "\"${TAG}\"" || die "the server does not answer through the relay on 127.0.0.1:${RELAY_PORT}"
+log "relay 127.0.0.1:${RELAY_PORT} -> 127.0.0.1:${PORT} (pid ${RELAY_PID})"
 TUNNEL_LOG="${OUT}/tunnel_${TAG}.log"
-setsid "${CLOUDFLARED}" tunnel --url "http://127.0.0.1:${PORT}" --no-autoupdate > "${TUNNEL_LOG}" 2>&1 < /dev/null &
+setsid "${CLOUDFLARED}" tunnel --url "http://127.0.0.1:${RELAY_PORT}" --no-autoupdate > "${TUNNEL_LOG}" 2>&1 < /dev/null &
 TUNNEL_PID=$!
 URL=""
 for i in $(seq 1 24); do URL="$(grep -o -E 'https://[a-z0-9-]+\.trycloudflare\.com' "${TUNNEL_LOG}" | head -n 1 || true)"; [[ -n "${URL}" ]] && break; sleep 5; done
@@ -251,7 +273,7 @@ done
 [[ "${ok}" == 1 ]] || die "the server does not answer through the tunnel ${URL} (see ${TUNNEL_LOG})"
 code="$(curl -s -m 30 -o /dev/null -w '%{http_code}' "${URL}/v1/models" || true)"
 [[ "${code}" == 401 ]] || die "an unauthenticated request through the tunnel got HTTP ${code}, not 401"
-log "tunnel ${URL} -> 127.0.0.1:${PORT} (bearer key required, verified end to end)"
+log "tunnel ${URL} -> relay 127.0.0.1:${RELAY_PORT} -> 127.0.0.1:${PORT} (bearer key required, verified end to end)"
 
 # ---- 3. harbor ----
 N_TASKS=66
@@ -261,16 +283,17 @@ HARBOR_ARGS=(run -d "${DATASET}" -e modal -a "${AGENT}" -m "openai/${TAG}" --bas
   -k "${ATTEMPTS}" -n "${CONC}" -r "${RETRIES}" -o "${OUT}/jobs" --job-name "${JOB}" -y -q)
 if [[ "${LIMIT}" -gt 0 ]]; then HARBOR_ARGS+=(-l "${LIMIT}"); N_TASKS="${LIMIT}"; fi
 if [[ -n "${TASKS}" ]]; then IFS=',' read -ra TL <<< "${TASKS}"; for t in "${TL[@]}"; do HARBOR_ARGS+=(-i "${t}"); done; N_TASKS=0; fi
-"${PY}" -I - "${SERVE_META}" "${RUN_META}" "${DATASET}" "${AGENT}" "${EFFORT}" "${ATTEMPTS}" "${CONC}" "${LIMIT}" "${TASKS}" "${URL}" "${N_TASKS}" "${JOB_DIR}" "${RETRIES}" "${CONTEXT_TOKENS}" "${MAX_OUTPUT_TOKENS}" "${HARBOR_CFG}" <<'PY'
+"${PY}" -I - "${SERVE_META}" "${RUN_META}" "${DATASET}" "${AGENT}" "${EFFORT}" "${ATTEMPTS}" "${CONC}" "${LIMIT}" "${TASKS}" "${URL}" "${N_TASKS}" "${JOB_DIR}" "${RETRIES}" "${CONTEXT_TOKENS}" "${MAX_OUTPUT_TOKENS}" "${HARBOR_CFG}" "${RELAY_PORT}" <<'PY'
 import json, sys
 from datetime import datetime, timezone
-serve, out, dataset, agent, effort, attempts, conc, limit, tasks, url, n_tasks, job_dir, retries, ctx, max_out, cfg = sys.argv[1:17]
+serve, out, dataset, agent, effort, attempts, conc, limit, tasks, url, n_tasks, job_dir, retries, ctx, max_out, cfg, relay_port = sys.argv[1:18]
 m = json.load(open(serve))
 m.update({"dataset": dataset, "agent": agent, "effort": effort, "attempts": int(attempts), "concurrency": int(conc), "limit": int(limit), "retries": int(retries),
           "tasks": tasks or None, "n_tasks_expected": int(n_tasks), "tunnel_host": url.split("//", 1)[-1], "job_dir": job_dir,
           "context_tokens": int(ctx), "max_output_tokens": int(max_out),
           "agent_kwargs": {"enable_summarize": False, "model_info": {"max_input_tokens": int(ctx), "max_output_tokens": int(max_out)}},
           "harbor_config": cfg, "override_error_policy": {"BadRequestError": {"has_valid_reward": True}},
+          "transport": {"path": "cloudflared quick tunnel -> keepalive_relay.py -> vLLM", "relay_port": int(relay_port), "relay_commit_after_s": 85, "relay_keepalive_s": 30},
           "run_started_utc": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")})
 json.dump(m, open(out, "w"), indent=1)
 PY
@@ -282,4 +305,15 @@ HARBOR_PID=$!
 wait "${HARBOR_PID}" && hrc=0 || hrc=$?
 HARBOR_PID=""
 log "harbor finished (rc=${hrc}); job ${JOB_DIR}"
+# the relay's counters (answers it committed past 85 s, late non-200 answers it dropped, its last periodic counter line) -> run meta -> summary
+"${PY}" -I - "${RUN_META}" "${RELAY_LOG}" <<'PY'
+import json, os, re, sys
+meta_path, relay_log = sys.argv[1:3]
+m = json.load(open(meta_path))
+lines = open(relay_log, errors="replace").read().splitlines() if os.path.isfile(relay_log) else []
+last = next((l for l in reversed(lines) if "stats requests=" in l), "")
+m["relay_stats"] = {"committed": sum(1 for l in lines if " INFO committed " in l), "late_errors_dropped": sum(1 for l in lines if " WARNING late " in l),
+                    "last_counters": {k: int(v) for k, v in re.findall(r"(\w+)=(\d+)", last.split("stats", 1)[-1])} if last else None}
+json.dump(m, open(meta_path, "w"), indent=1)
+PY
 write_summary
