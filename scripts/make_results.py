@@ -145,7 +145,7 @@ EXPECTED_N: Dict[str, int] = {
     "humanevalfix_think": 164, "mmlu_pro_500": 500, "livecodebench_v6_full": 175,
     "aime_2024_official": 30, "aime_2025_official": 30,
 }
-SKIP_DIR_PREFIXES = ("smoke", "run1_", "_")   # smoke tests, superseded runs kept for the record, caches
+SKIP_DIR_PREFIXES = ("smoke", "run1_", "_", "author_protocol")   # smoke tests, superseded runs kept for the record, caches, the card-protocol reproduction (its own section)
 
 # The released adapter's recorded recipe (third_party/loopedqwen/scripts/runpod_qwen4_35b_smart.py @ 33bc0da), run by
 # scripts/study/train_arm.sh with one trained depth per arm; the flags below are identical for both arms.
@@ -1519,6 +1519,208 @@ def fp8_section(bf16: Dict[Tuple[str, str], dict], fp8: Dict[Tuple[str, str], di
     return "\n".join(lines)
 
 
+# ----------------------------------------------------------------------------- the released model card's protocol (reproduction)
+AP_DIR = "author_protocol"
+AP_ARMS = ("ap_stock", "ap_d1", "ap_t2", "ap_t2_cd020", "ap_t3", "ap_t3_cd015", "ap_stock_kvbf16")
+AP_SHORT = {"ap_stock": "stock", "ap_d1": "d=1 control", "ap_t2": "T=2", "ap_t2_cd020": "T=2 + CD 0.20", "ap_t3": "T=3", "ap_t3_cd015": "T=3 + CD 0.15",
+            "ap_stock_kvbf16": "stock, BF16 KV"}
+AP_SUITE_LABEL = {"humaneval_plus_direct": "HumanEval+ direct (164)", "bfcl_tool_calling": "BFCL v3 tool calling (120)",
+                  "agentic_state_planner": "agentic state planner (80)", "humanevalfix_think": "HumanEvalFix think (164)",
+                  "livecodebench_v6": "LiveCodeBench v6, the card's stratified 60", "aime_2024": "AIME 2024 (30)", "aime_2025": "AIME 2025 (30)",
+                  "lcb_dsv41_all33": "LCB \"DSV4.1\" hard 33"}
+RESCORE_SUITES = (("livecodebench_v6_full", "LiveCodeBench v6 (175)"), ("aime_2024_official", "AIME 2024 (30)"), ("aime_2025_official", "AIME 2025 (30)"),
+                  ("humaneval_plus_think", "HumanEval+ think (164)"), ("mbpp_plus_think", "MBPP+ think (378)"), ("humanevalfix_think", "HumanEvalFix (164)"),
+                  ("mmlu_pro_500", "MMLU-Pro 500"), ("humaneval_plus_direct", "HumanEval+ direct (164)"), ("mbpp_plus_direct", "MBPP+ direct (378)"))
+RESCORE_ARMS = (("stock", "stock (1x)"), ("loop_t2", "2x"), ("loop_t3", "3x"), ("loopcd_t2", "2x + LoopCD"), ("loopcd_t3", "3x + LoopCD"), ("glm_t2", "2x GLM-style"))
+
+
+def author_protocol_section(bench: Path) -> Tuple[str, int, List[str], List[Path]]:
+    """RESULTS.md section: the released model card's protocol reproduced on this instance (bench/author_protocol.py) beside the
+    card's own numbers, and this study's outputs re-scored under the card's cap and on the card's problem subsets
+    (scripts/study/rescore_author_cap.py).  Returns (markdown, reproduction summaries, problems, files for results/raw/author_protocol)."""
+    sys.path.insert(0, str(ROOT / "bench"))
+    from author_protocol import AUTHOR, AUTHOR_LABEL, EXPECTED_N as AP_N, REF_SHA256, SUITE_ORDER, THINK_CAP  # noqa: E402
+
+    d = bench / AP_DIR
+    problems: List[str] = []
+    raw: List[Path] = []
+    lines: List[str] = []
+    lines.append("Author's question of 2026-12-05 (\"how are we getting different numbers than this\", pasting the released model card's serve recipe and its "
+                 "8-suite, 681-problem scorecard) and order of 2026-12-06 (\"Yes\" to running stock and the released adapter under the card's exact protocol on this "
+                 "hardware). The card's protocol (`third_party/loopedqwen/docs/SCORECARD_QWEN4_35B.md`; README of `sliderforthewin/Looped-Qwen4-35B-A3B`) differs "
+                 "from this study's in six places: **weights and KV cache** (the official FP8 checkpoint with `--kv-cache-dtype fp8`; here BF16 weights and KV cache -- "
+                 "the FP8 serving pass above changes the weights only); **cap and scoring** (28,672 new tokens on LiveCodeBench and AIME, any truncated completion "
+                 "counted wrong; here 65,536, where a truncated trace fails because it has no final answer); **sampling** (temperature 0.6 on the reasoning suites; "
+                 "here the model card's 1.0; top_p 0.95 / top_k 20 / effort xhigh and seeds 42 + i on both sides); **the LiveCodeBench set** (a stratified 60 of the "
+                 "175 v6 problems -- 15 easy, 18 medium, 27 hard -- plus 33 hard \"DSV4.1\" problems; here all 175); **the adapter** (the released "
+                 "`ckpt_best_alesha_v3.safetensors`, one adapter served at T=2 and T=3; here one adapter trained per depth on this study's data); and **the suites** "
+                 "(BFCL v3 tool calling 120 and a synthetic agentic state planner 80 only there; GPQA, HealthBench, AutomationBench, MBPP+, MMLU-Pro and HumanEval+ "
+                 "think only here). LiveCodeBench, HumanEval+, HumanEvalFix and AIME are graded by the same vendored functions on both sides. Two things follow. "
+                 "**(a) Re-scoring** (`scripts/study/rescore_author_cap.py`, read-only over this study's per-item records): the card's cap and its problem subsets "
+                 "applied to this study's BF16 outputs -- the subsets are drawn with the card's own code and checked against the harness's draw. **(b) Reproduction** "
+                 "(`bench/author_protocol.py`, launcher `scripts/study/author_protocol.sh`): the card's own harness code (`third_party/loopedqwen/scripts/"
+                 "vllm_eval_v4_six_arm.py`, imported unchanged: suites and items, prompt builders, sampling table, seeds, chat rendering, stop-only grading "
+                 "`finish_reason == stop` AND `grade_v4`) run on this instance's engine builder with the card's serving recipe as arm options (`base=fp8,kv=fp8`: "
+                 "official FP8 checkpoint, FP8 KV cache, FP8 indexer KV, PLE host-offloaded, `max_model_len` 32,768, `max_num_seqs` 104, `max_num_batched_tokens` "
+                 "16,384, prefix caching off, `gpu_memory_utilization` 0.93), one engine per arm, the released adapter (sha256 checked against the Hub), the card's "
+                 "six arms plus one control with the KV cache in BF16 (`ap_stock_kvbf16`, everything else identical). Not held fixed: the GPU (RTX PRO 6000 Blackwell, "
+                 "96 GB, not an H100), the vLLM build (`0.1.dev26393+gf247de72b`, not 0.19.1rc1) and its kernels. The card's AIME grading is its regex reader (no LLM "
+                 "reader). Single runs on both sides; the card's own `d=1` control column is mathematically its stock model and differs from its stock column by 5 "
+                 "problems on LiveCodeBench-60, 4 on HumanEvalFix and 2 on AIME 2025 -- its run-to-run spread.\n")
+
+    # ---- (a) re-scoring
+    rs = read_json(d / "rescore_bf16_arms.json")
+    lines.append("**(a) This study's BF16 outputs under the card's rule.** Each cell: correct answers at this study's cap → correct under the card's rule "
+                 f"(a completion past {THINK_CAP:,} new tokens, or one that did not stop, counts as wrong); the difference is what the card's cap would have discarded. "
+                 "Only the cap is applied -- temperature, precision and adapters stay this study's.\n")
+    if rs is None:
+        lines.append("⚠ `rescore_bf16_arms.json` is missing -- run `scripts/study/rescore_author_cap.py` from the main checkout.\n")
+        problems.append("re-scoring JSON missing (scripts/study/rescore_author_cap.py not run)")
+    else:
+        raw.append(d / "rescore_bf16_arms.json")
+        arms_rs = [(a, lab) for a, lab in RESCORE_ARMS if any(a in v for v in rs["suites"].values())]
+        rows = []
+        for suite, lab in RESCORE_SUITES:
+            per = rs["suites"].get(suite, {})
+            if not per:
+                continue
+            row = [lab]
+            for a, _l in arms_rs:
+                x = per.get(a)
+                row.append("—" if not x else (f"{x['passed']} → {x['rescored_passed']}" + (f" (−{x['passed'] - x['rescored_passed']})" if x['passed'] != x['rescored_passed'] else "")))
+            rows.append(row)
+        lines.append(md_table(["suite (n)"] + [lab for _a, lab in arms_rs], rows, ["---"] + ["---:"] * len(arms_rs)))
+        pv = rs.get("paired_vs_stock", {})
+        if pv:
+            rows = []
+            for suite, lab in RESCORE_SUITES:
+                per = pv.get(suite, {})
+                if not per:
+                    continue
+                rows.append([lab] + [("—" if a not in per else f"+{per[a]['wins']} / −{per[a]['losses']} (cap +{per[a]['wins_cap']} / −{per[a]['losses_cap']})") for a, _l in arms_rs if a != "stock"])
+            lines.append("\nPaired against stock on the same items, wins / losses at this study's cap (and under the card's rule):\n")
+            lines.append(md_table(["suite (n)"] + [lab for a, lab in arms_rs if a != "stock"], rows, ["---"] + ["---:"] * (len(arms_rs) - 1)))
+        for key, card_rows in (("lcb60", {"stock": 29, "loop_t2": 29, "loop_t3": 40, "loopcd_t2": 33, "loopcd_t3": 39}),
+                               ("hard33", {"stock": 6, "loop_t2": 8, "loop_t3": 10, "loopcd_t2": 10, "loopcd_t3": 11})):
+            blk = rs.get(key)
+            if not blk:
+                continue
+            note = ""
+            if key == "lcb60":
+                note = f"; the drawn ids {'match' if blk.get('ids_match_harness') else 'were NOT checked against or do not match'} the harness's own draw"
+                if blk.get("ids_match_harness") is False:
+                    problems.append("the re-scoring's LiveCodeBench-60 draw differs from the harness's draw (prepare.json)")
+            diff = blk.get("difficulty") or {}
+            diff_s = " / ".join(f"{diff.get(k, 0)} {k}" for k in ("easy", "medium", "hard")) if isinstance(diff, dict) else str(diff)
+            lines.append(f"\n**{blk['label']}** ({blk['n']} of the {blk['file_n']} v6 problems; {diff_s}{note}). This study's outputs on exactly these "
+                         "problems; the card's own counts (its stock, T=2, T=3, T=2 + CD, T=3 + CD columns) in the last column for the matching arm:\n")
+            rows = []
+            for a, lab in arms_rs:
+                x = blk["per_arm"].get(a)
+                if not x:
+                    continue
+                pb = x.get("passes_by_difficulty", {})
+                pr = blk.get("paired_vs_stock", {}).get(a)
+                rows.append([lab, f"{x['passed']} ({fmt(x['acc_pct'])} %)", f"{x['rescored_passed']} ({fmt(x['rescored_acc_pct'])} %)", str(x["over_cap"]), str(x["length_truncated"]),
+                             nfmt(x["mean_tokens"]), f"{pb.get('easy', '—')} / {pb.get('medium', '—')} / {pb.get('hard', '—')}",
+                             "—" if pr is None else f"+{pr['wins']} / −{pr['losses']} (cap +{pr['wins_cap']} / −{pr['losses_cap']})",
+                             str(card_rows.get(a, "—"))])
+            lines.append(md_table(["arm (this study's adapters)", "correct at 65,536", "correct under the card's rule", f"> {THINK_CAP:,} tok", "truncated at 65,536",
+                                   "mean tokens", "passes easy / medium / hard", "paired vs stock", "the card's count"], rows, ["---"] + ["---:"] * 8))
+
+    # ---- (b) reproduction
+    prep = read_json(d / "prepare.json")
+    if prep is not None:
+        raw.append(d / "prepare.json")
+    summ: Dict[Tuple[str, str], dict] = {}
+    for tag in AP_ARMS:
+        for suite in SUITE_ORDER:
+            p = d / tag / f"{suite}_{tag}.summary.json"
+            s = read_json(p) if p.is_file() else None
+            if s is None:
+                continue
+            summ[(tag, suite)] = s
+            raw.append(p)
+            eng = s.get("engine") or {}
+            want_kv = s.get("kv_cache_dtype")
+            got_kv = str(eng.get("kv_cache_dtype"))
+            if (want_kv == "fp8" and got_kv not in ("fp8", "fp8_e4m3")) or (want_kv != "fp8" and got_kv not in ("auto", "bfloat16", "torch.bfloat16")):
+                problems.append(f"reproduction `{tag}` / `{suite}`: engine KV-cache dtype {got_kv!r} does not match the arm's kv={want_kv}")
+            if eng.get("quantization") != "fp8" or FP8_SNAPSHOT not in str(eng.get("model") or ""):
+                problems.append(f"reproduction `{tag}` / `{suite}`: engine model/quantization {eng.get('model')} / {eng.get('quantization')} is not the FP8 checkpoint")
+            if s.get("ckpt") and str(s.get("ckpt")).lower() != "none" and s.get("ckpt_sha256") != REF_SHA256:
+                problems.append(f"reproduction `{tag}` / `{suite}`: adapter sha256 {str(s.get('ckpt_sha256'))[:12]}… is not the released file ({REF_SHA256[:12]}…)")
+            if int(s.get("n") or 0) != AP_N.get(suite):
+                problems.append(f"reproduction `{tag}` / `{suite}`: {s.get('n')} items, the card's suite has {AP_N.get(suite)}")
+    smoke = d / "ap_t3" / "smoke_ap_t3.json"
+    if smoke.is_file():
+        raw.append(smoke)
+    present = [t for t in AP_ARMS if any(k[0] == t for k in summ)]
+    lines.append("\n**(b) Reproduction on this instance.** Each cell: this reproduction's correct answers / the card's reported count for the same arm "
+                 "(`—` where the card has no such column). HumanEval+ direct, BFCL and the hard-33 set are greedy, the other five suites run at the card's "
+                 "temperature 0.6 with its seeds; every number is one run.\n")
+    if not summ:
+        lines.append("Not yet run (no summaries under `" + str(d) + "`). Launch: `scripts/study/author_protocol.sh run GPU=<g>` from the main checkout.\n")
+    else:
+        rows = []
+        macro_ours: Dict[str, List[float]] = {t: [] for t in present}
+        micro: Dict[str, List[int]] = {t: [0, 0] for t in present}
+        for suite in SUITE_ORDER:
+            row = [AP_SUITE_LABEL[suite]]
+            for t in present:
+                s = summ.get((t, suite))
+                card = AUTHOR.get(t, {}).get(suite)
+                if s is None:
+                    row.append(f"— / {card if card is not None else '—'}")
+                    continue
+                row.append(f"**{s['passed']}** / {card if card is not None else '—'}")
+                macro_ours[t].append(100.0 * s["passed"] / max(1, s["n"]))
+                micro[t][0] += s["passed"]
+                micro[t][1] += s["n"]
+            rows.append(row)
+        row = ["8-suite macro average (%)"]
+        for t in present:
+            card_m = (sum(100.0 * AUTHOR[t][k] / AP_N[k] for k in SUITE_ORDER) / len(SUITE_ORDER)) if t in AUTHOR else None
+            ours_m = sum(macro_ours[t]) / len(macro_ours[t]) if len(macro_ours[t]) == len(SUITE_ORDER) else None
+            row.append(f"**{fmt(ours_m, 2)}** / {fmt(card_m, 2)}" if ours_m is not None else f"(incomplete: {len(macro_ours[t])}/8) / {fmt(card_m, 2)}")
+        rows.append(row)
+        row = ["micro total (681 problems)"]
+        for t in present:
+            card_tot = sum(AUTHOR[t].values()) if t in AUTHOR else None
+            row.append(f"**{micro[t][0]}** / {micro[t][1]} (card {card_tot if card_tot is not None else '—'} / 681)")
+        rows.append(row)
+        lines.append(md_table(["suite"] + [AUTHOR_LABEL.get(t, t) for t in present], rows, ["---"] + ["---:"] * len(present)))
+        # engine evidence
+        rows = []
+        for t in present:
+            ss = [summ[(t, su)] for su in SUITE_ORDER if (t, su) in summ]
+            eng = ss[0].get("engine") or {}
+            tot_tok = sum(int(s.get("total_tokens") or 0) for s in ss)
+            wall = sum(float(s.get("wall_sec") or 0) for s in ss)
+            sha = ss[0].get("ckpt_sha256")
+            rows.append([f"`{t}`", AP_SHORT.get(t, t), f"`{eng.get('topology', '—')}`", "FP8 snapshot" if FP8_SNAPSHOT in str(eng.get("model") or "") else f"OTHER: {eng.get('model')}",
+                         str(eng.get("quantization")), str(eng.get("kv_cache_dtype")),
+                         "—" if not sha else ("released file" if sha == REF_SHA256 else f"OTHER {sha[:12]}…"),
+                         f"{eng.get('vllm_version', '—')}; {eng.get('gpu', '—')}", f"{len(ss)} / 8", nfmt(tot_tok), f"{tot_tok / wall:,.0f}" if wall else "—"])
+        lines.append("\nEngine evidence read back from each arm's engine (bench/common.py `check_base` / `check_kv`; the summaries' `engine` field):\n")
+        lines.append(md_table(["arm", "label", "topology", "served checkpoint", "quantization", "KV cache dtype", "adapter", "vLLM; GPU", "suites", "tokens generated", "tok/s"],
+                              rows, ["---"] * 8 + ["---:"] * 3))
+        rows = []
+        for suite in SUITE_ORDER:
+            row = [AP_SUITE_LABEL[suite]]
+            for t in present:
+                s = summ.get((t, suite))
+                row.append("—" if s is None else f"{nfmt(s['mean_tokens'])} ({s.get('length_truncated', 0)})")
+            rows.append(row)
+        lines.append("\nMean new tokens per item (completions that hit the cap):\n")
+        lines.append(md_table(["suite"] + [AP_SHORT.get(t, t) for t in present], rows, ["---"] + ["---:"] * len(present)))
+    per_arm = {t: sum(1 for su in SUITE_ORDER if (t, su) in summ) for t in AP_ARMS}
+    short = [f"`{t}` {n}/{len(SUITE_ORDER)}" for t, n in per_arm.items() if n < len(SUITE_ORDER)]
+    lines.append("\nCompleteness: " + (f"{len(summ)} of {len(AP_ARMS) * len(SUITE_ORDER)} (arm, suite) summaries present; incomplete arms: " + ", ".join(short) if short else
+                                       f"all {len(summ)} (arm, suite) summaries present") + ".\n")
+    return "\n".join(lines), len(summ), problems, raw
+
+
 SVG_W = 1060
 SVG_W = 1060
 BG_PANEL, BG_PANEL_ALT, BORDER, GRIDC = "#111A2E", "#16223B", "#28395E", "#1E2D4D"
@@ -1744,6 +1946,7 @@ def main() -> None:
     abl_problems.extend(abl_second_problems)
     abl_problems.extend(check_ablation_summaries(summaries, abl))
     fp8, fp8_problems = load_summaries(bench, fp8_arms, quiet_skip=arms + loopcd_arms + glm_arms + abl_arms)
+    ap_md, ap_n, ap_problems, ap_raw = author_protocol_section(bench)
     fp8_second, fp8_second_problems = load_second_grader(bench, fp8_arms)
     fp8_problems.extend(fp8_second_problems)
     bf16_all = {**summaries, **lc, **glm, **abl}            # every BF16 arm, the FP8 arms' counterparts
@@ -1818,6 +2021,10 @@ def main() -> None:
         dst = raw / arm / f"second_grader_{SECOND_GRADER}" / Path(s["_path"]).name
         dst.parent.mkdir(parents=True, exist_ok=True)
         shutil.copy2(s["_path"], dst)
+    for src in ap_raw:   # the card-protocol reproduction: its summaries, the harness's prepare.json, the smoke, the re-scoring JSON
+        dst = raw / AP_DIR / src.relative_to(bench / AP_DIR)
+        dst.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copy2(src, dst)
     for src in sorted((bench / "decode_profile").glob("decode_profile_*.json")) + [bench / "_smoke_ablation" / "ablation_smoke.json"]:
         if src.is_file():
             (raw / "decode_profile").mkdir(parents=True, exist_ok=True)
@@ -2000,6 +2207,11 @@ def main() -> None:
     md.append("## FP8 serving pass (every arm served from the official FP8 checkpoint with the same adapters)\n")
     md.append(fp8_section(bf16_all, fp8, bf16_second_all, fp8_second, all_rows, logs, bench, parity, fp8_problems))
     md.append("")
+    md.append("## The released model card's protocol: this study's outputs re-scored under it, and its reproduction on this instance\n")
+    md.append(ap_md)
+    if ap_problems:
+        md.append("⚠ " + "\n⚠ ".join(ap_problems) + "\n")
+    md.append("")
     md.append("## Protocol\n")
     md.append("* Sampling follows the Qwen4-35B-A3B model card: thinking mode temperature 1.0 / top_p 0.95 / top_k 20; direct (non-thinking) mode "
               "temperature 0.7 / top_p 0.80 / top_k 20 / presence 1.5; reference suites use the vendored suite's own temperature (greedy for direct suites). "
@@ -2032,7 +2244,8 @@ def main() -> None:
     print(f"[results] wrote {out / 'RESULTS.md'}, {out / 'chart.png'}, {len(list(raw.rglob('*')))} raw files; {len(summaries)} (suite, arm) summaries "
           f"over {len(all_rows)} benchmarks x {len(ARMS)} arms; {len(problems)} completeness / protocol problem(s); LoopCD arms: {len(lc)} summaries, "
           f"{len(lc_problems)} problem(s); GLM-style arm: {len(glm)} summaries, {len(glm_problems)} problem(s); ablation arms: {len(abl)} summaries, "
-          f"{len(abl_problems)} problem(s); FP8 pass: {len(fp8)} summaries, {len(fp8_problems)} problem(s)")
+          f"{len(abl_problems)} problem(s); FP8 pass: {len(fp8)} summaries, {len(fp8_problems)} problem(s); card-protocol reproduction: {ap_n} summaries, "
+          f"{len(ap_problems)} problem(s)")
 
 
 if __name__ == "__main__":

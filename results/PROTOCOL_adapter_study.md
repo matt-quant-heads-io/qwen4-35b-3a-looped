@@ -218,6 +218,48 @@ beside the BF16 vLLM figure already recorded in §6). The article's numbers come
 row is also the closest in-protocol counterpart of the published chart (§8 states why it is still not a reproduction).
 Launcher `scripts/study/fp8_arm.sh parity <adapter> | sweep <arm> | finish <arm> | profile` (run record in §7).
 
+**Reproduction of the released model card's protocol (author's question of 2026-12-05 23:36 UTC: "how are we getting
+different numbers than this:", pasting the released card's serve recipe -- `vllm serve Qwen/Qwen4-35B-A3B-FP8 ...
+--kv-cache-dtype fp8 --indexer-kv-dtype fp8`, `VLLM_LOOPED_CKPT=sliderforthewin/Looped-Qwen4-35B-A3B:
+ckpt_best_alesha_v3.safetensors`, `NUM_PASSES=3` -- and its "8-Suite (681-Problem) Benchmark Scorecard (stop-Only
+Symmetric Grading)"; order of 2026-12-06 00:01 UTC: "Yes" to running stock and the released adapter under that
+protocol on this instance).** The card's protocol (`third_party/loopedqwen/docs/SCORECARD_QWEN4_35B.md`, harness
+`third_party/loopedqwen/scripts/vllm_eval_v4_six_arm.py`) differs from this study's in six places: the official FP8
+checkpoint with an FP8 KV cache (here BF16 weights and KV cache; the FP8 pass changes the weights only); 28,672 new
+tokens on LiveCodeBench and AIME with every completion that did not stop counted wrong (here 65,536); temperature 0.6
+on the reasoning suites (here the model card's 1.0; top_p 0.95 / top_k 20 / effort xhigh / seeds 42 + item index on
+both sides); a stratified 60 of the 175 LiveCodeBench v6 problems (15 easy / 18 medium / 27 hard) plus 33 hard
+"DSV4.1" problems (here all 175); the released adapter `ckpt_best_alesha_v3.safetensors` served at T=2 and T=3 (here
+one adapter per depth trained on this study's data); and the suite set (BFCL v3 tool calling 120 and a synthetic
+agentic state planner 80 only there; GPQA, HealthBench, AutomationBench, MBPP+, MMLU-Pro and HumanEval+ think only
+here). LiveCodeBench, HumanEval+, HumanEvalFix and AIME use the same vendored grading functions on both sides
+(verified by import), and the card's chat rendering (`qwen4_chat_utils.make_vllm_prompt`) was verified token-identical
+to this study's `chat_prompt`. Two artefacts answer the question. (a) Re-scoring
+(`scripts/study/rescore_author_cap.py`, read-only over this study's per-item records): the card's cap-and-stop rule
+applied to this study's BF16 outputs, and those outputs restricted to the card's two LiveCodeBench subsets, drawn with
+the card's own code (`stratified_sample_lcb(seed=42)`, `DSV41_ALL33_IDS`) and checked against the harness's draw --
+what the card's cap would have discarded, and this study's arms on exactly the card's problems; only the cap and the
+subsets change, temperature, precision and adapters stay this study's. (b) Reproduction (`bench/author_protocol.py`,
+launcher `scripts/study/author_protocol.sh prepare | smoke | run | report`): the card's harness module imported
+unchanged -- its suites and items (the BFCL v3 files fetched from the Hub by `prepare`, the planner synthesised with
+its seed 2026), prompt builders, per-suite sampling table, seeds, chat rendering and stop-only grading `finish_reason
+== "stop" and grade_v4(...)` -- driven by this study's engine builder with the card's serving recipe as arm options
+(`base=fp8, kv=fp8`: the official FP8 checkpoint, FP8 KV cache, FP8 indexer KV, PLE table host-offloaded,
+`max_model_len` = min(cap + 4096, 40960) = 32,768, `max_num_seqs` 104 by the harness's VRAM rule,
+`max_num_batched_tokens` 16,384, prefix caching off, `gpu_memory_utilization` 0.93, CUDA graphs for decode only), one
+engine per arm. Arm grammar: the fifth field's `kv=fp8` (the only value; the KV dtype is part of the topology string,
+so one engine never mixes KV dtypes) with the `check_kv` engine gate (vLLM's `cache_config.cache_dtype` must read
+`fp8`, or `auto` for a BF16-KV arm) beside `check_base`; the adapter's sha256 is checked against the Hub file before
+the run and recorded in every summary. Arms: the card's six (stock, the d=1 control = the adapter with
+`VLLM_LOOPED_CONTROL_T1=1`, T=2, T=2 + LoopCD 0.20, T=3, T=3 + LoopCD 0.15, each with the released adapter) plus one
+control the card does not have, stock with the KV cache in BF16 (`ap_stock_kvbf16`, everything else identical: what
+the FP8 KV cache itself changes). Not held fixed, and stated with the results: the GPU (RTX PRO 6000 Blackwell, not an
+H100), the vLLM build (`0.1.dev26393+gf247de72b`, not 0.19.1rc1) and therefore the kernels; the orchestration around
+the harness's functions is this study's; the card documents the FP8 KV cache in its serve recipe while the vendored
+harness code never sets a KV dtype. Every summary carries the harness's and the scorecard's sha256, the adapter's
+sha256, the engine evidence (served path, quantization, KV dtype read back) and the card's own count for the same
+cell. No training; no running job is stopped for it.
+
 ## 2. Data: self-distillation (the article's recipe)
 
 `third_party/loopedqwen/scripts/distill_qwen4_35b_traces.py` (upstream, locally patched for `--num-shards` and
@@ -876,6 +918,26 @@ tokens to the right) act per token. Files: `/dev/shm/bench/parity/*.json`; the d
   loop gain intact on this probe), largest per-item deviation from the trainer 0.025 (stock) / 0.019 (adapter) against
   0.017 / 0.008 on BF16. Summary `summary_loop_t2_fp8.json`; the chain then started the queue: `stock_fp8` gpqa,hb,ref
   sweep on GPU 7 (port 8016) at 22:42:39 UTC.
+* **Reproduction of the released model card's protocol (question 23:36 UTC 2026-12-05; order "Yes" 00:01 UTC
+2026-12-06; design at the end of §1).** Implementation commit 44a50ad (the `kv=fp8` arm option with its `check_kv`
+engine gate and `kv_cache_dtype` provenance in every summary, `bench/author_protocol.py`,
+`scripts/study/author_protocol.sh`, `tests/test_author_protocol_cpu.py`; the AutomationBench scripts refuse `kv=fp8`,
+which they do not serve), installed in the main checkout and pushed at 00:21 UTC; the CPU tests pass.
+`author_protocol.sh prepare` (00:21 UTC, the only step with network access, for the BFCL v3 files): every suite loads
+at the card's size (164 / 120 / 80 / 164 / 60 / 30 / 30 / 33; the stratified 60 draws 15 easy / 18 medium / 27 hard,
+the 33 hard ids are all in `test6.jsonl`, 8 medium / 25 hard), the released adapter at
+`/dev/shm/hf/ref_adapter/ckpt_best_alesha_v3.safetensors` is byte-identical to the Hub file (sha256 `cd1328a2…`,
+version 3, step 40, T_max 3; the trainer-format `ckpt_best.safetensors` of the same repo differs in eight workspace
+tensors and is not used), harness sha256 `3a124757…`; `prepare.json`. Re-scoring
+(`scripts/study/rescore_author_cap.py`, 00:31 UTC; its 60-problem draw matches the harness's ids in `prepare.json`):
+figures in RESULTS.md ("The released model card's protocol"). The run is queued behind the FP8 pass: a scratchpad
+helper takes the first GPU whose memory drops below 1 GB (the FP8 chain is paused for the seconds it takes to reserve
+it; nothing running is stopped), then `author_protocol.sh run GPU=<g>`: smoke first (the T=3 engine on the FP8
+checkpoint with the FP8 KV cache and the released adapter, `check_base` + `check_kv` + the adapter's sha256, two
+greedy prompts; nothing is queued if it fails), then the arms in the order stock, T=3, stock with BF16 KV cache, T=3 +
+CD 0.15, T=2, T=2 + CD 0.20, d=1 control, one engine per arm, logs `$LOGS/author_protocol_<tag>.log`;
+`author_protocol.sh report` prints the ours-vs-card table. Smoke evidence, GPU and times are recorded below when the
+run starts.
 
 ## 8. Limitations to state with the results
 
@@ -903,6 +965,15 @@ benchmark. The FP8 serving pass serves adapters trained against the BF16 base on
 that the parity probe quantifies, not an adapter trained on the FP8 base -- and its stock row, though it serves the
 article's checkpoint, still runs this study's harnesses, prompts, caps and graders rather than the article's (§5.5),
 so it is a counterpart of the published chart, not a reproduction; each FP8 arm is one generation run per benchmark.
+The reproduction of the released card's protocol is one run per arm on a different GPU (RTX PRO 6000 Blackwell, not an
+H100) and a different vLLM build (`0.1.dev26393+gf247de72b`, not 0.19.1rc1), so its FP8 GEMM, FP8 KV-cache attention
+and QSA indexer kernels are not the card's; the orchestration around the card's harness functions (engine
+construction, arm activation, the request loop) is this study's `bench/author_protocol.py`, not the harness's own
+`main`; the card documents `--kv-cache-dtype fp8` in its serve recipe while the vendored harness code never sets a
+KV-cache dtype, so the FP8 KV cache follows the documented recipe and the `ap_stock_kvbf16` control measures what it
+changes; and the card's own figures are single runs whose d=1 control -- mathematically its stock model -- differs
+from its stock column by up to 5 problems per suite, which bounds what any single-run comparison with them can
+resolve.
 
 ## 9. Results
 
