@@ -963,6 +963,19 @@ tokens to the right) act per token. Files: `/dev/shm/bench/parity/*.json`; the d
   output tokens per task, 17,571 tool calls; 18 in-world ChatGPT / Salesforce-LLM tool calls on the real OpenAI key, 0
   key errors; 6.87 h. Against the main arms on the same 600 tasks: stock 318 (53.0 %), 2x 307 (51.17 %), 3x 303 (50.5
   %) -- inside the main arms' spread. Summary `automationbench_glm_t2.summary.json`.
+* **stock_fp8 reference sweep done (GPU 7, port 8016; started 2026-12-05 22:42:39 UTC, GPQA done 2026-12-05 23:06:33,
+  HealthBench generation 2026-12-05 23:44:49, reference suites 2026-12-06 01:33:53 UTC).** The stock arm served from
+  the FP8 checkpoint under this study's protocol; FP8 / BF16 counts: HumanEval+ direct 131 / 129 of 164; MBPP+ direct
+  294 / 294 of 378 (3 / 3 cut at the cap); HumanEval+ think 133 / 129 of 164; MBPP+ think 308 / 310 of 378 (1 / 2 cut
+  at the cap); HumanEvalFix 162 / 159 of 164; MMLU-Pro-500 (regex) 418 / 408 of 500 (6 / 9 cut at the cap);
+  LiveCodeBench v6 120 / 119 of 175 (31 / 32 cut at the cap); AIME 2024 28 / 28 of 30 (2 / 2 cut at the cap); AIME
+  2025 29 / 29 of 30 (1 / 1 cut at the cap); GPQA Diamond regex 85.35 / 85.86 % (18 / 20 cut). Over the nine reference
+  suites 1623 / 1605 correct answers of 1983. Pinned-grader extraction (llmgrade finished 2026-12-06 01:34:23 UTC; 732
+  calls, $0.20): GPQA 82.83 / 82.32 % (164 / 163 of 198; agreement with the regex 193 / 191); MMLU-Pro-500 83.0 / 81.2
+  % (415 / 406 of 500; agreement with the regex 497 / 498); AIME 2024 93.33 / 93.33 % (28 / 28 of 30; agreement with
+  the regex 30 / 30); AIME 2025 96.67 / 96.67 % (29 / 29 of 30; agreement with the regex 30 / 30). HealthBench: 525
+  responses generated, graded once the running HealthBench generations end (the finisher waits under the grading
+  lock), then the second grader. The chain released GPU {gpu} for its next job at the sweep's end.
 
 ## 8. Limitations to state with the results
 
