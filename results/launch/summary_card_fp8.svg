@@ -6,8 +6,8 @@
   </defs>
   <rect width="1600" height="900" fill="#ffffff"/>
   <text x="36" y="40" font-family="'Figtree', 'Ubuntu Sans', 'DejaVu Sans', Arial, sans-serif" font-size="24" font-weight="700" fill="#111111">Looped Qwen4-35B-A3B: the core layers run 2× or 3× per token</text>
-  <text x="36" y="66" font-family="'Figtree', 'Ubuntu Sans', 'DejaVu Sans', Arial, sans-serif" font-size="13" fill="#9a9a9a">Two small adapters (one per depth) re-run layers 12–27 of the stock model; base weights untouched, training data self-distilled from it · adapters served in FP8 · one run per cell · every difference is to the stock FP8 release</text>
-  <text x="36" y="86" font-family="'Figtree', 'Ubuntu Sans', 'DejaVu Sans', Arial, sans-serif" font-size="13" fill="#9a9a9a">measured here, never to Qwen&#x27;s figure</text>
+  <text x="36" y="66" font-family="'Figtree', 'Ubuntu Sans', 'DejaVu Sans', Arial, sans-serif" font-size="13" fill="#9a9a9a">Two small adapters (one per depth) re-run layers 12–27 of the stock model; base weights untouched, training data self-distilled from it · adapters served in FP8 · one run per cell · top row: differences to Qwen&#x27;s published figure ·</text>
+  <text x="36" y="86" font-family="'Figtree', 'Ubuntu Sans', 'DejaVu Sans', Arial, sans-serif" font-size="13" fill="#9a9a9a">bottom row: to the stock FP8 release measured here</text>
   <rect x="36" y="108" width="1528" height="32" rx="4" fill="#ffffff" stroke="#d4d4d4" stroke-width="1"/>
   <rect x="52.0" y="118" width="26" height="12" rx="1" fill="#de2d04"/>
   <text x="86.0" y="129" font-family="'Figtree', 'Ubuntu Sans', 'DejaVu Sans', Arial, sans-serif" font-size="14" font-weight="600" fill="#111111">Looped 2 passes</text>
@@ -21,7 +21,7 @@
   <text x="839.6" y="129" font-family="'Figtree', 'Ubuntu Sans', 'DejaVu Sans', Arial, sans-serif" font-size="14" font-weight="600" fill="#111111">Stock (FP8), measured here</text>
   <rect x="1068.0" y="118" width="26" height="12" rx="1" fill="#c9cdd6" stroke="#6b7280" stroke-width="1" stroke-dasharray="3,2"/>
   <text x="1102.0" y="129" font-family="'Figtree', 'Ubuntu Sans', 'DejaVu Sans', Arial, sans-serif" font-size="14" font-weight="600" fill="#111111">Qwen&#x27;s published figure</text>
-  <text class="caption" x="36" y="160" font-family="'Figtree', 'Ubuntu Sans', 'DejaVu Sans', Arial, sans-serif" font-size="14.5" font-weight="700" fill="#111111">Against Qwen&#x27;s published figures<tspan dx="9" font-weight="400" font-size="12.5" fill="#9a9a9a">· the model card&#x27;s benchmarks this study ran · dashed bar: Qwen&#x27;s figure · differences: to the stock measured here</tspan></text>
+  <text class="caption" x="36" y="160" font-family="'Figtree', 'Ubuntu Sans', 'DejaVu Sans', Arial, sans-serif" font-size="14.5" font-weight="700" fill="#111111">Against Qwen&#x27;s published figures<tspan dx="9" font-weight="400" font-size="12.5" fill="#9a9a9a">· the model card&#x27;s benchmarks this study ran · dashed bar: Qwen&#x27;s figure, the reference · differences: to Qwen&#x27;s figure</tspan></text>
   <rect x="82" y="210" width="1472" height="193" fill="none" stroke="#d4d4d4" stroke-width="1"/>
   <line x1="77" y1="403.0" x2="82" y2="403.0" stroke="#d4d4d4" stroke-width="1"/>
   <text x="72" y="407.5" text-anchor="end" font-family="'Figtree', 'Ubuntu Sans', 'DejaVu Sans', Arial, sans-serif" font-size="12.5" fill="#878787">0</text>
@@ -37,36 +37,38 @@
   <text x="72" y="214.5" text-anchor="end" font-family="'Figtree', 'Ubuntu Sans', 'DejaVu Sans', Arial, sans-serif" font-size="12.5" fill="#878787">100</text>
   <rect class="bar" x="187.8" y="240.2" width="44.0" height="162.8" fill="url(#gradT2)"/>
   <text class="value" x="209.8" y="233.2" text-anchor="middle" font-family="'Figtree', 'Ubuntu Sans', 'DejaVu Sans', Arial, sans-serif" font-size="13" font-weight="700" fill="#cb3208">84.3</text>
-  <text class="delta" x="209.8" y="216.2" text-anchor="middle" font-family="'Figtree', 'Ubuntu Sans', 'DejaVu Sans', Arial, sans-serif" font-size="11" font-weight="600" fill="#2a8a3c">+1.5</text>
+  <text class="delta" x="209.8" y="216.2" text-anchor="middle" font-family="'Figtree', 'Ubuntu Sans', 'DejaVu Sans', Arial, sans-serif" font-size="11" font-weight="600" fill="#d13b2b">-2.6</text>
   <rect class="bar" x="234.8" y="239.2" width="44.0" height="163.8" fill="#f3a27f"/>
   <text class="value" x="256.8" y="232.2" text-anchor="middle" font-family="'Figtree', 'Ubuntu Sans', 'DejaVu Sans', Arial, sans-serif" font-size="12" font-weight="600" fill="#c94a22">84.8</text>
-  <text class="delta" x="256.8" y="216.2" text-anchor="middle" font-family="'Figtree', 'Ubuntu Sans', 'DejaVu Sans', Arial, sans-serif" font-size="11" font-weight="600" fill="#2a8a3c">+2.0</text>
+  <text class="delta" x="256.8" y="216.2" text-anchor="middle" font-family="'Figtree', 'Ubuntu Sans', 'DejaVu Sans', Arial, sans-serif" font-size="11" font-weight="600" fill="#d13b2b">-2.1</text>
   <rect class="bar" x="281.8" y="242.2" width="44.0" height="160.8" fill="url(#gradT3)"/>
   <text class="value" x="303.8" y="235.2" text-anchor="middle" font-family="'Figtree', 'Ubuntu Sans', 'DejaVu Sans', Arial, sans-serif" font-size="13" font-weight="700" fill="#b0750a">83.3</text>
-  <text class="delta" x="303.8" y="218.2" text-anchor="middle" font-family="'Figtree', 'Ubuntu Sans', 'DejaVu Sans', Arial, sans-serif" font-size="11" font-weight="600" fill="#2a8a3c">+0.5</text>
+  <text class="delta" x="303.8" y="218.2" text-anchor="middle" font-family="'Figtree', 'Ubuntu Sans', 'DejaVu Sans', Arial, sans-serif" font-size="11" font-weight="600" fill="#d13b2b">-3.6</text>
   <rect class="bar" x="328.8" y="247.0" width="44.0" height="156.0" fill="#f3d078"/>
   <text class="value" x="350.8" y="240.0" text-anchor="middle" font-family="'Figtree', 'Ubuntu Sans', 'DejaVu Sans', Arial, sans-serif" font-size="12" font-weight="600" fill="#a37a12">80.8</text>
-  <text class="delta" x="350.8" y="224.0" text-anchor="middle" font-family="'Figtree', 'Ubuntu Sans', 'DejaVu Sans', Arial, sans-serif" font-size="11" font-weight="600" fill="#d13b2b">-2.0</text>
+  <text class="delta" x="350.8" y="224.0" text-anchor="middle" font-family="'Figtree', 'Ubuntu Sans', 'DejaVu Sans', Arial, sans-serif" font-size="11" font-weight="600" fill="#d13b2b">-6.1</text>
   <rect class="bar" x="375.8" y="243.1" width="44.0" height="159.9" fill="#d3d3d3"/>
   <text class="value" x="397.8" y="236.1" text-anchor="middle" font-family="'Figtree', 'Ubuntu Sans', 'DejaVu Sans', Arial, sans-serif" font-size="12" font-weight="400" fill="#333333">82.8</text>
+  <text class="delta" x="397.8" y="220.1" text-anchor="middle" font-family="'Figtree', 'Ubuntu Sans', 'DejaVu Sans', Arial, sans-serif" font-size="11" font-weight="600" fill="#d13b2b">-4.1</text>
   <rect class="bar" x="422.8" y="235.3" width="44.0" height="167.7" fill="#c9cdd6" stroke="#6b7280" stroke-width="1" stroke-dasharray="3,2"/>
   <text class="value" x="444.8" y="228.3" text-anchor="middle" font-family="'Figtree', 'Ubuntu Sans', 'DejaVu Sans', Arial, sans-serif" font-size="12" font-weight="600" fill="#4b5160">86.9</text>
   <text x="327.3" y="429" text-anchor="middle" font-family="'Figtree', 'Ubuntu Sans', 'DejaVu Sans', Arial, sans-serif" font-size="15" font-weight="700" fill="#111111">GPQA</text>
   <text x="327.3" y="447" text-anchor="middle" font-family="'Figtree', 'Ubuntu Sans', 'DejaVu Sans', Arial, sans-serif" font-size="12" fill="#9a9a9a">GPQA Diamond here · 198 Q</text>
   <rect class="bar" x="678.5" y="285.8" width="44.0" height="117.2" fill="url(#gradT2)"/>
   <text class="value" x="700.5" y="278.8" text-anchor="middle" font-family="'Figtree', 'Ubuntu Sans', 'DejaVu Sans', Arial, sans-serif" font-size="13" font-weight="700" fill="#cb3208">60.7</text>
-  <text class="delta" x="700.5" y="261.8" text-anchor="middle" font-family="'Figtree', 'Ubuntu Sans', 'DejaVu Sans', Arial, sans-serif" font-size="11" font-weight="600" fill="#d13b2b">-0.5</text>
+  <text class="delta" x="700.5" y="261.8" text-anchor="middle" font-family="'Figtree', 'Ubuntu Sans', 'DejaVu Sans', Arial, sans-serif" font-size="11" font-weight="600" fill="#2a8a3c">+13.3</text>
   <rect class="bar" x="725.5" y="284.5" width="44.0" height="118.5" fill="#f3a27f"/>
   <text class="value" x="747.5" y="277.5" text-anchor="middle" font-family="'Figtree', 'Ubuntu Sans', 'DejaVu Sans', Arial, sans-serif" font-size="12" font-weight="600" fill="#c94a22">61.4</text>
-  <text class="delta" x="747.5" y="261.5" text-anchor="middle" font-family="'Figtree', 'Ubuntu Sans', 'DejaVu Sans', Arial, sans-serif" font-size="11" font-weight="600" fill="#2a8a3c">+0.2</text>
+  <text class="delta" x="747.5" y="261.5" text-anchor="middle" font-family="'Figtree', 'Ubuntu Sans', 'DejaVu Sans', Arial, sans-serif" font-size="11" font-weight="600" fill="#2a8a3c">+14.0</text>
   <rect class="bar" x="772.5" y="281.3" width="44.0" height="121.7" fill="url(#gradT3)"/>
   <text class="value" x="794.5" y="274.3" text-anchor="middle" font-family="'Figtree', 'Ubuntu Sans', 'DejaVu Sans', Arial, sans-serif" font-size="13" font-weight="700" fill="#b0750a">63.0</text>
-  <text class="delta" x="794.5" y="257.3" text-anchor="middle" font-family="'Figtree', 'Ubuntu Sans', 'DejaVu Sans', Arial, sans-serif" font-size="11" font-weight="600" fill="#2a8a3c">+1.9</text>
+  <text class="delta" x="794.5" y="257.3" text-anchor="middle" font-family="'Figtree', 'Ubuntu Sans', 'DejaVu Sans', Arial, sans-serif" font-size="11" font-weight="600" fill="#2a8a3c">+15.6</text>
   <rect class="bar" x="819.5" y="288.6" width="44.0" height="114.4" fill="#f3d078"/>
   <text class="value" x="841.5" y="281.6" text-anchor="middle" font-family="'Figtree', 'Ubuntu Sans', 'DejaVu Sans', Arial, sans-serif" font-size="12" font-weight="600" fill="#a37a12">59.2</text>
-  <text class="delta" x="841.5" y="265.6" text-anchor="middle" font-family="'Figtree', 'Ubuntu Sans', 'DejaVu Sans', Arial, sans-serif" font-size="11" font-weight="600" fill="#d13b2b">-1.9</text>
+  <text class="delta" x="841.5" y="265.6" text-anchor="middle" font-family="'Figtree', 'Ubuntu Sans', 'DejaVu Sans', Arial, sans-serif" font-size="11" font-weight="600" fill="#2a8a3c">+11.9</text>
   <rect class="bar" x="866.5" y="284.9" width="44.0" height="118.1" fill="#d3d3d3"/>
   <text class="value" x="888.5" y="277.9" text-anchor="middle" font-family="'Figtree', 'Ubuntu Sans', 'DejaVu Sans', Arial, sans-serif" font-size="12" font-weight="400" fill="#333333">61.2</text>
+  <text class="delta" x="888.5" y="261.9" text-anchor="middle" font-family="'Figtree', 'Ubuntu Sans', 'DejaVu Sans', Arial, sans-serif" font-size="11" font-weight="600" fill="#2a8a3c">+13.8</text>
   <rect class="bar" x="913.5" y="311.5" width="44.0" height="91.5" fill="#c9cdd6" stroke="#6b7280" stroke-width="1" stroke-dasharray="3,2"/>
   <text class="value" x="935.5" y="304.5" text-anchor="middle" font-family="'Figtree', 'Ubuntu Sans', 'DejaVu Sans', Arial, sans-serif" font-size="12" font-weight="600" fill="#4b5160">47.4</text>
   <text x="818.0" y="429" text-anchor="middle" font-family="'Figtree', 'Ubuntu Sans', 'DejaVu Sans', Arial, sans-serif" font-size="15" font-weight="700" fill="#111111">HealthBench Professional</text>
@@ -77,6 +79,7 @@
   <text class="missing" x="1335.6" y="395" transform="rotate(-90 1335.6 395)" font-family="'Figtree', 'Ubuntu Sans', 'DejaVu Sans', Arial, sans-serif" font-size="9.5" fill="#9a9a9a">pending</text>
   <rect class="bar" x="1357.2" y="304.9" width="44.0" height="98.1" fill="#d3d3d3"/>
   <text class="value" x="1379.2" y="297.9" text-anchor="middle" font-family="'Figtree', 'Ubuntu Sans', 'DejaVu Sans', Arial, sans-serif" font-size="12" font-weight="400" fill="#333333">50.8</text>
+  <text class="delta" x="1379.2" y="281.9" text-anchor="middle" font-family="'Figtree', 'Ubuntu Sans', 'DejaVu Sans', Arial, sans-serif" font-size="11" font-weight="600" fill="#d13b2b">-7.1</text>
   <rect class="bar" x="1404.2" y="291.3" width="44.0" height="111.7" fill="#c9cdd6" stroke="#6b7280" stroke-width="1" stroke-dasharray="3,2"/>
   <text class="value" x="1426.2" y="284.3" text-anchor="middle" font-family="'Figtree', 'Ubuntu Sans', 'DejaVu Sans', Arial, sans-serif" font-size="12" font-weight="600" fill="#4b5160">57.9</text>
   <text x="1308.7" y="429" text-anchor="middle" font-family="'Figtree', 'Ubuntu Sans', 'DejaVu Sans', Arial, sans-serif" font-size="15" font-weight="700" fill="#111111">AutomationBench</text>
@@ -207,8 +210,8 @@
   <text class="value" x="1515.4" y="526.4" text-anchor="middle" font-family="'Figtree', 'Ubuntu Sans', 'DejaVu Sans', Arial, sans-serif" font-size="11" font-weight="400" fill="#333333">98.8</text>
   <text x="1448.9" y="750" text-anchor="middle" font-family="'Figtree', 'Ubuntu Sans', 'DejaVu Sans', Arial, sans-serif" font-size="15" font-weight="700" fill="#111111">HumanEvalFix</text>
   <text x="1448.9" y="768" text-anchor="middle" font-family="'Figtree', 'Ubuntu Sans', 'DejaVu Sans', Arial, sans-serif" font-size="12" fill="#9a9a9a">think · 164</text>
-  <text x="38" y="809" font-family="'Figtree', 'Ubuntu Sans', 'DejaVu Sans', Arial, sans-serif" font-size="11.5" fill="#9a9a9a">Dashed bar: Qwen4-35B-A3B&#x27;s published figure (its model card&#x27;s chart, read 2026-12-06; Qwen&#x27;s own harness, precision and budget not stated). Stock, measured here: the unmodified official FP8 checkpoint under this study&#x27;s protocol (AutomationBench: the</text>
-  <text x="38" y="826" font-family="'Figtree', 'Ubuntu Sans', 'DejaVu Sans', Arial, sans-serif" font-size="11.5" fill="#9a9a9a">BF16 run). Top row: GPQA Diamond here, 198 Q; † HealthBench Professional: the public set, non-official grader; ‡ AutomationBench: the public set, not the AA variant Qwen cites.</text>
+  <text x="38" y="809" font-family="'Figtree', 'Ubuntu Sans', 'DejaVu Sans', Arial, sans-serif" font-size="11.5" fill="#9a9a9a">Dashed bar: Qwen4-35B-A3B&#x27;s published figure, the top row&#x27;s reference (its model card&#x27;s chart, read 2026-12-06; Qwen&#x27;s own harness, precision and budget not stated). Stock, measured here: the unmodified official FP8 checkpoint under this study&#x27;s</text>
+  <text x="38" y="826" font-family="'Figtree', 'Ubuntu Sans', 'DejaVu Sans', Arial, sans-serif" font-size="11.5" fill="#9a9a9a">protocol; its difference is the protocol gap. Top row: GPQA Diamond here, 198 Q; † HealthBench Professional: the public set, non-official grader; ‡ AutomationBench: the public set, not the AA variant Qwen cites.</text>
   <text x="38" y="843" font-family="'Figtree', 'Ubuntu Sans', 'DejaVu Sans', Arial, sans-serif" font-size="11.5" fill="#9a9a9a">Bottom row: a completion counts only if correct, stopped by itself and at most 32,768 new tokens; one problem = 1.7 / 3.0 / 3.3 / 3.3 / 0.6 / 0.6 points on the six suites, so a one-problem move is noise. + LoopCD: the same adapters with inference-time</text>
   <text x="38" y="860" font-family="'Figtree', 'Ubuntu Sans', 'DejaVu Sans', Arial, sans-serif" font-size="11.5" fill="#9a9a9a">LoopCD-Hidden (ω 0.20 at 2 passes, 0.15 at 3), nothing retrained.</text>
   <text x="38" y="886" font-family="'Figtree', 'Ubuntu Sans', 'DejaVu Sans', Arial, sans-serif" font-size="11.5" fill="#9a9a9a">huggingface.co/Msip/Looped-Qwen4-35B-A3B · full tables, protocol, raw per-item records</text>

@@ -13,7 +13,8 @@
 
 Nothing is typed in: a cell not yet graded renders as `pending` and the copy names it instead of guessing; Qwen's published figures are
 make_results.py's transcription of the model card's chart (OFFICIAL_QWEN4_35B), their source stated in every artefact, and every
-difference printed anywhere is to the stock model measured here, never to Qwen's figure.
+difference printed in the comparison is to Qwen's published figure (the reference since the author's order of 2026-12-06 ≈ 11:05 UTC; the stock
+measured here carries its own, the protocol gap), and every difference in the strict table to the stock FP8 release measured here.
 Styling: the look of the Qwen team's release charts (make_results.py: grouped_bars_svg and the QS inks); the card is that chart at
 16:9 and the table image uses the same inks.
 """
@@ -102,8 +103,11 @@ def official_table(official: Dict[str, Any], *, W_: int, left: int) -> Tuple[Lis
     rows: List[Tuple[str, bool, List[Cell]]] = []
     for r in official["rows"]:
         o, st = r["official"], r["stock"]
+        ref = float(o["value"])                                              # the reference of every difference: Qwen's figure
+        sd = None if st is None else st - ref
         cells: List[Cell] = [(f"{o['value']:.1f}", o["label"] if o["label"] != MR._short(r["label"]) else None, Q["pub_text"], 700, Q["sub"]),
-                             ("pending" if st is None else f"{st:.1f}{r['stock_flag']}", "BF16 run" if r["stock_src"] == "bf16" else None, Q["stock_text"], 400, Q["sub"])]
+                             ("pending" if st is None else f"{st:.1f}{r['stock_flag']}", None if sd is None else f"{sd:+.1f}" + (" · BF16 run" if r["stock_src"] == "bf16" else ""),
+                              Q["stock_text"], 400, delta_colour(sd))]
         for fam, *_ in FAMILIES:
             f = r["families"][fam]
             for k, lab in ADAPTER_COLS:
@@ -112,7 +116,7 @@ def official_table(official: Dict[str, Any], *, W_: int, left: int) -> Tuple[Lis
                 if v is None:
                     cells.append(("pending", None, Q["sub"], 400, Q["sub"]))
                 else:
-                    d = None if st is None else v - st
+                    d = v - ref
                     cells.append((f"{v:.1f}{f['flags'].get(k, '')}", None if d is None else f"{d:+.1f}", col, 700, delta_colour(d)))
         rows.append((r["label"], False, cells))
     src = official["source"]
@@ -120,10 +124,10 @@ def official_table(official: Dict[str, Any], *, W_: int, left: int) -> Tuple[Lis
     foot = [l for s_ in (
         f"Qwen's published figure: Qwen4-35B-A3B's score in its model card's benchmark chart (read {src['read']}; Qwen's own harness, precision and budget not stated; AutomationBench-AA "
         "cited from Artificial Analysis) -- transcribed, not re-run. Stock, measured here: the unmodified official FP8 checkpoint under this study's protocol (the BF16 run, "
-        f"flagged, while a benchmark's FP8 run is still in progress); both snapshots: {stocks} (BF16 / FP8). The gap to the published figure is the protocol difference, not the adapters.",
+        f"flagged, while a benchmark's FP8 run is still in progress); both snapshots: {stocks} (BF16 / FP8). Small print under the stock value: its difference to Qwen's figure -- the protocol gap, which every adapter cell inherits.",
         "Protocol here: GPQA = GPQA Diamond, 198 questions, thinking xhigh, 32k cap, final answer read by the LLM grader; † HealthBench Professional: the public set, 525 conversations, "
         "simple-evals rubric template, non-official LLM grader, thinking high, 16k cap; ‡ AutomationBench: the public set (600 tasks, 6 domains), not the AA variant. Small print under "
-        "each adapter value: difference to the stock measured here, points. * regex-read score (LLM read pending) · ⚠ partial run.")
+        "each adapter value: difference to Qwen's published figure, points (an adapter's own effect: its cell minus the stock cell). * regex-read score (LLM read pending) · ⚠ partial run.")
         for l in textwrap.wrap(s_, int((W_ - 2 * left) / 6.1), break_on_hyphens=False)]
     return cols, rows, foot
 
@@ -168,7 +172,7 @@ def tables_svg(official: Dict[str, Any], data: Dict[str, Any]) -> str:
     cols, rows, foot = official_table(official, W_=W_, left=left)
     y = table_block(body, y, title="Looped Qwen4-35B-A3B against Qwen's published figures (%)",
                     subtitle="The benchmarks of the Qwen4-35B-A3B model card's chart that this study ran: Qwen's figure, the stock model measured here under this study's "
-                             "protocol, then the adapters at 2 and 3 passes (with and without LoopCD) served in BF16 and in FP8. Every difference is to the stock measured here.",
+                             "protocol, then the adapters at 2 and 3 passes (with and without LoopCD) served in BF16 and in FP8. Every difference is to Qwen's published figure; the stock's own difference is the protocol gap.",
                     cols=cols, rows=rows, foot=foot, W_=W_, left=left, label_w=236)
     y += 10
     cols, rows, foot = strict_table(data, W_=W_, left=left)
@@ -188,16 +192,16 @@ def family_complete(data: Dict[str, Any], fam: tuple) -> bool:
 
 def card_svg(official: Dict[str, Any], data: Dict[str, Any], fam: tuple) -> str:
     """The published comparison of one serving precision as a 16:9 card (1600 x 900): on top the benchmarks Qwen reports (Qwen's figure dashed,
-    the stock measured here, the four adapter arms), below the strict six suites and their macro; the difference to the stock measured here
-    above each looped bar; a cell not yet graded is marked pending."""
+    the stock measured here, the four adapter arms), below the strict six suites and their macro; on top the difference to Qwen's figure above
+    every other bar, below the difference to the stock FP8 release; a cell not yet graded is marked pending."""
     key, flab, *_ = fam
     return MR.build_card_svg(
         official, data, key, width=1600, height=900, title_size=24,
         title="Looped Qwen4-35B-A3B: the core layers run 2× or 3× per token",
         subtitle=f"Two small adapters (one per depth) re-run layers 12–27 of the stock model; base weights untouched, training data self-distilled from it · adapters served in "
-                 f"{flab} · one run per cell · every difference is to the stock FP8 release measured here, never to Qwen's figure",
-        notes=("Dashed bar: Qwen4-35B-A3B's published figure (its model card's chart, read 2026-12-06; Qwen's own harness, precision and budget not stated). Stock, measured here: "
-               "the unmodified official FP8 checkpoint under this study's protocol (AutomationBench: the BF16 run). Top row: GPQA Diamond here, 198 Q; † HealthBench Professional: "
+                 f"{flab} · one run per cell · top row: differences to Qwen's published figure · bottom row: to the stock FP8 release measured here",
+        notes=("Dashed bar: Qwen4-35B-A3B's published figure, the top row's reference (its model card's chart, read 2026-12-06; Qwen's own harness, precision and budget not stated). "
+               "Stock, measured here: the unmodified official FP8 checkpoint under this study's protocol; its difference is the protocol gap. Top row: GPQA Diamond here, 198 Q; † HealthBench Professional: "
                "the public set, non-official grader; ‡ AutomationBench: the public set, not the AA variant Qwen cites.",
                f"Bottom row: a completion counts only if correct, stopped by itself and at most {data['cap']:,} new tokens; one problem = 1.7 / 3.0 / 3.3 / 3.3 / 0.6 / 0.6 points on the six "
                "suites, so a one-problem move is noise. + LoopCD: the same adapters with inference-time LoopCD-Hidden (ω 0.20 at 2 passes, 0.15 at 3), nothing retrained."),
@@ -211,8 +215,8 @@ def copy_md(official: Dict[str, Any], data: Dict[str, Any], cards: List[str]) ->
     src = official["source"]
     lines = ["# Launch copy", "",
              "Generated by `scripts/study/launch_kit.py` from the same data as the headline section of results/RESULTS.md: the comparison against Qwen's published figures",
-             "(the model card's chart, transcribed in make_results.py) and the strict re-scoring JSONs. Every measured number below is this study's own; every difference is to",
-             "the stock model measured here, never to Qwen's figure. Do not edit numbers by hand -- re-run the script.", ""]
+             "(the model card's chart, transcribed in make_results.py) and the strict re-scoring JSONs. Every measured number below is this study's own; in the comparison every",
+             "difference is to Qwen's published figure (the stock measured here carries its own: the protocol gap), in the strict table to the stock FP8 release. Do not edit numbers by hand -- re-run the script.", ""]
     pend = data["pending"] + official["pending"]
     if pend:
         lines += ["**Pending cells (not yet graded or re-scored; the copy below says `pending` where it would use them):** " + "; ".join(pend), ""]
@@ -236,11 +240,12 @@ def copy_md(official: Dict[str, Any], data: Dict[str, Any], cards: List[str]) ->
     for r in official["rows"]:
         o, st = r["official"], r["stock"]
         f = r["families"]["bf16"]["values"]
+        ref = float(o["value"])
         per.append(f"{MR._short(r['label'])}: Qwen's published figure {o['value']:.1f}{' (' + o['label'] + ')' if o['label'] != MR._short(r['label']) else ''}; "
-                   f"stock measured here {fmt(st)}{' (BF16 run)' if r['stock_src'] == 'bf16' else ''}; adapters served in BF16: 2x {fmt(f['t2'])} ({pts(d(f['t2'], st))}), "
-                   f"3x {fmt(f['t3'])} ({pts(d(f['t3'], st))})")
+                   f"stock measured here {fmt(st)} ({pts(d(st, ref))}{', BF16 run' if r['stock_src'] == 'bf16' else ''}); adapters served in BF16: 2x {fmt(f['t2'])} ({pts(d(f['t2'], ref))}), "
+                   f"3x {fmt(f['t3'])} ({pts(d(f['t3'], ref))})")
     lines.append(f"2/ Against Qwen's published figures (the model card's chart, read {src['read']}) on the three of its benchmarks this study ran, under this study's own "
-                 "protocol -- the gap between Qwen's figure and the stock measured here is the protocol difference, the adapters' effect is the difference to that stock: "
+                 "protocol -- every difference in parentheses is to Qwen's figure; the stock's is the protocol gap, an adapter's own effect is its figure minus the stock's: "
                  + "; ".join(per) + ". (GPQA here = GPQA Diamond; HealthBench with a non-official grader; AutomationBench = the public set, not the AA variant.)")
     lines.append("")
     lines.append(f"3/ Six more public suites the card does not report, strict scoring (correct, stopped by itself, ≤ {data['cap']:,} new tokens), one run per cell, everything "
@@ -282,11 +287,11 @@ def copy_md(official: Dict[str, Any], data: Dict[str, Any], cards: List[str]) ->
                  f"T=1 the adapter is the stock network. Each adapter was trained at one depth on self-distilled data and is served at that depth.{gp_txt} Under strict "
                  f"scoring (correct, stopped by itself, ≤ {data['cap']:,} new tokens; one run per cell) the 6-suite macro of the stock FP8 release is {fmt(m[bf[0]])}; the adapters "
                  f"served in BF16 score 2x {fmt(m[bf[1]])} / 3x {fmt(m[bf[2]])}, served on the FP8 checkpoint 2x {fmt(m[fp[1]])} / 3x {fmt(m[fp[2]])}. Every measured figure is this "
-                 f"study's own and every difference is to the stock measured here; Qwen's published figures are quoted from the model card for comparison. The full tables, "
+                 f"study's own; in the comparison against Qwen's published figures every difference is to Qwen's figure (the stock measured here carries the protocol gap), in the strict table to the stock FP8 release. The full tables, "
                  f"protocol, deviations and raw records are in `results/`.")
     lines += ["", "## Files", ""]
     lines.append("* `results/chart.png` -- against Qwen's published figures: the model card's benchmarks this study ran, the adapters served in BF16 and in FP8 (one panel each), "
-                 "Qwen's figure dashed, the stock measured here, the differences to that stock (the Hub card's hero image)")
+                 "Qwen's figure dashed as the reference, the stock measured here, the differences to Qwen's figure (the Hub card's hero image)")
     lines.append("* `results/chart_strict.png` -- the strict six-suite table as a chart: both serving precisions, every column against the stock FP8 release")
     lines.append("* `results/launch/headline_table.png` -- both published tables as one image")
     for c in cards:

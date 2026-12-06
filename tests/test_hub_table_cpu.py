@@ -9,8 +9,8 @@ well-formed SVG with a bar, a value and a difference to stock per measured cell 
 Part against Qwen's published figures (OFFICIAL_QWEN4_35B / official_comparison_data / official_markdown / build_official_chart_svg /
 build_card_svg / protocol_groups): the transcription of the model card's chart is the expected twelve figures and maps three of them to
 this study's suites; the table carries Qwen's figure, the stock measured here (the FP8 run, or the BF16 run, flagged, while the FP8
-pass's run of a benchmark is still in progress) and the adapter arms with their differences to that stock; the chart draws Qwen's figure
-as a dashed bar with no difference above it, marks a cell the FP8 pass has not produced yet as pending, and the full-protocol groups
+pass's run of a benchmark is still in progress) and the adapter arms with their differences to Qwen's figure, the stock's included; the chart draws Qwen's figure
+as a dashed bar, the reference, with no difference above it, marks a cell the FP8 pass has not produced yet as pending, and the full-protocol groups
 carry the published figure on the three benchmarks."""
 import json
 import sys
@@ -125,18 +125,18 @@ def official_part(hub):
     assert not official["pending"], official["pending"]
     md = MR.official_markdown(official)
     lines = [l for l in md.splitlines() if l.startswith("|")]
-    assert lines[0] == ("| benchmark | Qwen's published figure | stock, measured here | BF16 2x | BF16 3x | BF16 2x + LoopCD | BF16 3x + LoopCD | FP8 2x | FP8 3x | "
+    assert lines[0] == ("| benchmark | Qwen's published figure (reference) | stock, measured here | BF16 2x | BF16 3x | BF16 2x + LoopCD | BF16 3x + LoopCD | FP8 2x | FP8 3x | "
                         "FP8 2x + LoopCD | FP8 3x + LoopCD |"), lines[0]
     c = [x.strip() for x in lines[2].split("|")[1:-1]]
-    assert c[:4] == ["GPQA Diamond", "**86.9** (GPQA)", "80.5", "81.0 (+0.5)"] and c[7] == "81.5 (+1.0)" and c[8] == "82.5* (+2.0)", c
+    assert c[:4] == ["GPQA Diamond", "**86.9** (GPQA)", "80.5 (-6.4)", "81.0 (-5.9)"] and c[7] == "81.5 (-5.4)" and c[8] == "82.5* (-4.4)", c
     c = [x.strip() for x in lines[3].split("|")[1:-1]]
-    assert c[:3] == ["HealthBench Professional †", "**47.4**", "60.5"], c
+    assert c[:3] == ["HealthBench Professional †", "**47.4**", "60.5 (+13.1)"], c
     c = [x.strip() for x in lines[4].split("|")[1:-1]]
-    assert c[:4] == ["AutomationBench (public) ‡", "**57.9** (AutomationBench-AA)", "50.5", "51.0 (+0.5)"] and c[7] == "51.5 (+1.0)" and c[10] == "54.5 (+4.0)", c
-    assert "59.0 BF16" in md and "transcribed, not re-run" in md and "never to Qwen's figure" in md and "`chart.png`" in md and MR.OFFICIAL_SOURCE["chart"] in md
+    assert c[:4] == ["AutomationBench (public) ‡", "**57.9** (AutomationBench-AA)", "50.5 (-7.4)", "51.0 (-6.9)"] and c[7] == "51.5 (-6.4)" and c[10] == "54.5 (-3.4)", c
+    assert "59.0 BF16" in md and "transcribed, not re-run" in md and "the reference of this comparison" in md and "`chart.png`" in md and MR.OFFICIAL_SOURCE["chart"] in md
     svg = official_chart(official)
-    assert svg.count('class="bar"') == 18 + 18 and svg.count('class="value"') == 36 and svg.count('class="delta"') == 12 + 12 and 'class="missing"' not in svg \
-        and svg.count("stroke-dasharray") == 1 + 6, "two panels of 3 groups x 6 bars; a difference above every adapter bar, none above a published bar; " \
+    assert svg.count('class="bar"') == 18 + 18 and svg.count('class="value"') == 36 and svg.count('class="delta"') == 15 + 15 and 'class="missing"' not in svg \
+        and svg.count("stroke-dasharray") == 1 + 6, "two panels of 3 groups x 6 bars; a difference above every adapter bar and above the stock bar, none above a published bar; " \
         "dashed: the legend swatch and the six published bars"
     assert MR._esc("Qwen's published figure") in svg and "Stock (FP8), measured here" in svg and "stock: BF16 run" not in svg and ">86.9<" in svg
     # the FP8 pass's AutomationBench runs still in progress: the stock falls back to the BF16 run (flagged), the FP8 adapter cells are pending
@@ -146,18 +146,18 @@ def official_part(hub):
     ab = {r["suite"]: r for r in official_b["rows"]}["automationbench_public"]
     assert ab["stock"] == 50.0 and ab["stock_src"] == "bf16" and ab["stock_fp8"] is None and ab["families"]["fp8"]["values"] == {k: None for k in ("t2", "t3", "cd2", "cd3")}, ab
     c = [x.strip() for x in [l for l in MR.official_markdown(official_b).splitlines() if l.startswith("|")][4].split("|")[1:-1]]
-    assert c[2] == "50.0 (BF16 run)" and c[3] == "51.0 (+1.0)" and c[7:] == ["pending"] * 4, c
+    assert c[2] == "50.0 (-7.9, BF16 run)" and c[3] == "51.0 (-6.9)" and c[7:] == ["pending"] * 4, c
     svg_b = official_chart(official_b)
-    assert svg_b.count('class="missing"') == 4 and svg_b.count('class="bar"') == 18 + 14 and svg_b.count('class="delta"') == 12 + 8 and "stock: BF16 run" in svg_b
+    assert svg_b.count('class="missing"') == 4 and svg_b.count('class="bar"') == 18 + 14 and svg_b.count('class="delta"') == 15 + 11 and "stock: BF16 run" in svg_b
     assert "AutomationBench: 50.0 BF16)" in MR.official_in_protocol_table(official_b)
     del fp8[("healthbench_professional", "loopcd_t3_fp8")]
     official = MR.official_comparison_data(bf16, fp8)
     assert official["pending"] == ["FP8 cd3 / HealthBench Professional †"], official["pending"]
     svg = official_chart(official)
-    assert svg.count('class="missing"') == 1 and svg.count('class="bar"') == 35 and svg.count('class="delta"') == 23
+    assert svg.count('class="missing"') == 1 and svg.count('class="bar"') == 35 and svg.count('class="delta"') == 29
     assert "| pending |" in MR.official_markdown(official)
     card = MR.build_card_svg(official, hub, "bf16", title="t", subtitle="s", footer_left="l", footer_right="r", notes=("a", "b"))
-    assert ET.fromstring(card).tag.endswith("svg") and card.count('class="caption"') == 2 and card.count('class="bar"') == 18 + 35 and card.count("stroke-dasharray") == 1 + 3, \
+    assert ET.fromstring(card).tag.endswith("svg") and card.count('class="caption"') == 2 and card.count('class="bar"') == 18 + 35 and card.count('class="delta"') == 15 + 28 and card.count("stroke-dasharray") == 1 + 3, \
         "the card: the official panel (3 groups x 6 bars) over the strict panel (7 groups x 5 bars), one legend"
     assert MR._esc("Against Qwen's published figures") in card and "Strict scoring, six public suites" in card and 'width="1600" height="900"' in card
     groups = MR.protocol_groups(list(MR.CHART_BENCHMARKS), bf16, MR.protocol_arms("bf16"))

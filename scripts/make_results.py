@@ -24,7 +24,7 @@ gradients, their LoopCD variants in the flat lighter tone of the same hue, stock
 "pending"): results/chart.png draws the comparison against Qwen's published figures (OFFICIAL_QWEN4_35B, the model card's chart) on the
 benchmarks of that chart this study ran -- one panel per serving precision of the adapters (BF16, FP8), six bars per benchmark (looped 2
 passes, 2 passes + LoopCD, looped 3 passes, 3 passes + LoopCD, the stock FP8 release measured here, and Qwen's figure as a dashed bar)
-with the difference to the stock measured here above each looped bar; results/chart_strict.png draws the strict six-suite table the same
+with the difference to Qwen's figure above every other bar, the stock's included; results/chart_strict.png draws the strict six-suite table the same
 way (five bars per group, stock = the official FP8 checkpoint, the one baseline of that table); results/chart_full_protocol.png is this
 study's own protocol (12 benchmarks x the five BF16 arms against the BF16 stock, two rows), results/chart_full_protocol_fp8.png the same
 five arms served from the FP8 checkpoint, and results/chart_full_protocol_other_arms.png the GLM-style adapter and the two ablations
@@ -1873,7 +1873,7 @@ def grouped_bars_svg(panels: List[Dict[str, Any]], series: List[Dict[str, Any]],
     """Grouped vertical bars in the release-chart style.  panels: [{"title", "sub", "groups": [{"label", "sub", "values": {series
     key: pct or None}}]}] -- a panel with a title gets a bold caption, and its groups are split into rows of per_row groups, each
     row with its own frame and axis (one untitled panel is the plain chart).  series: hero_series() / other_series() dicts in
-    drawing order (left to right within a group).  deltas_vs names the series the others are compared with: their signed
+    drawing order (left to right within a group).  deltas_vs names the series the others are compared with (a group's own "deltas_vs" key overrides it): their signed
     difference is printed above their value (not above a series whose "no_delta" is set).  A group's optional "flags" ({series key:
     suffix}) is appended to that bar's value (protocol_groups: "*" for a regex-read score, "⚠" for a partial run).  A None value
     draws no bar: `pending` (or the group's own "pending" text) is written upright where the bar would stand; a series key absent
@@ -1943,7 +1943,8 @@ def grouped_bars_svg(panels: List[Dict[str, Any]], series: List[Dict[str, Any]],
             cx = plot_l + gw * (i + 0.5)
             ss = present(g)
             x0 = cx - (len(ss) * bw + (len(ss) - 1) * gap) / 2
-            base_v = g["values"].get(deltas_vs) if deltas_vs else None
+            dv = g.get("deltas_vs", deltas_vs)                     # a group may name its own reference series
+            base_v = g["values"].get(dv) if dv else None
             for j, s in enumerate(ss):
                 bx = x0 + j * (bw + gap)
                 v = g["values"].get(s["key"])
@@ -1959,7 +1960,7 @@ def grouped_bars_svg(panels: List[Dict[str, Any]], series: List[Dict[str, Any]],
                 parts.append(f'<rect class="bar" x="{bx:.1f}" y="{by:.1f}" width="{bw:.1f}" height="{h:.1f}" fill="{s["fill"]}"{sw}/>')
                 parts.append(f'<text class="value" x="{bx + bw / 2:.1f}" y="{by - 7:.1f}" text-anchor="middle" font-family="{FONT_SANS}" '
                              f'font-size="{vs}" font-weight="{s["weight"]}" fill="{s["text"]}">{v:.1f}{_esc(g.get("flags", {}).get(s["key"], ""))}</text>')
-                if deltas_vs and s["key"] != deltas_vs and base_v is not None and not s.get("no_delta"):
+                if dv and s["key"] != dv and base_v is not None and not s.get("no_delta"):
                     d = v - base_v
                     col = QS["up"] if d >= 0.05 else (QS["down"] if d <= -0.05 else QS["flat"])
                     parts.append(f'<text class="delta" x="{bx + bw / 2:.1f}" y="{by - 11 - vs:.1f}" text-anchor="middle" font-family="{FONT_SANS}" '
@@ -2133,7 +2134,7 @@ def render_hub_chart(data: Dict[str, Any], out_svg: Path, out_png: Path, *, demo
 
 OFFICIAL_PANEL = {"bf16": ("Adapters served in BF16", "Qwen/Qwen4-35B-A3B, the checkpoint the adapters were trained on; the stock bar is the FP8 release, measured here"),
                   "fp8": ("Adapters served in FP8", "the official Qwen/Qwen4-35B-A3B-FP8 checkpoint, the same adapters, nothing retrained; the stock bar is that checkpoint without them")}
-CARD_PANELS = {"official": ("Against Qwen's published figures", "the model card's benchmarks this study ran · dashed bar: Qwen's figure · differences: to the stock measured here"),
+CARD_PANELS = {"official": ("Against Qwen's published figures", "the model card's benchmarks this study ran · dashed bar: Qwen's figure, the reference · differences: to Qwen's figure"),
                "strict": ("Strict scoring, six public suites", "no published figure for these · correct, stopped by itself, within the token budget · stock: the FP8 release, measured here")}
 
 
@@ -2193,12 +2194,13 @@ def _stocks(r: Dict[str, Any]) -> str:
 
 def official_groups(data: Dict[str, Any], family: str) -> List[Dict[str, Any]]:
     """One group per benchmark of the comparison: the family's four adapter arms, the stock measured here and Qwen's published figure
-    (keys t2 / cd2 / t3 / cd3 / stock / published); a cell the FP8 pass has not produced yet is None and draws as pending."""
+    (keys t2 / cd2 / t3 / cd3 / stock / published; the group's reference is the published figure); a cell the FP8 pass has not produced yet
+    is None and draws as pending."""
     groups = []
     for r in data["rows"]:
         lab, sub = OFFICIAL_GROUP.get(r["suite"], (_short(r["label"]), ""))
         f = r["families"][family]
-        g: Dict[str, Any] = {"label": lab, "values": {"stock": r["stock"], "published": float(r["official"]["value"])}, "flags": {}}
+        g: Dict[str, Any] = {"label": lab, "values": {"stock": r["stock"], "published": float(r["official"]["value"])}, "flags": {}, "deltas_vs": "published"}
         if r["stock_flag"]:
             g["flags"]["stock"] = r["stock_flag"]
         extra = ["stock: BF16 run"] if r["stock_src"] == "bf16" else []
@@ -2212,13 +2214,14 @@ def official_groups(data: Dict[str, Any], family: str) -> List[Dict[str, Any]]:
 def official_markdown(data: Dict[str, Any]) -> str:
     """The comparison against Qwen's published figures as a markdown table with its notes, from official_comparison_data()."""
     src = data["source"]
-    head = ["benchmark", "Qwen's published figure", "stock, measured here"] + [f"{HUB_FAMILIES[fam][0]} {lab}" for fam in ("bf16", "fp8")
+    head = ["benchmark", "Qwen's published figure (reference)", "stock, measured here"] + [f"{HUB_FAMILIES[fam][0]} {lab}" for fam in ("bf16", "fp8")
                                                                                  for lab in ("2x", "3x", "2x + LoopCD", "3x + LoopCD")]
     rows = []
     for r in data["rows"]:
         o = r["official"]
         pub = f"**{o['value']:.1f}**" + (f" ({o['label']})" if o["label"] != _short(r["label"]) else "")
-        st = "pending" if r["stock"] is None else f"{r['stock']:.1f}{r['stock_flag']}" + (" (BF16 run)" if r["stock_src"] == "bf16" else "")
+        ref = float(o["value"])                                              # the reference of every difference: Qwen's figure
+        st = "pending" if r["stock"] is None else f"{r['stock']:.1f}{r['stock_flag']} ({r['stock'] - ref:+.1f}" + (", BF16 run" if r["stock_src"] == "bf16" else "") + ")"
         cells = [pub, st]
         for fam in ("bf16", "fp8"):
             f = r["families"][fam]
@@ -2227,7 +2230,7 @@ def official_markdown(data: Dict[str, Any]) -> str:
                 if v is None:
                     cells.append("pending")
                 else:
-                    cells.append(f"{v:.1f}{f['flags'].get(k, '')}" + ("" if r["stock"] is None else f" ({v - r['stock']:+.1f})"))
+                    cells.append(f"{v:.1f}{f['flags'].get(k, '')} ({v - ref:+.1f})")
         rows.append([r["label"]] + cells)
     table = md_table(head, rows, ["---"] + ["---:"] * (len(head) - 1))
     hb = next((r for r in data["rows"] if r["suite"] == "healthbench_professional"), None)
@@ -2241,16 +2244,18 @@ def official_markdown(data: Dict[str, Any]) -> str:
              "checkpoint nor the harness, sampling or output budget behind the figures, and cites AutomationBench-AA from Artificial Analysis: these figures are "
              "Qwen's, not measurements of this study, and they are transcribed, not re-run. **stock, measured here**: the unmodified stock model under this study's own "
              "protocol -- the official FP8 checkpoint `Qwen/Qwen4-35B-A3B-FP8` (the baseline of the strict table below), or, flagged `BF16 run`, the BF16 snapshot "
-             f"while the FP8 pass's run of a benchmark is still in progress; both snapshots: {stocks} (BF16 / FP8). The gap between a published figure and the stock measured here is the difference "
+             f"while the FP8 pass's run of a benchmark is still in progress; both snapshots: {stocks} (BF16 / FP8); in parentheses its difference to Qwen's figure. The gap between a published figure and the stock measured here is the difference "
              "between the two protocols, not a property of the adapters: GPQA is published as \"GPQA\" and run here as GPQA Diamond (198 questions, thinking xhigh, "
              f"32,768-token cap, the final answer read by {JUDGE_LABEL}); HealthBench Professional is the public set (525 conversations) graded here by {JUDGE_LABEL} on the "
              f"simple-evals rubric template, thinking high, 16,384-token cap{sg}; AutomationBench-AA is Artificial Analysis's private variant, this study ran the public "
              "set (600 tasks in 6 domains, `api` toolset, step cap 50). **The adapter columns** are the full-protocol scores of this study's adapters (pinned grader) "
              "served in BF16 and in FP8 -- 2x / 3x: one adapter per depth, trained and served at that depth; + LoopCD: the same adapters with inference-time "
-             "LoopCD-Hidden -- and in parentheses the difference to the stock measured here, never to Qwen's figure. `*`: regex-read score, the LLM read is pending; "
+             "LoopCD-Hidden -- and in parentheses the difference to Qwen's published figure, the reference of this comparison (author's order of 2026-12-06 ≈ 11:05 UTC). "
+             "That figure comes from Qwen's own harness, so every difference carries the protocol gap printed in the stock column; an adapter's own effect is its cell "
+             "minus the stock cell. `*`: regex-read score, the LLM read is pending; "
              "`⚠`: partial run; `pending`: not run or not graded yet. The nine benchmarks of the card's chart that this study "
              "did not run are listed with their published figures under \"Benchmarks deliberately not run\". The chart `chart.png` draws this table (one panel per "
-             "serving precision of the adapters; the dashed bar is Qwen's figure, the differences above the looped bars are to the stock measured here).")
+             "serving precision of the adapters; the dashed bar is Qwen's figure, the reference; the difference above every other bar, the stock's included, is to that figure).")
     return table + "\n\n" + notes + "\n"
 
 
@@ -2274,7 +2279,8 @@ def build_official_chart_svg(data: Dict[str, Any], *, title: str, subtitle: str,
                              families: Tuple[str, ...] = ("bf16", "fp8"), captions: bool = True, width: int = 1400, **kw: Any) -> str:
     """The comparison against Qwen's published figures as grouped bars: one panel per serving precision of the adapters, six bars per
     benchmark (looped 2 passes, 2 passes + LoopCD, looped 3 passes, 3 passes + LoopCD, the stock measured here, Qwen's figure dashed),
-    the difference to the stock measured here above each looped bar.  kw goes to grouped_bars_svg (height, plot_h, title_size)."""
+    the difference to Qwen's figure above every other bar, the stock's included (official_groups sets the reference).  kw goes to grouped_bars_svg
+    (height, plot_h, title_size)."""
     panels = [{"title": OFFICIAL_PANEL[f][0] if captions else "", "sub": OFFICIAL_PANEL[f][1] if captions else "", "groups": official_groups(data, f)} for f in families]
     return grouped_bars_svg(panels, hero_series(stock_label=OFFICIAL_STOCK_LABEL) + [published_series()], deltas_vs="stock", width=width, title=title,
                             subtitle=subtitle, notes=notes, footer_left=footer_left, footer_right=footer_right, **kw)
@@ -2288,9 +2294,9 @@ def render_official_chart(data: Dict[str, Any], out_svg: Path, out_png: Path, *,
         title="Looped Qwen4-35B-A3B against Qwen's published figures: the model card's benchmarks this study ran" + (" (demo layout, synthetic numbers)" if demo else ""),
         subtitle=f"Qwen4-35B-A3B's published scores (its model card's chart, read {src['read']}) beside this study's runs of the same benchmarks: the stock model measured "
                  "here under the adapters' own protocol, then the adapters at 2 and 3 passes, with and without LoopCD · one run per cell",
-        notes=("Dashed bar: Qwen's published figure (Qwen's own harness; the card states neither precision nor budget) -- no difference is printed against it. Stock, measured here: "
-               "the unmodified official FP8 checkpoint under this study's protocol (the BF16 run, flagged, while a benchmark's FP8 run is still in progress). Above each looped bar: its "
-               "difference to the stock measured here, in points.",
+        notes=("Dashed bar: Qwen's published figure, the reference of this chart (Qwen's own harness; the card states neither precision nor budget). Above every other bar: its "
+               "difference to that figure, in points. Stock, measured here: the unmodified official FP8 checkpoint under this study's protocol (the BF16 run, flagged, while a "
+               "benchmark's FP8 run is still in progress); its difference is the protocol gap, which every adapter bar carries -- an adapter's own effect is its bar minus the stock bar.",
                f"Protocol here: GPQA = GPQA Diamond, 198 questions, thinking xhigh, 32k cap, final answer read by {JUDGE_SHORT}; † HealthBench Professional: 525 public "
                f"conversations, simple-evals rubric template graded by {JUDGE_SHORT} (non-official grader), thinking high, 16k cap; ‡ AutomationBench: the public set, "
                "not the AA variant Qwen cites. * regex-read score (LLM read pending) · ⚠ partial run · pending: not graded yet."),
@@ -2302,7 +2308,8 @@ def render_official_chart(data: Dict[str, Any], out_svg: Path, out_png: Path, *,
 def build_card_svg(official: Dict[str, Any], hub: Dict[str, Any], family: str, *, title: str, subtitle: str, footer_left: str, footer_right: str,
                    notes: Tuple[str, ...], width: int = 1600, height: int = 900, **kw: Any) -> str:
     """A 16:9 summary card of one serving precision: the comparison against Qwen's published figures on top, the strict six-suite
-    comparison below, one legend (the stock bar is the FP8 release measured here in both panels, the dashed bar Qwen's figure)."""
+    comparison below, one legend (the stock bar is the FP8 release measured here in both panels; the dashed bar, Qwen's figure, is the top panel's
+    reference and the stock bar the bottom panel's)."""
     panels = [{"title": CARD_PANELS["official"][0], "sub": CARD_PANELS["official"][1], "groups": official_groups(official, family)},
               {"title": CARD_PANELS["strict"][0], "sub": CARD_PANELS["strict"][1], "groups": hub_chart_groups(hub, family)}]
     return grouped_bars_svg(panels, hero_series(stock_label=OFFICIAL_STOCK_LABEL) + [published_series()], deltas_vs="stock", width=width, height=height,
