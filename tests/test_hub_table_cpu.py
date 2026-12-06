@@ -185,7 +185,7 @@ def official_part(hub):
     rec = MR.published_figures_markdown(official)
     head_ = rec.split(" benchmarks of that chart that this study did run")[0]
     assert "AA-Briefcase v1.1 (Elo) 1486 Elo" in rec and "GPQA" not in head_ and head_.endswith("The three"), rec
-    assert "Terminal Bench 4.1 21.2 (run here since 2026-12-06 with the sandboxes on Modal; its row is withheld" in head_ and "DeepSWE v1.1 61.8 (run here since" in head_ \
+    assert "Terminal Bench 4.1 21.2 (run here from 2026-12-06 with the sandboxes on Modal until the author stopped both suites unfinished at 23:23 UTC; its row is withheld" in head_ and "DeepSWE v1.1 61.8 (run here from" in head_ \
         and "except the two marked withheld" in head_, rec
     assert "(GPQA, HealthBench Professional, AutomationBench)" in rec, rec
     assert MR.len_cell({"mean_output_tokens": 12345.6, "n_errors": 2}, "terminal_bench_4_1") == "12,346 / 2" and MR.len_cell(None, "terminal_bench_4_1") == "—"

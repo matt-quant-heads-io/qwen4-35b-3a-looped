@@ -196,8 +196,8 @@ TRAIN_FLAGS = ("core L12..27, mixers L15/19/23/27 (`--mixer-source core_exit`), 
 NOT_RUN_FALLBACK = f"""\
 * VideoIndex v1.1 — removed from scope by the user (data deleted).
 * NL2Repo, APEX-Agents v1.1 — need Docker/container sandboxes this unprivileged container cannot run.
-  (Terminal-Bench 4.1 and DeepSWE v1.1 are being run since 2026-12-06 with their sandboxes on Modal; their rows are withheld from this document
-  for now -- author's order of 2026-12-06 ≈ 23:00 UTC -- and return with their results on the author's word.)
+  (Terminal-Bench 4.1 and DeepSWE v1.1 were run from 2026-12-06 with their sandboxes on Modal until the author stopped both suites unfinished at 23:23 UTC; their rows are withheld from this document
+  -- author's order of 2026-12-06 ≈ 23:00 UTC -- and no figure of theirs is reported.)
 * Work360, AA-Briefcase Elo, FrontierCode-AA 2.0, Chartography, AutomationBench-AA — private harnesses
   / gated; not reproducible outside their owners. (Public AutomationBench is the substitute.)
 * HealthBench Professional is run with a non-official grader ({JUDGE_SHORT} over the published rubric)."""
@@ -2340,7 +2340,7 @@ def official_markdown(data: Dict[str, Any], *, launch: bool = False) -> str:
         gap_agentic = ""                                                  # the agentic rows are withheld (WITHHELD_SUITES)
     withheld_labels = [OFFICIAL_BY_SUITE[s]["label"] for s in WITHHELD_SUITES if s in OFFICIAL_BY_SUITE]
     withheld_txt = ("" if not withheld_labels else
-                    f", as are the {NUM_WORDS.get(len(withheld_labels), str(len(withheld_labels)))} whose runs are in progress and whose rows are withheld from this "
+                    f", as are the {NUM_WORDS.get(len(withheld_labels), str(len(withheld_labels)))} whose runs the author stopped unfinished (2026-12-06 23:23 UTC) and whose rows are withheld from this "
                     f"document for now ({', '.join(withheld_labels)}; author's order of 2026-12-06 ≈ 23:00 UTC)")
     adapters = ("**The adapter columns** are the full-protocol scores of this study's adapters (pinned grader) "
                 "served in BF16 and in FP8 -- 2x / 3x: one adapter per depth, trained and served at that depth; + LoopCD: the same adapters with inference-time "
@@ -2375,7 +2375,7 @@ def official_in_protocol_table(data: Dict[str, Any]) -> str:
 
 def published_figures_markdown(data: Dict[str, Any]) -> str:
     """Qwen's published figures for the benchmarks of the card's chart that this study did not run, for the record (the not-run section) --
-    and, with a note, those of the suites withheld from the document while their runs are in progress (WITHHELD_SUITES)."""
+    and, with a note, those of the suites withheld from the document (WITHHELD_SUITES; their runs stopped unfinished on the author's order, 2026-12-06 23:23 UTC)."""
     src = data["source"]
     items, n_withheld = [], 0
     for o in data["all"]:
@@ -2384,10 +2384,10 @@ def published_figures_markdown(data: Dict[str, Any]) -> str:
             items.append(f"{o['label']} {o['value']:g}{unit}" + (f" ({o['note']})" if o["note"] else ""))
         elif o["suite"] in WITHHELD_SUITES:
             n_withheld += 1
-            items.append(f"{o['label']} {o['value']:g}{unit} (run here since 2026-12-06 with the sandboxes on Modal; its row is withheld from this document for now, "
+            items.append(f"{o['label']} {o['value']:g}{unit} (run here from 2026-12-06 with the sandboxes on Modal until the author stopped both suites unfinished at 23:23 UTC; its row is withheld from this document, "
                          "author's order of 2026-12-06 ≈ 23:00 UTC)")
     ran = [OFFICIAL_GROUP.get(s, (_short(l), ""))[0] for s, l, _n in CHART_BENCHMARKS if s in OFFICIAL_BY_SUITE]   # in the order of the comparison's rows
-    none_txt = "this study ran none of them" + (f", except the {NUM_WORDS.get(n_withheld, str(n_withheld))} marked withheld, whose runs are in progress" if n_withheld else "")
+    none_txt = "this study ran none of them" + (f", except the {NUM_WORDS.get(n_withheld, str(n_withheld))} marked withheld, whose runs were stopped unfinished" if n_withheld else "")
     return (f"Qwen's published figures for these benchmarks, for the record (the chart of the Qwen/Qwen4-35B-A3B model card, read {src['read']}; {none_txt}): "
             + "; ".join(items) + f". The {NUM_WORDS.get(len(ran), str(len(ran)))} benchmarks of that chart that this study did run ({', '.join(ran)}) are "
             "compared with their published figures in the headline table.")

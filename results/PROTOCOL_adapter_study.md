@@ -277,34 +277,35 @@ continue). Since the author's order of ≈ 23:00 UTC -- verbatim "remove all of 
 4.1 and DeepSWE v1.1 rows of the headline table pasted, every cell pending -- the tables leave the two suites out as
 well: `WITHHELD_SUITES` in `make_results.py` makes `load_summaries` drop their summaries, so no table, section, chart,
 raw copy or launch artefact carries them while it names them (`CHART_BENCHMARKS` is the reported list,
-`ALL_CHART_BENCHMARKS` the full one); their published figures stay in the not-run record with the note that their runs
-are in progress; the runs continue and §5 keeps their paragraphs; the rows return on the author's word by emptying the
-tuple. The nine benchmarks of that chart that this study did not run are listed with their published figures in the
-not-run section, and the full-protocol charts draw the published figure as a dashed bar on the three benchmarks. Part
-2, the strict-scoring table of six suites for which the card publishes no figure -- LiveCodeBench v6 on the stratified
-60 and on the hard 33, AIME 2024, AIME 2025, HumanEval+ direct, HumanEvalFix think -- plus a 6-suite macro row, with
-nine columns against one baseline: the stock model measured here on the official FP8 checkpoint (the order of 05:08
-UTC: the model as released for serving; until then the table carried two stock columns, one per precision family),
-then this study's T=2 and T=3 adapters served on the BF16 base, the same with inference-time LoopCD, and the same four
-adapter columns served on the FP8 checkpoint; the table's notes state the BF16 snapshot's own figures under the same
-rule, for the like-for-like reading of the BF16 columns. Every cell of part 2 is read by `scripts/make_results.py`
-`hub_table_data` from `scripts/study/rescore_strict.py`'s JSONs (`strict_rescore/rescore_bf16_arms.json`,
-`rescore_fp8_arms.json`; `scripts/study/strict_rescore.sh` writes both and the `results` stage of
-`run_adapter_study.sh` runs it before rendering): this study's own generation outputs scored under the strict rule
-(correct, stopped by itself, at most 32,768 new tokens) on the fixed subsets, in percent. The full-protocol table
-under this study's own scoring rule follows as "Full-protocol table" (12 benchmarks while the two agentic suites are
-withheld, 14 with them). `results/chart_strict.png` draws part 2 exactly (author's answer of ≈ 02:30 UTC, "Yes, match
-the table"; redrawn in the idiom of a release chart on the author's orders of ≈ 04:10 and ≈ 05:00 UTC:
-`make_results.py` `render_hub_chart`, one panel per serving precision of the adapters (BF16, FP8), the macro first
-then the six suites, five bars per group in the order looped 2 passes, 2 passes + LoopCD, looped 3 passes, 3 passes +
-LoopCD, stock FP8, the score above every bar and the difference to stock FP8 above each looped bar, a pending cell
-drawn as the word); `results/chart.png` draws part 1 in the same idiom (`render_official_chart`: since ≈ 22:40 UTC
-five bars per benchmark on the three non-agentic benchmarks -- the four adapter arms and, dashed, Qwen's published
-figure; until then six, the stock measured here among them, on every benchmark of part 1); the 12-benchmark charts of
-this study's own protocol are kept beside the full-protocol table (`results/chart_full_protocol.png`: the five arms
-served in BF16 against the BF16 stock; `chart_full_protocol_fp8.png`: the same five served on the FP8 checkpoint;
-`chart_full_protocol_other_arms.png`: the GLM-style adapter and the two Rapid-MLX ablations against stock, both
-precisions). `hf_model_card.py` refuses to write a card while any cell of part 2 is pending. The launch artefacts
+`ALL_CHART_BENCHMARKS` the full one); their published figures stay in the not-run record with the note that the runs
+were stopped unfinished (the author's order of 23:23 UTC, §7); §5 keeps their paragraphs as the record of what ran; no
+summary of either suite exists, so with the tuple emptied their cells would read `pending`, and the rows return only
+with runs completed on the author's word. The nine benchmarks of that chart that this study did not run are listed
+with their published figures in the not-run section, and the full-protocol charts draw the published figure as a
+dashed bar on the three benchmarks. Part 2, the strict-scoring table of six suites for which the card publishes no
+figure -- LiveCodeBench v6 on the stratified 60 and on the hard 33, AIME 2024, AIME 2025, HumanEval+ direct,
+HumanEvalFix think -- plus a 6-suite macro row, with nine columns against one baseline: the stock model measured here
+on the official FP8 checkpoint (the order of 05:08 UTC: the model as released for serving; until then the table
+carried two stock columns, one per precision family), then this study's T=2 and T=3 adapters served on the BF16 base,
+the same with inference-time LoopCD, and the same four adapter columns served on the FP8 checkpoint; the table's notes
+state the BF16 snapshot's own figures under the same rule, for the like-for-like reading of the BF16 columns. Every
+cell of part 2 is read by `scripts/make_results.py` `hub_table_data` from `scripts/study/rescore_strict.py`'s JSONs
+(`strict_rescore/rescore_bf16_arms.json`, `rescore_fp8_arms.json`; `scripts/study/strict_rescore.sh` writes both and
+the `results` stage of `run_adapter_study.sh` runs it before rendering): this study's own generation outputs scored
+under the strict rule (correct, stopped by itself, at most 32,768 new tokens) on the fixed subsets, in percent. The
+full-protocol table under this study's own scoring rule follows as "Full-protocol table" (12 benchmarks while the two
+agentic suites are withheld, 14 with them). `results/chart_strict.png` draws part 2 exactly (author's answer of ≈
+02:30 UTC, "Yes, match the table"; redrawn in the idiom of a release chart on the author's orders of ≈ 04:10 and ≈
+05:00 UTC: `make_results.py` `render_hub_chart`, one panel per serving precision of the adapters (BF16, FP8), the
+macro first then the six suites, five bars per group in the order looped 2 passes, 2 passes + LoopCD, looped 3 passes,
+3 passes + LoopCD, stock FP8, the score above every bar and the difference to stock FP8 above each looped bar, a
+pending cell drawn as the word); `results/chart.png` draws part 1 in the same idiom (`render_official_chart`: since ≈
+22:40 UTC five bars per benchmark on the three non-agentic benchmarks -- the four adapter arms and, dashed, Qwen's
+published figure; until then six, the stock measured here among them, on every benchmark of part 1); the 12-benchmark
+charts of this study's own protocol are kept beside the full-protocol table (`results/chart_full_protocol.png`: the
+five arms served in BF16 against the BF16 stock; `chart_full_protocol_fp8.png`: the same five served on the FP8
+checkpoint; `chart_full_protocol_other_arms.png`: the GLM-style adapter and the two Rapid-MLX ablations against stock,
+both precisions). `hf_model_card.py` refuses to write a card while any cell of part 2 is pending. The launch artefacts
 (`scripts/study/launch_kit.py` → `results/launch/`: both tables as one image, a 16:9 summary card per serving
 precision with both parts, and the launch copy) are drawn from the same data.
 
@@ -499,9 +500,14 @@ refuses an incomplete or error-ridden job (fewer than 66 tasks, fewer than 198 t
 arm whose summary exists. Checks before the runs: Harbor's oracle agent solved `vllm-deepseek-streaming` in a Modal
 sandbox (reward 1.0, 2.7 min), and a Terminus 2 trial against the stock FP8 server reached the model with reasoning on
 every turn; the one-task smoke of the fixed agent (21:06 UTC, §7) ended at the wall as a graded trial. The stock arms
-(BF16 and FP8) and the eight adapter arms are run; the GLM-style arm and the ablation arms are queued behind them.
-`scripts/make_results.py` reads the suite as `terminal_bench_4_1` (66 tasks expected) and adds it as the fourth row of
-the comparison against Qwen's figures; its length cell is mean output tokens per trial / errored trials.
+(BF16 and FP8) and the eight adapter arms were to be run; the GLM-style arm and the ablation arms were queued behind
+them. `scripts/make_results.py` reads the suite as `terminal_bench_4_1` (66 tasks expected) and adds it as the fourth
+row of the comparison against Qwen's figures; its length cell is mean output tokens per trial / errored trials.
+Stopped: on the author's order of 2026-12-06 23:23 UTC ("Stop both suites", then "stop all of the modal runs"; §7)
+every job of the suite was stopped. The relaunched wave of 21:15 UTC ran DeepSWE first on every GPU and no
+Terminal-Bench job of it had started; the only Terminal-Bench trials on disk are the archived waves cut by the spend
+limit (18:51 UTC) and stopped for the context wall (21:14 UTC), which this study does not score; the suite has no
+summary and no figure of it is reported.
 
 DeepSWE v1.1 (author's order of 2026-12-06 ≈ 20:00 UTC, verbatim: "no start DeepSWE as well", reversing the "Not now"
 of 19:55 UTC): the dataset `datacurve/deep-swe-1-1` (113 tasks, 91 repositories, five languages; downloaded from the
@@ -540,9 +546,15 @@ to end (47 calls, reasoning on every turn), the agent filled the window after 44
 `RepeatedFormatError`, and the verifier graded it 0 (F2P 0/20, P2P 3/3). Qwen's 61.8 names no source and the model is
 not on the public leaderboard, so the protocol behind the published figure is unknown; `make_results.py` reads the
 suite `deepswe_1_1` as the fifth row of the comparison against Qwen's figures (marker ¶), its cells `pending` until
-each arm's summary exists. The ten published arms run DeepSWE on Modal in per-GPU chains
+each arm's summary exists. The ten published arms ran DeepSWE on Modal in per-GPU chains
 (`scripts/study/modal_chain.sh`: a job starts once no launcher names the GPU, `nvidia-smi` lists no compute process on
-it and its memory reads below 2,048 MiB twice 20 s apart).
+it and its memory reads below 2,048 MiB twice 20 s apart). Stopped: on the author's order of 2026-12-06 23:23 UTC (§7)
+the wave was stopped 2 h 7 min into its single attempt, with trial directories (each with its `result.json`) of 30
+(stock FP8), 18 (loop T=2), 15 (loop T=3), 17 (LoopCD T=2), 14 (LoopCD T=3), 17 (loop T=2 FP8), 16 (loop T=3 FP8) and
+16 (LoopCD T=2 FP8) of the 113 tasks on disk under `<arm>/deepswe/jobs/<arm>/`, the trials in flight cut with their
+sandboxes, and the stock BF16 and LoopCD T=3 FP8 jobs, second in their chains, never started; no summary was written
+(the run records carry only the start), so no figure of the suite is reported and its cells would read `pending` even
+with the rows restored.
 
 Transport of the agentic suites (Terminal-Bench 4.1 and DeepSWE v1.1): the sandboxes reach each arm's vLLM server
 through a Cloudflare quick tunnel (HTTPS; the server requires the throwaway bearer key) and, from the relaunch
@@ -562,7 +574,8 @@ changes what the client sees. Test against the running stock FP8 server (2026-12
 chat completion of 316 s through a quick tunnel to the relay arrived whole (headers after 25 s, no 524, nothing
 cancelled), the same request to the relay directly likewise, and a 4,000-token completion of 94 s through the tunnel
 parsed as JSON after Cloudflare's gzip. Every run's summary carries the relay's counters (`relay_stats`: answers
-committed past 85 s, late answers dropped).
+committed past 85 s, late answers dropped). No job ran through the relay: the wave on the old transport was stopped on
+the author's order of 2026-12-06 23:23 UTC before any relaunch (§7).
 
 Grading — no verdict comes from Qwen4:
 
@@ -1252,6 +1265,29 @@ tokens to the right) act per token. Files: `/dev/shm/bench/parity/*.json`; the d
   the rows withheld. Nothing is deleted: the bench directory keeps every file, the runs continue untouched (both
   suites were still running at this revision), §5 keeps their paragraphs, and the rows return by emptying the tuple on
   the author's word.
+
+* **Both agentic suites stopped (2026-12-06 23:23-23:25 UTC) on the author's order, verbatim "Stop both suites" (the
+  answer to the question put with the previous record) and then "stop all of the modal runs".** Running at the order:
+  the eight per-GPU chains (`scripts/study/modal_chain.sh`, each at its first job), the eight `bench/deepswe.sh`
+  launchers of the DeepSWE wave of 21:15 UTC (stock FP8, loop T=2, loop T=3, LoopCD T=2, LoopCD T=3, loop T=2 FP8,
+  loop T=3 FP8, LoopCD T=2 FP8 on GPUs 0-7), their eight vLLM servers, eight Cloudflare quick tunnels (the old
+  transport, no relay) and eight `pier run` processes about two hours old; no Terminal-Bench job of the wave had
+  started. Stop sequence, by exact PID: TERM to the eight chains (no trap, so each ended at once and no next job could
+  start), then TERM to the eight launchers, whose traps stopped the pier process trees, the tunnels and the servers
+  (`bench/serve_arm.sh stop`); every process was gone by 23:23:57 UTC and all eight GPUs read 0 MiB with no compute
+  process. On Modal, `modal container list` still showed one pier container and `modal app list` the deployed
+  `__pier__` and `__harbor__` apps; `modal container stop --yes` and `modal app stop --yes` (the CLI refuses without
+  `--yes` when no terminal is attached) stopped them at 23:25 UTC, after which no container was listed and both apps
+  read stopped. State of the data: DeepSWE was 2 h 7 min into its single attempt with trial directories (each with a
+  `result.json`) stock FP8 30, loop T=2 18, loop T=3 15, LoopCD T=2 17, LoopCD T=3 14, loop T=2 FP8 17, loop T=3 FP8
+  16, LoopCD T=2 FP8 16 of 113 (the stock FP8 progress bar read 30/113 at the stop); the stock BF16 and LoopCD T=3 FP8
+  DeepSWE jobs, second in their chains, and every Terminal-Bench job of the wave never started; no summary of either
+  suite was written (the run records carry only `started_utc`), so neither suite has a figure and, were
+  `WITHHELD_SUITES` emptied, their cells would read `pending`. Nothing was deleted: the trial directories stay under
+  `<arm>/deepswe/jobs/<arm>/`, the earlier Terminal-Bench waves stay archived (`jobs_spendlimit_1851`,
+  `jobs_ctxwall_2114`), and the relaunch through the keep-alive relay, prepared and put to the author at 22:20 UTC,
+  was never run. The generator's not-run record, the headline notes' withheld sentence and the handoff's §5.5 say the
+  runs were stopped unfinished instead of in progress. Since 23:23 UTC nothing runs on the GPUs.
 
 ## 8. Limitations to state with the results
 
