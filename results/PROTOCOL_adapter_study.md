@@ -222,7 +222,9 @@ BF16 vLLM figure already recorded in §6). Launcher `scripts/study/fp8_arm.sh pa
 new tokens on LiveCodeBench and AIME, 32,768 on HumanEvalFix; AIME's final answer read by the LLM grader), every
 reference-suite output is also scored under a strict rule: a completion counts only if the suite's own grader accepted
 it (execution for the code suites, the vendored regex reader for AIME), it stopped by itself (`finish == "stop"`) and
-it used at most 28,672 new tokens. LiveCodeBench v6 is additionally reported on two fixed subsets of its 175 problems:
+it used at most 32,768 new tokens -- the model's maximum output length (author's order of 2026-12-06 ≈ 05:40 UTC, "make max tokens
+the actual max tokens for 35b which is ~32k"; the budget was 28,672 from the rule's introduction until then, and every published cell
+was re-scored under the 32,768 budget). LiveCodeBench v6 is additionally reported on two fixed subsets of its 175 problems:
 a seeded stratified draw of 60 (`random.Random(42)` over the difficulty buckets in sorted order, round(60 × bucket /
 175) from each: 15 easy / 18 medium / 27 hard; the vendored harness's own draw, re-implemented line for line) and the
 vendored harness's fixed list of 33 hard problems (`DSV41_ALL33_IDS` in
@@ -240,20 +242,25 @@ table: "this is the exact table we are going to publish with our hugging face ca
 transcribed baseline column was dropped on the author's order of ≈ 02:40 UTC, so every published figure is this
 study's own measurement).** The Hub model card's headline table (RESULTS.md "Headline table", copied verbatim by
 `scripts/study/hf_model_card.py`) has six rows -- LiveCodeBench v6 on the stratified 60, LiveCodeBench v6 on the hard
-33, AIME 2024, AIME 2025, HumanEval+ direct, HumanEvalFix think -- plus a 6-suite macro row, and ten columns in two
-precision families: the stock model measured here on the BF16 snapshot, this study's T=2 and T=3 adapters on BF16, the
-same with inference-time LoopCD; then the stock model measured here on the official FP8 checkpoint and the same four
-adapter columns served on it. Every cell is read by `scripts/make_results.py` `hub_table_data` from
+33, AIME 2024, AIME 2025, HumanEval+ direct, HumanEvalFix think -- plus a 6-suite macro row, and nine columns against one
+baseline: the stock model measured here on the official FP8 checkpoint (author's order of 2026-12-06 ≈ 05:40 UTC, "Stock
+should be fp8": the model as released for serving; until then the table carried two stock columns, one per precision
+family), then this study's T=2 and T=3 adapters served on the BF16 base, the same with inference-time LoopCD, and the
+same four adapter columns served on the FP8 checkpoint. The table's notes state the BF16 snapshot's own figures under
+the same rule, for the like-for-like reading of the BF16 columns. Every cell is read by `scripts/make_results.py` `hub_table_data` from
 `scripts/study/rescore_strict.py`'s JSONs (`strict_rescore/rescore_bf16_arms.json`, `rescore_fp8_arms.json`;
 `scripts/study/strict_rescore.sh` writes both and the `results` stage of `run_adapter_study.sh` runs it before
 rendering): this study's own generation outputs scored under the strict rule (correct, stopped by itself, at most
-28,672 new tokens) on the fixed subsets, in percent. The full 12-benchmark table under this study's own scoring rule
+32,768 new tokens) on the fixed subsets, in percent. The full 12-benchmark table under this study's own scoring rule
 follows it as "Full-protocol table". The Hub card's chart `results/chart.png` draws exactly this table (author's
-answer of ≈ 02:30 UTC, "Yes, match the table": `make_results.py` `render_hub_chart`, one panel per row with the macro
-first, ten bars per panel in the table's column order, each family's stock as a gray bar and as that family's dashed
-reference line, each adapter bar labelled with its score and its difference to its family's stock, a pending cell
-drawn as the word); the 12-benchmark chart of this study's own protocol is kept as `results/chart_full_protocol.png`
-beside the full-protocol table. `hf_model_card.py` refuses to write a card while any cell is pending. The launch
+answer of ≈ 02:30 UTC, "Yes, match the table"; redrawn in the idiom of a release chart on the author's orders of ≈ 04:10
+and ≈ 05:00 UTC: `make_results.py` `render_hub_chart`, one panel per serving precision of the adapters (BF16, FP8), the
+macro first then the six suites, five bars per group in the order looped 2 passes, 2 passes + LoopCD, looped 3 passes,
+3 passes + LoopCD, stock FP8, the score above every bar and the difference to stock FP8 above each looped bar, a pending
+cell drawn as the word); the 12-benchmark charts of this study's own protocol are kept beside the full-protocol table
+(`results/chart_full_protocol.png`: the five arms served in BF16 against the BF16 stock; `chart_full_protocol_fp8.png`:
+the same five served on the FP8 checkpoint; `chart_full_protocol_other_arms.png`: the GLM-style adapter and the two
+Rapid-MLX ablations against stock, both precisions). `hf_model_card.py` refuses to write a card while any cell is pending. The launch
 artefacts (`scripts/study/launch_kit.py` → `results/launch/`: the table as an image, a 16:9 summary card and the
 launch copy) are drawn from the same JSONs.
 
@@ -970,7 +977,7 @@ serves adapters trained against the BF16 base on FP8 weights -- a train/serve mi
 quantifies, not an adapter trained on the FP8 base -- and each FP8 arm is one generation run per benchmark. The
 published headline table's strict rule is applied after the fact to outputs generated at temperature 1.0 under this
 study's larger caps, so those cells are this study's protocol under a stricter scoring rule, not a separate run with a
-28,672-token budget; its two LiveCodeBench subsets are fixed lists, not fresh draws, and one problem is worth 1.7
+32,768-token budget; its two LiveCodeBench subsets are fixed lists, not fresh draws, and one problem is worth 1.7
 (stratified 60), 3.0 (hard 33) or 3.3 (AIME) points, which bounds what single runs can resolve.
 
 ## 9. Results

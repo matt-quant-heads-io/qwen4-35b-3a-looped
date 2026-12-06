@@ -20,9 +20,9 @@ carries the three main arms, the charts carry every measured arm.
 
 Charts (the look of the Qwen team's release charts: grouped vertical bars, the value above every bar, the looped arms in warm
 gradients, their LoopCD variants in the flat lighter tone of the same hue, stock flat grey; a cell not measured yet is marked
-"pending"): results/chart.png draws the published 10-column table -- one panel per precision family (BF16, FP8), the 6-suite macro
-then each suite, the five arms of the family side by side (looped 2 passes, 2 passes + LoopCD, looped 3 passes, 3 passes + LoopCD,
-stock) with the difference to stock above each looped bar; results/chart_full_protocol.png is this study's own protocol (12
+"pending"): results/chart.png draws the published table -- one panel per serving precision of the adapters (BF16, FP8), the 6-suite
+macro then each suite, five bars per group (looped 2 passes, 2 passes + LoopCD, looped 3 passes, 3 passes + LoopCD, and stock = the
+official FP8 checkpoint, the one baseline of the table) with the difference to stock above each looped bar; results/chart_full_protocol.png is this study's own protocol (12
 benchmarks x the five BF16 arms, two rows), results/chart_full_protocol_fp8.png the same five arms served from the FP8 checkpoint, and
 results/chart_full_protocol_other_arms.png the GLM-style adapter and the two ablations against stock (one panel per family).  All are
 built as SVG and rasterised with rsvg-convert (apt-get install -y librsvg2-bin; the Figtree font installed for fontconfig).
@@ -1619,10 +1619,13 @@ def strict_rescore_section(bench: Path) -> Tuple[str, List[str], List[Path]]:
 HUB_ROWS = (("lcb60", "LiveCodeBench v6, stratified 60", 60), ("hard33", "LiveCodeBench v6, hard 33", 33), ("aime24", "AIME 2024 (30)", 30),
             ("aime25", "AIME 2025 (30)", 30), ("he", "HumanEval+ direct (164)", 164), ("hefix", "HumanEvalFix think (164)", 164))
 HUB_SUITE_OF = {"aime24": "aime_2024_official", "aime25": "aime_2025_official", "he": "humaneval_plus_direct", "hefix": "humanevalfix_think"}
-# (arm tag in the re-scoring JSON, column label, JSON family, the family's stock arm -- None for the stock column itself)
-HUB_COLS = (("stock", "stock BF16", "bf16", None), ("loop_t2", "BF16 2x", "bf16", "stock"), ("loop_t3", "BF16 3x", "bf16", "stock"),
-            ("loopcd_t2", "BF16 2x + LoopCD", "bf16", "stock"), ("loopcd_t3", "BF16 3x + LoopCD", "bf16", "stock"),
-            ("stock_fp8", "stock FP8", "fp8", None), ("loop_t2_fp8", "FP8 2x", "fp8", "stock_fp8"), ("loop_t3_fp8", "FP8 3x", "fp8", "stock_fp8"),
+# (arm tag in the re-scoring JSON, column label, JSON family, the baseline arm -- None for the stock column itself).  One baseline for every
+# column: the stock model served from the official FP8 checkpoint (author's order of 2026-12-06, "Stock should be fp8": the model as released for
+# serving); the BF16 snapshot's own figures under the same rule go into the table's notes for the like-for-like reading of the BF16 columns.
+HUB_COLS = (("stock_fp8", "stock FP8", "fp8", None),
+            ("loop_t2", "BF16 2x", "bf16", "stock_fp8"), ("loop_t3", "BF16 3x", "bf16", "stock_fp8"),
+            ("loopcd_t2", "BF16 2x + LoopCD", "bf16", "stock_fp8"), ("loopcd_t3", "BF16 3x + LoopCD", "bf16", "stock_fp8"),
+            ("loop_t2_fp8", "FP8 2x", "fp8", "stock_fp8"), ("loop_t3_fp8", "FP8 3x", "fp8", "stock_fp8"),
             ("loopcd_t2_fp8", "FP8 2x + LoopCD", "fp8", "stock_fp8"), ("loopcd_t3_fp8", "FP8 3x + LoopCD", "fp8", "stock_fp8"))
 HUB_RESCORE = {"bf16": "rescore_bf16_arms.json", "fp8": "rescore_fp8_arms.json"}
 EXPECTED_N_HUB = {k: n for k, _l, n in HUB_ROWS}
@@ -1664,7 +1667,9 @@ def hub_table_data(bench: Path) -> Dict[str, Any]:
                 pending.append(f"{clab} / {lab}")
         rows.append({"key": key, "label": lab, "n": n, "cells": cells, "pct": {arm: (pct(c) if c else None) for arm, c in cells.items()}})
     macro = {arm: (None if any(r["pct"][arm] is None for r in rows) else sum(r["pct"][arm] for r in rows) / len(rows)) for arm, _l, _k, _b in HUB_COLS}
-    return {"rows": rows, "macro": macro, "pending": pending, "raw": raw, "cap": THINK_CAP, "cols": HUB_COLS}
+    sb = {key: (pct(c) if (c := hub_cell(rs["bf16"], "stock", key)) else None) for key, _l, _n in HUB_ROWS}   # the BF16 snapshot, for the notes
+    sb_macro = None if any(v is None for v in sb.values()) else sum(sb.values()) / len(sb)
+    return {"rows": rows, "macro": macro, "pending": pending, "raw": raw, "cap": THINK_CAP, "cols": HUB_COLS, "stock_bf16": {"rows": sb, "macro": sb_macro}}
 
 
 def hub_headline_markdown(data: Dict[str, Any]) -> str:
@@ -1674,22 +1679,26 @@ def hub_headline_markdown(data: Dict[str, Any]) -> str:
     rows.append(["6-suite macro"] + [cell(data["macro"][arm]) for arm, _l, _k, _b in HUB_COLS])
     table = md_table(["suite"] + [clab for _a, clab, _k, _b in HUB_COLS], rows, ["---"] + ["---:"] * len(HUB_COLS))
     cap = data["cap"]
+    sb = data.get("stock_bf16") or {}
+    sb_cells = " / ".join(cell((sb.get("rows") or {}).get(k)) for k, _l, _n in HUB_ROWS)
     one = "; ".join(f"{r['label'].split(',')[0].split(' (')[0]}{' ' + r['label'].split(', ')[1] if ', ' in r['label'] else ''} {100.0 / r['n']:.1f}" for r in data["rows"])
     notes = ("Every number is this study's own measurement: one generation run per cell on this machine (NVIDIA RTX PRO 6000 Blackwell, vLLM dev build "
              "`0.1.dev26393+gf247de72b`), scored under the strict rule of `bench/strict_rule.py` -- a completion counts only if the suite's grader accepted it "
              "(execution for the code suites, the regex reader for AIME), it stopped by itself and it used at most "
              f"{cap:,} new tokens. LiveCodeBench v6 is scored on a seeded stratified 60 of its 175 problems (15 easy / 18 medium / 27 hard) and on a fixed "
              "list of 33 hard problems (8 medium / 25 hard); AIME 2024 and 2025 are the 30 official problems of each year; HumanEval+ direct and HumanEvalFix "
-             "are the full 164-problem sets. **stock BF16** / **stock FP8**: the unmodified `Qwen/Qwen4-35B-A3B` BF16 snapshot and the official "
-             "`Qwen/Qwen4-35B-A3B-FP8` checkpoint, no adapter. **BF16 2x / 3x**: this study's adapters (one per depth, trained on self-distilled data, LoRA frozen "
-             "at zero) served on the BF16 base at the depth they were trained for; **FP8 2x / 3x**: the same adapters served on the FP8 checkpoint, nothing "
-             "retrained; **+ LoopCD**: the same adapters with inference-time LoopCD-Hidden (ω 0.20 at 2x, 0.15 at 3x, reference pass first). Sampling for "
+             "are the full 164-problem sets. **stock FP8**, the baseline of every column: the unmodified official `Qwen/Qwen4-35B-A3B-FP8` checkpoint, no "
+             "adapter -- the stock model as released for serving. For a like-for-like reading of the BF16 columns, the unmodified BF16 snapshot "
+             f"`Qwen/Qwen4-35B-A3B` scores {sb_cells} on the six rows under the same rule (macro {cell(sb.get('macro'))}). **BF16 2x / 3x**: this study's "
+             "adapters (one per depth, trained on self-distilled data, LoRA frozen at zero) served on the BF16 base at the depth they were trained for; "
+             "**FP8 2x / 3x**: the same adapters served on the FP8 checkpoint, nothing retrained; **+ LoopCD**: the same adapters with inference-time "
+             "LoopCD-Hidden (ω 0.20 at 2x, 0.15 at 3x, reference pass first). Sampling for "
              "every cell: temperature 1.0 / top_p 0.95 / top_k 20 (the model card's thinking-mode settings), seed 42 + item index, reasoning effort xhigh "
              "(HumanEval+ direct: greedy, no thinking); the generation cap was 65,536 new tokens on LiveCodeBench and AIME and 32,768 on HumanEvalFix, and "
              f"the strict rule is applied afterwards to the recorded token counts. One problem is worth {one} points. The 6-suite macro is the unweighted "
              "mean of the six rows. Under this study's own scoring rule (its larger caps, AIME read by an LLM grader) the same outputs give the full-protocol "
-             "table below. The chart `chart.png` draws this table: both precision families, the five arms of each side by side per suite (looped 2 passes, "
-             "looped 3 passes, each with and without LoopCD, and stock) with the difference to stock above every looped bar; a cell not yet re-scored is marked pending. Full "
+             "table below. The chart `chart.png` draws this table: the adapters served in BF16 and in FP8 (one panel each), five bars per suite (looped 2 passes, "
+             "looped 3 passes, each with and without LoopCD, and stock FP8) with the difference to stock FP8 above every looped bar; a cell not yet re-scored is marked pending. Full "
              "protocol: `results/PROTOCOL_adapter_study.md`; the re-scoring JSONs are under `results/raw/strict_rescore/`.")
     return table + "\n\n" + notes + "\n"
 
@@ -1761,13 +1770,13 @@ def other_series(stock_label: str = "Stock Qwen4-35B-A3B") -> List[Dict[str, Any
 
 
 # ---- the arm tags behind the generic series keys, per precision family
-HUB_FAMILIES = {"bf16": ("BF16", "stock", "loop_t2", "loop_t3", "loopcd_t2", "loopcd_t3"),                      # label, then the arms in SERIES_KEYS order
-                "fp8": ("FP8", "stock_fp8", "loop_t2_fp8", "loop_t3_fp8", "loopcd_t2_fp8", "loopcd_t3_fp8")}
+HUB_FAMILIES = {"bf16": ("BF16", "stock_fp8", "loop_t2", "loop_t3", "loopcd_t2", "loopcd_t3"),                  # label = the adapters' serving precision, then the
+                "fp8": ("FP8", "stock_fp8", "loop_t2_fp8", "loop_t3_fp8", "loopcd_t2_fp8", "loopcd_t3_fp8")}    # arms in SERIES_KEYS order; stock = the FP8 release in both
 SERIES_KEYS = ("stock", "t2", "t3", "cd2", "cd3")
 OTHER_FAMILIES = {"bf16": {"stock": "stock", "glm": "glm_t2", "nople": "abl_nople", "qsa8k": "abl_qsa8k"},
                   "fp8": {"stock": "stock_fp8", "glm": "glm_t2_fp8", "nople": "abl_nople_fp8", "qsa8k": "abl_qsa8k_fp8"}}
-HUB_PANEL = {"bf16": ("BF16 serving", "Qwen/Qwen4-35B-A3B, the checkpoint the adapters were trained on"),
-             "fp8": ("FP8 serving", "the official Qwen/Qwen4-35B-A3B-FP8 checkpoint with the same adapters, nothing retrained")}
+HUB_PANEL = {"bf16": ("Adapters served in BF16", "Qwen/Qwen4-35B-A3B, the checkpoint the adapters were trained on; the stock bar is the FP8 release"),
+             "fp8": ("Adapters served in FP8", "the official Qwen/Qwen4-35B-A3B-FP8 checkpoint, the same adapters, nothing retrained; the stock bar is that checkpoint without them")}
 
 
 def family_arms(family: str) -> Dict[str, str]:
@@ -1999,8 +2008,8 @@ HUB_GROUP_LABELS = {   # published-table row label -> (group label, sub-label) u
 
 
 def hub_chart_families(data: Dict[str, Any]) -> List[str]:
-    """The precision families whose stock / 2x / 3x cells are all measured: the summary card is drawn only for those (chart.png
-    always draws both families, a cell not yet re-scored marked pending)."""
+    """The serving precisions whose stock FP8 / 2x / 3x cells are all measured: the summary card is drawn only for those (chart.png
+    always draws both panels, a cell not yet re-scored marked pending)."""
     return [f for f, (_lab, *arms) in HUB_FAMILIES.items() if all(data["macro"].get(a) is not None for a in arms[:3])]
 
 
@@ -2021,7 +2030,7 @@ def build_hub_chart_svg(data: Dict[str, Any], *, title: str, subtitle: str, foot
     the family side by side per group, the difference to stock above each looped bar, pending cells marked).  kw goes to
     grouped_bars_svg (height, plot_h, title_size)."""
     panels = [{"title": HUB_PANEL[f][0] if captions else "", "sub": HUB_PANEL[f][1] if captions else "", "groups": hub_chart_groups(data, f)} for f in families]
-    stock_label = "Stock Qwen4-35B-A3B" + (f" ({HUB_FAMILIES[families[0]][0]})" if len(families) == 1 else "")
+    stock_label = "Stock Qwen4-35B-A3B (FP8)"                     # one baseline for every column: the official FP8 checkpoint, no adapter
     return grouped_bars_svg(panels, hero_series(stock_label=stock_label), deltas_vs="stock", width=width, title=title, subtitle=subtitle, notes=notes,
                             footer_left=footer_left, footer_right=footer_right, **kw)
 
@@ -2030,11 +2039,12 @@ def render_hub_chart(data: Dict[str, Any], out_svg: Path, out_png: Path, *, demo
     """results/chart.png: the published 10-column table as a chart -- both precision families, every arm, every suite and the macro."""
     svg = build_hub_chart_svg(
         data,
-        title="Looped Qwen4-35B-A3B vs the stock model: six public suites, both precision families" + (" (demo layout, synthetic numbers)" if demo else ""),
+        title="Looped Qwen4-35B-A3B vs stock: six public suites, the adapters served in BF16 and in FP8" + (" (demo layout, synthetic numbers)" if demo else ""),
         subtitle=f"Strict scoring (correct, stopped by itself, at most {data['cap']:,} new tokens) · one run per cell, every cell measured here · "
                  "each adapter trained at one depth and served at that depth",
         notes=("Looped = this study's open-channel adapters (one per depth) on the unchanged stock weights, the core layers run 2 or 3 times per token; + LoopCD = the same adapters "
-               "with inference-time LoopCD-Hidden (ω 0.20 at 2 passes, 0.15 at 3; nothing retrained); stock = the unmodified model measured the same way. Above each looped bar: its "
+               "with inference-time LoopCD-Hidden (ω 0.20 at 2 passes, 0.15 at 3; nothing retrained); stock = the unmodified official FP8 checkpoint (Qwen/Qwen4-35B-A3B-FP8), "
+               "no adapter, measured the same way: the baseline of both panels (the BF16 snapshot under the same rule is in the table's notes). Above each looped bar: its "
                "difference to stock in points; pending = not yet re-scored under the strict rule.",
                "Sampling for every cell: temperature 1.0 / top_p 0.95 / top_k 20, seed 42 + item, effort xhigh (HumanEval+ direct greedy); caps 65,536 (LCB, AIME) / "
                "32,768 (HumanEvalFix) before the strict rule. One problem = 1.7 (stratified 60), 3.0 (hard 33), 3.3 (AIME), 0.6 (HumanEval+ / HumanEvalFix) points; a one-problem move is noise."),
@@ -2056,7 +2066,7 @@ def hub_demo_data(rng) -> Dict[str, Any]:
             cells[arm] = None if (i == len(HUB_COLS) - 1 and key == "hard33") else (min(n, max(0, base + int(round(rng.uniform(-0.12, 0.2) * n)))), n)
         rows.append({"key": key, "label": lab, "n": n, "cells": cells, "pct": {a: (None if c is None else 100.0 * c[0] / c[1]) for a, c in cells.items()}})
     macro = {a: (None if any(r["pct"][a] is None for r in rows) else sum(r["pct"][a] for r in rows) / len(rows)) for a, _l, _k, _b in HUB_COLS}
-    return {"rows": rows, "macro": macro, "pending": ["demo"], "raw": [], "cap": THINK_CAP, "cols": HUB_COLS}
+    return {"rows": rows, "macro": macro, "pending": ["demo"], "raw": [], "cap": THINK_CAP, "cols": HUB_COLS, "stock_bf16": {"rows": {k: None for k, _l, _n in HUB_ROWS}, "macro": None}}
 
 
 def git_rev() -> str:
@@ -2395,7 +2405,7 @@ def main() -> None:
     md.append("![full-protocol chart on FP8](chart_full_protocol_fp8.png)\n")
     md.append(fp8_section(bf16_all, fp8, bf16_second_all, fp8_second, all_rows, logs, bench, parity, fp8_problems))
     md.append("")
-    md.append("## Strict scoring: every reference-suite output under a 28,672-token budget, stop-only, and the two fixed LiveCodeBench subsets\n")
+    md.append(f"## Strict scoring: every reference-suite output under a {hub_data['cap']:,}-token budget, stop-only, and the two fixed LiveCodeBench subsets\n")
     md.append(strict_md)
     if strict_problems:
         md.append("⚠ " + "\n⚠ ".join(strict_problems) + "\n")

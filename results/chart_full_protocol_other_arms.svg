@@ -16,7 +16,7 @@
   <text x="588.6" y="107" font-family="'Figtree', 'Ubuntu Sans', 'DejaVu Sans', Arial, sans-serif" font-size="14" font-weight="600" fill="#111111">Stock, QSA budget 8,192</text>
   <rect x="794.8" y="96" width="26" height="12" rx="1" fill="#d3d3d3"/>
   <text x="828.8" y="107" font-family="'Figtree', 'Ubuntu Sans', 'DejaVu Sans', Arial, sans-serif" font-size="14" font-weight="600" fill="#111111">Stock Qwen4-35B-A3B</text>
-  <text class="caption" x="36" y="138" font-family="'Figtree', 'Ubuntu Sans', 'DejaVu Sans', Arial, sans-serif" font-size="14.5" font-weight="700" fill="#111111">BF16 serving<tspan dx="9" font-weight="400" font-size="12.5" fill="#9a9a9a">· Qwen/Qwen4-35B-A3B</tspan></text>
+  <text class="caption" x="36" y="138" font-family="'Figtree', 'Ubuntu Sans', 'DejaVu Sans', Arial, sans-serif" font-size="14.5" font-weight="700" fill="#111111">Adapters served in BF16<tspan dx="9" font-weight="400" font-size="12.5" fill="#9a9a9a">· Qwen/Qwen4-35B-A3B</tspan></text>
   <rect x="82" y="188" width="1272" height="215" fill="none" stroke="#d4d4d4" stroke-width="1"/>
   <line x1="77" y1="403.0" x2="82" y2="403.0" stroke="#d4d4d4" stroke-width="1"/>
   <text x="72" y="407.5" text-anchor="end" font-family="'Figtree', 'Ubuntu Sans', 'DejaVu Sans', Arial, sans-serif" font-size="12.5" fill="#878787">0</text>
@@ -177,7 +177,7 @@
   <text class="value" x="1309.7" y="505.2" text-anchor="middle" font-family="'Figtree', 'Ubuntu Sans', 'DejaVu Sans', Arial, sans-serif" font-size="12" font-weight="400" fill="#333333">96.7</text>
   <text x="1248.0" y="746" text-anchor="middle" font-family="'Figtree', 'Ubuntu Sans', 'DejaVu Sans', Arial, sans-serif" font-size="13.5" font-weight="700" fill="#111111">AIME 2025</text>
   <text x="1248.0" y="764" text-anchor="middle" font-family="'Figtree', 'Ubuntu Sans', 'DejaVu Sans', Arial, sans-serif" font-size="12" fill="#9a9a9a">Math · 30 items</text>
-  <text class="caption" x="36" y="798" font-family="'Figtree', 'Ubuntu Sans', 'DejaVu Sans', Arial, sans-serif" font-size="14.5" font-weight="700" fill="#111111">FP8 serving<tspan dx="9" font-weight="400" font-size="12.5" fill="#9a9a9a">· the official Qwen/Qwen4-35B-A3B-FP8 checkpoint, the same adapter and switches, nothing retrained</tspan></text>
+  <text class="caption" x="36" y="798" font-family="'Figtree', 'Ubuntu Sans', 'DejaVu Sans', Arial, sans-serif" font-size="14.5" font-weight="700" fill="#111111">Adapters served in FP8<tspan dx="9" font-weight="400" font-size="12.5" fill="#9a9a9a">· the official Qwen/Qwen4-35B-A3B-FP8 checkpoint, the same adapter and switches, nothing retrained</tspan></text>
   <rect x="82" y="848" width="1272" height="215" fill="none" stroke="#d4d4d4" stroke-width="1"/>
   <line x1="77" y1="1063.0" x2="82" y2="1063.0" stroke="#d4d4d4" stroke-width="1"/>
   <text x="72" y="1067.5" text-anchor="end" font-family="'Figtree', 'Ubuntu Sans', 'DejaVu Sans', Arial, sans-serif" font-size="12.5" fill="#878787">0</text>
@@ -299,5 +299,5 @@
   <text x="38" y="1516" font-family="'Figtree', 'Ubuntu Sans', 'DejaVu Sans', Arial, sans-serif" font-size="11.5" fill="#9a9a9a">† HealthBench: non-official grader (DeepSeek V4.1 Flash) · ‡ AutomationBench: public Zapier set, not AutomationBench-AA · above each non-stock bar: its difference to stock in points · pending: the cell is not measured</text>
   <text x="38" y="1533" font-family="'Figtree', 'Ubuntu Sans', 'DejaVu Sans', Arial, sans-serif" font-size="11.5" fill="#9a9a9a">yet (its sweep or its grading still runs) · * after a value: regex-read score, the LLM read of that arm&#x27;s answers is still pending · ⚠ after a value: partial run.</text>
   <text x="38" y="1559" font-family="'Figtree', 'Ubuntu Sans', 'DejaVu Sans', Arial, sans-serif" font-size="11.5" fill="#9a9a9a">Looped Qwen4-35B-A3B · open-channel loop adapters · huggingface.co/Msip/Looped-Qwen4-35B-A3B</text>
-  <text x="1362" y="1559" text-anchor="end" font-family="'Figtree', 'Ubuntu Sans', 'DejaVu Sans', Arial, sans-serif" font-size="11.5" fill="#9a9a9a">results/RESULTS.md · commit 3617023</text>
+  <text x="1362" y="1559" text-anchor="end" font-family="'Figtree', 'Ubuntu Sans', 'DejaVu Sans', Arial, sans-serif" font-size="11.5" fill="#9a9a9a">results/RESULTS.md · commit f570070</text>
 </svg>

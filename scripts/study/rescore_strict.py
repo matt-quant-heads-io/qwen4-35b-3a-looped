@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Re-score this study's reference-suite outputs under the strict rule of bench/strict_rule.py -- a fixed thinking budget
-(28,672 new tokens by default) with stop-only grading, so a correct completion that ran past the budget or was cut off counts
+(32,768 new tokens by default: the model's maximum output length) with stop-only grading, so a correct completion that ran past the budget or was cut off counts
 as wrong -- and score them on two fixed LiveCodeBench v6 subsets (a seeded stratified 60 and the vendored harness's hard 33,
 both subsets of the 175-problem file this study ran in full).  Read-only over the per-item records
 <bench>/<arm>/ref_suites/<suite>_<arm>.jsonl (fields passed / tokens / finish / question_id); nothing is regenerated.
@@ -10,7 +10,7 @@ what the budget discards), the paired wins / losses of each arm against stock on
 LiveCodeBench subsets with passes by difficulty.  Only the rule and the subsets change; sampling, precision, prompts and
 adapters stay this study's.
 
-    scripts/study/rescore_strict.py [--bench DIR] [--arms stock,loop_t2,...] [--cap 28672] [--out FILE]
+    scripts/study/rescore_strict.py [--bench DIR] [--arms stock,loop_t2,...] [--cap 32768] [--out FILE]
 
 Writes <bench>/strict_rescore/rescore_bf16_arms.json by default (rendered by scripts/make_results.py as the published
 headline table and the strict-scoring section) and prints the tables.  The 60-problem subset is the vendored harness's own

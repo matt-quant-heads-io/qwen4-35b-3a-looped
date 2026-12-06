@@ -12,6 +12,7 @@ of 33 hard problems (`DSV41_ALL33_IDS` in third_party/loopedqwen/scripts/vllm_ev
 dataset's own rating).  scripts/study/rescore_strict.py applies the rule after the fact; nothing is regenerated, so the
 sampling, the precision, the prompts and the adapters are this study's in every cell.
 """
-THINK_CAP = 28672            # new tokens a completion may use under the strict rule (LiveCodeBench, AIME, HumanEvalFix alike)
+THINK_CAP = 32768            # new tokens a completion may use under the strict rule (LiveCodeBench, AIME, HumanEvalFix alike): the model's
+                             # maximum output length (author's order of 2026-12-06; the budget was 28,672 from the rule's introduction until then)
 LCB_STRATIFIED_N = 60        # the seeded stratified LiveCodeBench v6 subset
 LCB_HARD_N = 33              # the vendored harness's fixed hard list

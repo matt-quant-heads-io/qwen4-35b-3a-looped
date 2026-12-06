@@ -1,5 +1,5 @@
 #!/bin/bash
-# Strict re-scoring of this study's reference-suite outputs (bench/strict_rule.py: a 28,672-token thinking budget, stop-only
+# Strict re-scoring of this study's reference-suite outputs (bench/strict_rule.py: a 32,768-token budget, the model's maximum output length, stop-only
 # grading, the two fixed LiveCodeBench v6 subsets) -- the cells of the published headline table.  Read-only over the per-item
 # records; the BF16 arms first, then the FP8 arms (an arm whose files do not exist yet is left out and its cells render as
 # `pending` in results/RESULTS.md).  Runs from the MAIN checkout.
