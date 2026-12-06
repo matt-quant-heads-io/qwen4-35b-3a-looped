@@ -938,6 +938,13 @@ greedy prompts; nothing is queued if it fails), then the arms in the order stock
 CD 0.15, T=2, T=2 + CD 0.20, d=1 control, one engine per arm, logs `$LOGS/author_protocol_<tag>.log`;
 `author_protocol.sh report` prints the ours-vs-card table. Smoke evidence, GPU and times are recorded below when the
 run starts.
+* **loopcd_t2 AutomationBench (GPU 5, port 8010; finished 00:33:36 UTC 2026-12-06).** 309 / 600 tasks = 51.5 %
+  (average partial score 84.23 %; by domain, of 100 each: finance 60, hr 54, marketing 51, operations 59, sales 46,
+  support 39); 0 aborted, 0 with errors, 0 empty, 0 at the 50-step cap; mean 15.11 steps and 8,905 output tokens per
+  task, 17,500 tool calls; 20 in-world ChatGPT / Salesforce-LLM tool calls on the real OpenAI key, 0 key errors; 7.07
+  h. Against the main arms on the same 600 tasks: stock 318 (53.0 %), 2x 307 (51.17 %), 3x 303 (50.5 %) -- the LoopCD
+  2x arm sits inside the main arms' spread. Summary `automationbench_loopcd_t2.summary.json`; the remaining
+  AutomationBench runs (loopcd_t3 on GPU 0, glm_t2 on GPU 6, abl_nople on GPU 1, abl_qsa8k on GPU 3) continue.
 
 ## 8. Limitations to state with the results
 
