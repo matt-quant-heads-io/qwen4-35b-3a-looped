@@ -1,0 +1,76 @@
+{
+ "suite": "automationbench_public",
+ "arm": "abl_qsa8k",
+ "mode": "stock",
+ "passes": 1,
+ "ckpt": "none",
+ "cd_omega": 0.0,
+ "cd_ref": null,
+ "ple": "on",
+ "qsa_budget": 8192,
+ "max_model_len": 65536,
+ "n": 600,
+ "passed": 309,
+ "acc_pct": 51.5,
+ "avg_score_pct": 82.7,
+ "by_domain": {
+  "finance": {
+   "n": 100,
+   "passed": 55,
+   "acc_pct": 55.0
+  },
+  "hr": {
+   "n": 100,
+   "passed": 57,
+   "acc_pct": 57.0
+  },
+  "marketing": {
+   "n": 100,
+   "passed": 60,
+   "acc_pct": 60.0
+  },
+  "operations": {
+   "n": 100,
+   "passed": 60,
+   "acc_pct": 60.0
+  },
+  "sales": {
+   "n": 100,
+   "passed": 46,
+   "acc_pct": 46.0
+  },
+  "support": {
+   "n": 100,
+   "passed": 31,
+   "acc_pct": 31.0
+  }
+ },
+ "aborted": 3,
+ "tasks_with_errors": 0,
+ "tasks_with_empty_responses": 0,
+ "tasks_with_zero_output": 0,
+ "mean_tokens": 10418.6,
+ "total_output_tokens": 6251155,
+ "mean_steps": 15.59,
+ "hit_step_cap": 0,
+ "total_tool_calls": 18331,
+ "in_world_openai": "real OPENAI_API_KEY from .env for the in-world ChatGPT / Salesforce-LLM tools (upstream default); agent client uses a placeholder via --api-key-var AB_MODEL_API_KEY",
+ "in_world_openai_calls": 19,
+ "in_world_openai_key_errors": 0,
+ "reasoning_effort": "xhigh",
+ "max_steps": 50,
+ "toolset": "api",
+ "max_concurrent": 24,
+ "domains": [
+  "sales",
+  "marketing",
+  "operations",
+  "support",
+  "finance",
+  "hr"
+ ],
+ "duration_seconds": 23826.515263557434,
+ "harness": "UpstageShareSpace/AutomationBench @ 4a8e106 (benchmark_version 1.0.6)",
+ "protocol": "public Zapier set, 6 domains x 100 tasks, simulated in-process tool world, OpenAI chat-completions API with function calling; sampling = model generation_config (temp 1.0 / top_p 0.95 / top_k 20); NOT comparable with the AutomationBench-AA private variant on the published chart; the in-world ChatGPT / Salesforce-LLM tools are described by the in_world_openai field",
+ "export": "/dev/shm/bench/adapter_study/abl_qsa8k/automationbench/automationbench_abl_qsa8k.json"
+}

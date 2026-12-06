@@ -239,30 +239,47 @@ scoring").
 
 **Published headline table (author's decision of 2026-12-06 ≈ 02:05 UTC, after an iterative specification of the
 table: "this is the exact table we are going to publish with our hugging face card"; the earlier externally
-transcribed baseline column was dropped on the author's order of ≈ 02:40 UTC, so every published figure is this
-study's own measurement).** The Hub model card's headline table (RESULTS.md "Headline table", copied verbatim by
-`scripts/study/hf_model_card.py`) has six rows -- LiveCodeBench v6 on the stratified 60, LiveCodeBench v6 on the hard
-33, AIME 2024, AIME 2025, HumanEval+ direct, HumanEvalFix think -- plus a 6-suite macro row, and nine columns against one
-baseline: the stock model measured here on the official FP8 checkpoint (author's order of 2026-12-06 ≈ 05:40 UTC, "Stock
-should be fp8": the model as released for serving; until then the table carried two stock columns, one per precision
-family), then this study's T=2 and T=3 adapters served on the BF16 base, the same with inference-time LoopCD, and the
-same four adapter columns served on the FP8 checkpoint. The table's notes state the BF16 snapshot's own figures under
-the same rule, for the like-for-like reading of the BF16 columns. Every cell is read by `scripts/make_results.py` `hub_table_data` from
-`scripts/study/rescore_strict.py`'s JSONs (`strict_rescore/rescore_bf16_arms.json`, `rescore_fp8_arms.json`;
-`scripts/study/strict_rescore.sh` writes both and the `results` stage of `run_adapter_study.sh` runs it before
-rendering): this study's own generation outputs scored under the strict rule (correct, stopped by itself, at most
-32,768 new tokens) on the fixed subsets, in percent. The full 12-benchmark table under this study's own scoring rule
-follows it as "Full-protocol table". The Hub card's chart `results/chart.png` draws exactly this table (author's
-answer of ≈ 02:30 UTC, "Yes, match the table"; redrawn in the idiom of a release chart on the author's orders of ≈ 04:10
-and ≈ 05:00 UTC: `make_results.py` `render_hub_chart`, one panel per serving precision of the adapters (BF16, FP8), the
-macro first then the six suites, five bars per group in the order looped 2 passes, 2 passes + LoopCD, looped 3 passes,
-3 passes + LoopCD, stock FP8, the score above every bar and the difference to stock FP8 above each looped bar, a pending
-cell drawn as the word); the 12-benchmark charts of this study's own protocol are kept beside the full-protocol table
-(`results/chart_full_protocol.png`: the five arms served in BF16 against the BF16 stock; `chart_full_protocol_fp8.png`:
-the same five served on the FP8 checkpoint; `chart_full_protocol_other_arms.png`: the GLM-style adapter and the two
-Rapid-MLX ablations against stock, both precisions). `hf_model_card.py` refuses to write a card while any cell is pending. The launch
-artefacts (`scripts/study/launch_kit.py` → `results/launch/`: the table as an image, a 16:9 summary card and the
-launch copy) are drawn from the same JSONs.
+transcribed baseline column was dropped on the author's order of ≈ 02:40 UTC).** The Hub model card's headline section
+(RESULTS.md "Headline table", copied verbatim by `scripts/study/hf_model_card.py`) has two parts since the author's
+order of 2026-12-06 05:18 UTC -- "Ie stock should be the actual 35b results from the charts here", sent with a
+screenshot of the model card's benchmark chart and clarifying the order of 05:08 UTC, "Stock should be fp8. Also make
+max tokens the actual max tokens for 35b which is ~32k" (the budget part of that order is the strict rule's 32,768).
+Part 1, the comparison against Qwen's published figures: for every benchmark of the Qwen/Qwen4-35B-A3B model card's
+chart that this study ran -- GPQA (published 86.9; run here as GPQA Diamond), HealthBench Professional (47.4) and
+AutomationBench (57.9 for the AA variant; run here as the public set) -- the table and `results/chart.png` set Qwen's
+figure (transcribed into `scripts/make_results.py` `OFFICIAL_QWEN4_35B` from the chart image the card links, read
+2026-12-06; the card states neither the precision of the evaluated checkpoint nor the harness, sampling or output
+budget) beside the stock model measured here under this study's own protocol (the FP8 release, as in part 2; the BF16
+run on AutomationBench, which the FP8 pass does not run) and the four adapter arms of each serving precision under the
+full protocol (pinned grader). The differences printed in the table and above the bars are to the stock measured here,
+never to Qwen's figure: the two protocols differ, and the stock model's own scores here differ from the published ones
+accordingly (both are printed). The nine benchmarks of that chart that this study did not run are listed with their
+published figures in the not-run section, and the full-protocol charts draw the published figure as a dashed bar on
+the three benchmarks. Part 2, the strict-scoring table of six suites for which the card publishes no figure --
+LiveCodeBench v6 on the stratified 60 and on the hard 33, AIME 2024, AIME 2025, HumanEval+ direct, HumanEvalFix think
+-- plus a 6-suite macro row, with nine columns against one baseline: the stock model measured here on the official FP8
+checkpoint (the order of 05:08 UTC: the model as released for serving; until then the table carried two stock columns,
+one per precision family), then this study's T=2 and T=3 adapters served on the BF16 base, the same with
+inference-time LoopCD, and the same four adapter columns served on the FP8 checkpoint; the table's notes state the
+BF16 snapshot's own figures under the same rule, for the like-for-like reading of the BF16 columns. Every cell of part
+2 is read by `scripts/make_results.py` `hub_table_data` from `scripts/study/rescore_strict.py`'s JSONs
+(`strict_rescore/rescore_bf16_arms.json`, `rescore_fp8_arms.json`; `scripts/study/strict_rescore.sh` writes both and
+the `results` stage of `run_adapter_study.sh` runs it before rendering): this study's own generation outputs scored
+under the strict rule (correct, stopped by itself, at most 32,768 new tokens) on the fixed subsets, in percent. The
+full 12-benchmark table under this study's own scoring rule follows as "Full-protocol table".
+`results/chart_strict.png` draws part 2 exactly (author's answer of ≈ 02:30 UTC, "Yes, match the table"; redrawn in
+the idiom of a release chart on the author's orders of ≈ 04:10 and ≈ 05:00 UTC: `make_results.py` `render_hub_chart`,
+one panel per serving precision of the adapters (BF16, FP8), the macro first then the six suites, five bars per group
+in the order looped 2 passes, 2 passes + LoopCD, looped 3 passes, 3 passes + LoopCD, stock FP8, the score above every
+bar and the difference to stock FP8 above each looped bar, a pending cell drawn as the word); `results/chart.png`
+draws part 1 in the same idiom (`render_official_chart`: six bars per benchmark -- the four adapter arms, the stock
+measured here and, dashed, Qwen's published figure); the 12-benchmark charts of this study's own protocol are kept
+beside the full-protocol table (`results/chart_full_protocol.png`: the five arms served in BF16 against the BF16
+stock; `chart_full_protocol_fp8.png`: the same five served on the FP8 checkpoint;
+`chart_full_protocol_other_arms.png`: the GLM-style adapter and the two Rapid-MLX ablations against stock, both
+precisions). `hf_model_card.py` refuses to write a card while any cell of part 2 is pending. The launch artefacts
+(`scripts/study/launch_kit.py` → `results/launch/`: both tables as one image, a 16:9 summary card per serving
+precision with both parts, and the launch copy) are drawn from the same data.
 
 ## 2. Data: self-distillation (the recorded recipe)
 

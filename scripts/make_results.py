@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
-"""Build results/RESULTS.md, results/chart.png (the published comparison as a chart), the full-protocol charts (results/chart_full_protocol*.png:
-12 benchmarks x every measured arm) and results/raw/ for the open-channel loop-depth study (stock vs T=2 vs T=3).
+"""Build results/RESULTS.md, results/chart.png (the published comparison against Qwen's figures), results/chart_strict.png (the strict
+six-suite table as a chart), the full-protocol charts (results/chart_full_protocol*.png: 12 benchmarks x every measured arm) and
+results/raw/ for the open-channel loop-depth study (stock vs T=2 vs T=3).
 
     /opt/vllm/bin/python scripts/make_results.py [--bench /dev/shm/bench/adapter_study] [--runs /dev/shm/runs/adapter_study]
         [--data /dev/shm/data/v3_teacher] [--logs /dev/shm/logs/adapter_study] [--parity /dev/shm/bench/parity] [--out results]
@@ -20,11 +21,14 @@ carries the three main arms, the charts carry every measured arm.
 
 Charts (the look of the Qwen team's release charts: grouped vertical bars, the value above every bar, the looped arms in warm
 gradients, their LoopCD variants in the flat lighter tone of the same hue, stock flat grey; a cell not measured yet is marked
-"pending"): results/chart.png draws the published table -- one panel per serving precision of the adapters (BF16, FP8), the 6-suite
-macro then each suite, five bars per group (looped 2 passes, 2 passes + LoopCD, looped 3 passes, 3 passes + LoopCD, and stock = the
-official FP8 checkpoint, the one baseline of the table) with the difference to stock above each looped bar; results/chart_full_protocol.png is this study's own protocol (12
-benchmarks x the five BF16 arms, two rows), results/chart_full_protocol_fp8.png the same five arms served from the FP8 checkpoint, and
-results/chart_full_protocol_other_arms.png the GLM-style adapter and the two ablations against stock (one panel per family).  All are
+"pending"): results/chart.png draws the comparison against Qwen's published figures (OFFICIAL_QWEN4_35B, the model card's chart) on the
+benchmarks of that chart this study ran -- one panel per serving precision of the adapters (BF16, FP8), six bars per benchmark (looped 2
+passes, 2 passes + LoopCD, looped 3 passes, 3 passes + LoopCD, the stock FP8 release measured here, and Qwen's figure as a dashed bar)
+with the difference to the stock measured here above each looped bar; results/chart_strict.png draws the strict six-suite table the same
+way (five bars per group, stock = the official FP8 checkpoint, the one baseline of that table); results/chart_full_protocol.png is this
+study's own protocol (12 benchmarks x the five BF16 arms against the BF16 stock, two rows), results/chart_full_protocol_fp8.png the same
+five arms served from the FP8 checkpoint, and results/chart_full_protocol_other_arms.png the GLM-style adapter and the two ablations
+against stock (one panel per family); the full-protocol charts draw Qwen's published figure dashed where the card reports the benchmark.  All are
 built as SVG and rasterised with rsvg-convert (apt-get install -y librsvg2-bin; the Figtree font installed for fontconfig).
 `--demo-layout` renders chart_demo.{svg,png} and chart_demo_published.{svg,png} from synthetic numbers (never chart.png, never
 RESULTS.md).
@@ -1697,7 +1701,8 @@ def hub_headline_markdown(data: Dict[str, Any]) -> str:
              "(HumanEval+ direct: greedy, no thinking); the generation cap was 65,536 new tokens on LiveCodeBench and AIME and 32,768 on HumanEvalFix, and "
              f"the strict rule is applied afterwards to the recorded token counts. One problem is worth {one} points. The 6-suite macro is the unweighted "
              "mean of the six rows. Under this study's own scoring rule (its larger caps, AIME read by an LLM grader) the same outputs give the full-protocol "
-             "table below. The chart `chart.png` draws this table: the adapters served in BF16 and in FP8 (one panel each), five bars per suite (looped 2 passes, "
+             "table below. Qwen's model card publishes no figure for these six suites (the benchmarks it does report are compared with their published figures "
+             "in the first part of this section). The chart `chart_strict.png` draws this table: the adapters served in BF16 and in FP8 (one panel each), five bars per suite (looped 2 passes, "
              "looped 3 passes, each with and without LoopCD, and stock FP8) with the difference to stock FP8 above every looped bar; a cell not yet re-scored is marked pending. Full "
              "protocol: `results/PROTOCOL_adapter_study.md`; the re-scoring JSONs are under `results/raw/strict_rescore/`.")
     return table + "\n\n" + notes + "\n"
@@ -1718,12 +1723,14 @@ SVG_W = 1060
 # red-orange, 3 passes amber), their LoopCD variants take the flat, lighter tone of the same hue, the GLM-style adapter a blue
 # gradient, the two Rapid-MLX ablations tan / cream, and the stock model is the flat grey comparison bar; above each non-stock bar
 # its difference to stock is printed in green / red, which is what the charts are for.  A cell not measured yet is marked
-# "pending" where its bar would stand, never left blank.
+# "pending" where its bar would stand, never left blank.  Where the model card's chart reports a benchmark, Qwen's published figure
+# is a flat cool-grey bar with a dashed outline (an external figure, not a run of this study) and no difference is printed against it.
 QS = dict(bg="#ffffff", frame="#d4d4d4", ink="#111111", axis="#878787", sub="#9a9a9a", stock="#d3d3d3", stock_text="#333333",
           t2_top="#de2d04", t2_mid="#e78659", t2_bot="#fae8d2", t2_text="#cb3208", cd2="#f3a27f", cd2_text="#c94a22",
           t3_top="#e39b1c", t3_mid="#efc36b", t3_bot="#fbf0d6", t3_text="#b0750a", cd3="#f3d078", cd3_text="#a37a12",
           glm_top="#3b4fd8", glm_mid="#8b97f5", glm_bot="#e3e6fb", glm_text="#3346c9", nople="#d6c48c", nople_text="#7a6a2e",
           qsa="#e9dfb9", qsa_text="#6e6a58",
+          pub="#c9cdd6", pub_text="#4b5160", pub_stroke="#6b7280",
           up="#2a8a3c", down="#d13b2b", flat="#8a8a8a", zebra="#f7f7f7", band="#f2f2f2")
 # The PNGs are rendered by rsvg-convert, which takes its fonts from fontconfig: Figtree (OFL; an Avenir-like geometric sans close to
 # those charts' lettering) is installed under ~/.local/share/fonts/ on the rendering machine; without it the stack falls through to
@@ -1742,8 +1749,10 @@ def svg_defs() -> str:
                           _grad("gradGLM", QS["glm_top"], QS["glm_mid"], QS["glm_bot"])])
 
 
-def _series(key: str, label: str, fill: str, swatch: str, text: str, *, hero: bool = False, weight: Optional[int] = None) -> Dict[str, Any]:
-    return dict(key=key, label=label, fill=fill, swatch=swatch, text=text, hero=hero, weight=weight if weight is not None else (700 if hero else 400))
+def _series(key: str, label: str, fill: str, swatch: str, text: str, *, hero: bool = False, weight: Optional[int] = None,
+            no_delta: bool = False, stroke: Optional[str] = None) -> Dict[str, Any]:
+    return dict(key=key, label=label, fill=fill, swatch=swatch, text=text, hero=hero, weight=weight if weight is not None else (700 if hero else 400),
+                no_delta=no_delta, stroke=stroke)
 
 
 def hero_series(stock_label: str = "Stock Qwen4-35B-A3B", *, loopcd: bool = True) -> List[Dict[str, Any]]:
@@ -1769,6 +1778,16 @@ def other_series(stock_label: str = "Stock Qwen4-35B-A3B") -> List[Dict[str, Any
             _series("stock", stock_label, QS["stock"], QS["stock"], QS["stock_text"])]
 
 
+PUBLISHED_LABEL = "Qwen's published figure"
+OFFICIAL_STOCK_LABEL = "Stock (FP8), measured here"
+
+
+def published_series(label: str = PUBLISHED_LABEL) -> Dict[str, Any]:
+    """The bar of Qwen's published figure: flat cool grey with a dashed outline (an external figure, not a run of this study) and no
+    difference printed above it -- a chart's differences are to the stock bar measured here under the same protocol."""
+    return _series("published", label, QS["pub"], QS["pub"], QS["pub_text"], weight=600, no_delta=True, stroke=QS["pub_stroke"])
+
+
 # ---- the arm tags behind the generic series keys, per precision family
 HUB_FAMILIES = {"bf16": ("BF16", "stock_fp8", "loop_t2", "loop_t3", "loopcd_t2", "loopcd_t3"),                  # label = the adapters' serving precision, then the
                 "fp8": ("FP8", "stock_fp8", "loop_t2_fp8", "loop_t3_fp8", "loopcd_t2_fp8", "loopcd_t3_fp8")}    # arms in SERIES_KEYS order; stock = the FP8 release in both
@@ -1784,12 +1803,56 @@ def family_arms(family: str) -> Dict[str, str]:
     return dict(zip(SERIES_KEYS, HUB_FAMILIES[family][1:]))
 
 
+PROTOCOL_STOCK = {"bf16": "stock", "fp8": "stock_fp8"}
+
+
+def protocol_arms(family: str) -> Dict[str, str]:
+    """Generic series key -> arm tag for the full-protocol charts: each precision family against its own stock run (the study's own
+    protocol section compares like with like; the published tables compare every column with the FP8 release)."""
+    return {**family_arms(family), "stock": PROTOCOL_STOCK[family]}
+
+
 CATEGORY = {
     "gpqa_diamond": "PhD science", "healthbench_professional": "Health rubric†", "automationbench_public": "Agentic tools‡",
     "humaneval_plus_direct": "No-think code", "mbpp_plus_direct": "No-think code", "humaneval_plus_think": "CoT code",
     "mbpp_plus_think": "CoT code", "humanevalfix_think": "Bug repair", "mmlu_pro_500": "Knowledge",
     "livecodebench_v6_full": "Competitive coding", "aime_2024_official": "Math", "aime_2025_official": "Math",
 }
+
+# ---- Qwen's published figures for Qwen4-35B-A3B (author's order of 2026-12-06 05:18 UTC, sent with a screenshot of the model card's
+# benchmark chart: "Ie stock should be the actual 35b results from the charts here").  Transcribed from the chart of the model card's
+# "Benchmark Results" section (Qwen/Qwen4-35B-A3B, snapshot 849378c8db0d4537b7c6731738147378729d8920; the Qwen4-35B-A3B-FP8 card embeds
+# the same chart), read on 2026-12-06 from the image the card links; the figures agree with the table on unsloth.ai/docs/models/qwen4.
+# The card's notes: Terminal Bench 4.1, FrontierCode-AA 2.0, AA-Briefcase v1.1 and AutomationBench-AA are cited from Artificial
+# Analysis, APEX-Agents v1.1 from the Mercor leaderboard, Work360 is Qwen's built-in benchmark, Chartography was run with min_pixels
+# 4096x32x32; the card states neither the precision of the evaluated checkpoint nor the harness, sampling or output budget.  `suite`
+# names the suite of this study that runs the same benchmark (None: not run here, see the not-run list); `note` says how the runs differ.
+OFFICIAL_SOURCE = {"model": "Qwen4-35B-A3B", "card": "https://huggingface.co/Qwen/Qwen4-35B-A3B", "snapshot": "849378c8db0d4537b7c6731738147378729d8920",
+                   "chart": "https://qianwen-res.oss-cn-beijing.aliyuncs.com/qwen4-35ba3b/score.png", "read": "2026-12-06"}
+OFFICIAL_QWEN4_35B: List[Dict[str, Any]] = [
+    dict(key="deepswe", label="DeepSWE v1.1", category="Software Engineering", value=61.8, unit="%", suite=None, note=""),
+    dict(key="terminalbench", label="Terminal Bench 4.1", category="Terminal Agent", value=21.2, unit="%", suite=None, note="cited from Artificial Analysis"),
+    dict(key="frontiercode", label="FrontierCode-AA 2.0", category="Software Engineering", value=16.1, unit="%", suite=None, note="cited from Artificial Analysis"),
+    dict(key="nl2repo", label="NL2Repo", category="Repository Development", value=51.7, unit="%", suite=None, note=""),
+    dict(key="work360", label="Work360", category="Professional Work", value=42.9, unit="%", suite=None, note="Qwen's built-in benchmark"),
+    dict(key="apex", label="APEX Agents v1.1", category="Professional Agent Tasks", value=59.0, unit="%", suite=None, note="cited from the Mercor leaderboard"),
+    dict(key="briefcase", label="AA-Briefcase v1.1 (Elo)", category="Professional Work", value=1486, unit="Elo", suite=None, note="cited from Artificial Analysis"),
+    dict(key="automationbench", label="AutomationBench-AA", category="Task Automation", value=57.9, unit="%", suite="automationbench_public",
+         note="cited from Artificial Analysis; AutomationBench-AA is Artificial Analysis's private variant, this study ran the public set (600 tasks, 6 domains)"),
+    dict(key="healthbench", label="HealthBench Professional", category="Healthcare Reasoning", value=47.4, unit="%", suite="healthbench_professional",
+         note="this study: the public set (525 conversations), the simple-evals rubric template answered by its non-official LLM grader, thinking high, 16,384-token cap"),
+    dict(key="gpqa", label="GPQA", category="Graduate-Level Reasoning", value=86.9, unit="%", suite="gpqa_diamond",
+         note="this study: GPQA Diamond, 198 questions, thinking xhigh, 32,768-token cap, the final answer read by the LLM grader"),
+    dict(key="chartography", label="Chartography", category="Chart Understanding", value=27.8, unit="%", suite=None, note="min_pixels 4096×32×32 (card note)"),
+    dict(key="videoindex", label="VideoIndex", category="Video Understanding", value=52.9, unit="%", suite=None, note=""),
+]
+OFFICIAL_BY_SUITE = {o["suite"]: o for o in OFFICIAL_QWEN4_35B if o["suite"]}
+OFFICIAL_GROUP = {   # suite -> (group label, sub-label) under the bars of the comparison against Qwen's figures
+    "gpqa_diamond": ("GPQA", "GPQA Diamond here · 198 Q"),
+    "healthbench_professional": ("HealthBench Professional", "525 conversations · grader differs†"),
+    "automationbench_public": ("AutomationBench", "AA variant published · public set here‡"),
+}
+FP8_PASS_NOT_RUN = {"automationbench_public": "not in the FP8 pass"}   # the FP8 serving pass runs GPQA, HealthBench and the reference suites only
 
 
 def _esc(s: str) -> str:
@@ -1812,9 +1875,11 @@ def grouped_bars_svg(panels: List[Dict[str, Any]], series: List[Dict[str, Any]],
     key: pct or None}}]}] -- a panel with a title gets a bold caption, and its groups are split into rows of per_row groups, each
     row with its own frame and axis (one untitled panel is the plain chart).  series: hero_series() / other_series() dicts in
     drawing order (left to right within a group).  deltas_vs names the series the others are compared with: their signed
-    difference is printed above their value.  A group's optional "flags" ({series key: suffix}) is appended to that bar's value
-    (protocol_groups: "*" for a regex-read score, "⚠" for a partial run).  A None value draws no bar: `pending` is written
-    upright where the bar would stand.
+    difference is printed above their value (not above a series whose "no_delta" is set).  A group's optional "flags" ({series key:
+    suffix}) is appended to that bar's value (protocol_groups: "*" for a regex-read score, "⚠" for a partial run).  A None value
+    draws no bar: `pending` (or the group's own "pending" text) is written upright where the bar would stand; a series key absent
+    from a group's values gets no slot in that group (its bars are centred), so a series may appear in some groups only.  A series
+    with a "stroke" is drawn with a dashed outline (bar and legend swatch).
     height forces the SVG height (the plots shrink to fit); otherwise the height follows the content.  Bar widths follow the
     group width, and the value / difference type sizes step down with narrower bars so neighbouring labels never touch."""
     m = 36
@@ -1841,7 +1906,8 @@ def grouped_bars_svg(panels: List[Dict[str, Any]], series: List[Dict[str, Any]],
     parts.append(f'<rect x="{m}" y="{ly}" width="{width - 2 * m}" height="32" rx="4" fill="{QS["bg"]}" stroke="{QS["frame"]}" stroke-width="1"/>')
     x = m + 16.0
     for s in series:
-        parts.append(f'<rect x="{x:.1f}" y="{ly + 10}" width="26" height="12" rx="1" fill="{s["swatch"]}"/>')
+        sw = f' stroke="{s["stroke"]}" stroke-width="1" stroke-dasharray="3,2"' if s.get("stroke") else ""
+        parts.append(f'<rect x="{x:.1f}" y="{ly + 10}" width="26" height="12" rx="1" fill="{s["swatch"]}"{sw}/>')
         parts.append(f'<text x="{x + 34:.1f}" y="{ly + 21}" font-family="{FONT_SANS}" font-size="14" font-weight="600" fill="{QS["ink"]}">{_esc(s["label"])}</text>')
         x += 34 + 7.4 * len(s["label"]) + 36
     top = ly + 32
@@ -1855,7 +1921,7 @@ def grouped_bars_svg(panels: List[Dict[str, Any]], series: List[Dict[str, Any]],
     H = height if height is not None else top + n_rows * (panel_extra + plot_h) + n_caps * caption_h + notes_h + footer_h
     plot_l, plot_r = m + 46, width - m - 10
     plot_w = plot_r - plot_l
-    n_s = len(series)
+    present = lambda g: [s for s in series if s["key"] in g["values"]]   # noqa: E731  (a series absent from a group's values has no slot there)
     cursor = top
     for cap, cap_sub, chunk in chunks:
         if cap:
@@ -1870,28 +1936,31 @@ def grouped_bars_svg(panels: List[Dict[str, Any]], series: List[Dict[str, Any]],
             parts.append(f'<line x1="{plot_l - 5}" y1="{yy:.1f}" x2="{plot_l}" y2="{yy:.1f}" stroke="{QS["frame"]}" stroke-width="1"/>')
             parts.append(f'<text x="{plot_l - 10}" y="{yy + 4.5:.1f}" text-anchor="end" font-family="{FONT_SANS}" font-size="12.5" fill="{QS["axis"]}">{t * y_max / 100:g}</text>')
         gw = plot_w / (per_row or len(chunk))
+        n_s = max(len(present(g)) for g in chunk)                 # one bar width per row: the widest group's slot count
         bw = min(44.0, gw * 0.72 / n_s)
         gap = 3.0
         vs_hero, vs_other, ds = (13, 12, 11) if bw >= 36 else ((12, 11, 10.5) if bw >= 30 else (11, 10, 9.5))
         for i, g in enumerate(chunk):
             cx = plot_l + gw * (i + 0.5)
-            x0 = cx - (n_s * bw + (n_s - 1) * gap) / 2
+            ss = present(g)
+            x0 = cx - (len(ss) * bw + (len(ss) - 1) * gap) / 2
             base_v = g["values"].get(deltas_vs) if deltas_vs else None
-            for j, s in enumerate(series):
+            for j, s in enumerate(ss):
                 bx = x0 + j * (bw + gap)
                 v = g["values"].get(s["key"])
                 if v is None:
                     tx = bx + bw / 2 + 3.4                     # the glyphs of a rotated text sit left of its baseline: shift it so they centre on the bar's axis
                     parts.append(f'<text class="missing" x="{tx:.1f}" y="{pb - 8}" transform="rotate(-90 {tx:.1f} {pb - 8})" font-family="{FONT_SANS}" '
-                                 f'font-size="9.5" fill="{QS["sub"]}">{_esc(pending)}</text>')
+                                 f'font-size="9.5" fill="{QS["sub"]}">{_esc(g.get("pending", pending))}</text>')
                     continue
                 h = max(1.0, v / y_max * plot_h)
                 by = pb - h
                 vs = vs_hero if s["hero"] else vs_other
-                parts.append(f'<rect class="bar" x="{bx:.1f}" y="{by:.1f}" width="{bw:.1f}" height="{h:.1f}" fill="{s["fill"]}"/>')
+                sw = f' stroke="{s["stroke"]}" stroke-width="1" stroke-dasharray="3,2"' if s.get("stroke") else ""
+                parts.append(f'<rect class="bar" x="{bx:.1f}" y="{by:.1f}" width="{bw:.1f}" height="{h:.1f}" fill="{s["fill"]}"{sw}/>')
                 parts.append(f'<text class="value" x="{bx + bw / 2:.1f}" y="{by - 7:.1f}" text-anchor="middle" font-family="{FONT_SANS}" '
                              f'font-size="{vs}" font-weight="{s["weight"]}" fill="{s["text"]}">{v:.1f}{_esc(g.get("flags", {}).get(s["key"], ""))}</text>')
-                if deltas_vs and s["key"] != deltas_vs and base_v is not None:
+                if deltas_vs and s["key"] != deltas_vs and base_v is not None and not s.get("no_delta"):
                     d = v - base_v
                     col = QS["up"] if d >= 0.05 else (QS["down"] if d <= -0.05 else QS["flat"])
                     parts.append(f'<text class="delta" x="{bx + bw / 2:.1f}" y="{by - 11 - vs:.1f}" text-anchor="middle" font-family="{FONT_SANS}" '
@@ -1934,12 +2003,15 @@ PROTOCOL_GROUP_LABELS = {   # full-protocol row label -> the shorter group label
     "MMLU-Pro (500)": "MMLU-Pro",
 }
 PROTOCOL_FOOTER = "Looped Qwen4-35B-A3B · open-channel loop adapters · huggingface.co/Msip/Looped-Qwen4-35B-A3B"
+PUBLISHED_NOTE = ("Dashed bar: Qwen4-35B-A3B's published figure on the benchmarks the model card's chart reports (read 2026-12-06; Qwen's own harness, so no difference is "
+                  "printed against it): GPQA (published as GPQA, run here as GPQA Diamond), HealthBench Professional, AutomationBench (published: the AA variant).")
 
 
 def protocol_groups(rows: List[Tuple[str, str, str]], summaries: Dict[Tuple[str, str], dict], arm_of: Dict[str, str]) -> List[Dict[str, Any]]:
     """One group per benchmark: the score of each arm behind arm_of (generic series key -> arm tag; None where no summary exists),
     the category and item count as the sub-label, and per bar a flag appended to its value: "*" when an LLM-read suite has only the
-    regex score of that arm so far (its LLM read is pending), "⚠" when that arm's run is partial."""
+    regex score of that arm so far (its LLM read is pending), "⚠" when that arm's run is partial.  Where the model card's chart reports
+    the benchmark, Qwen's published figure is added under the key "published" (drawn dashed, no difference printed)."""
     groups = []
     for suite, label, _note in rows:
         label = PROTOCOL_GROUP_LABELS.get(label, label)
@@ -1952,6 +2024,8 @@ def protocol_groups(rows: List[Tuple[str, str, str]], summaries: Dict[Tuple[str,
             f = ("*" if suite in LLM_READ_SUITES and s.get("_llm") is None else "") + ("" if s.get("_complete", True) else "⚠")
             if f:
                 flags[k] = f
+        if (o := OFFICIAL_BY_SUITE.get(suite)) is not None and o["unit"] == "%":
+            vals["published"] = float(o["value"])
         sub = CATEGORY.get(suite, "") + (f" · {n} items" if n else "")
         groups.append({"label": label, "sub": sub.strip(" ·"), "values": vals, "flags": flags})
     return groups
@@ -1964,12 +2038,13 @@ def render_protocol_chart(rows: List[Tuple[str, str, str]], summaries: Dict[Tupl
     flab = HUB_FAMILIES[family][0]
     served = "BF16 (Qwen/Qwen4-35B-A3B)" if family == "bf16" else "the official FP8 checkpoint (Qwen/Qwen4-35B-A3B-FP8) with the same adapters, nothing retrained"
     svg = grouped_bars_svg(
-        [{"groups": protocol_groups(rows, summaries, family_arms(family))}], hero_series(stock_label=f"Stock Qwen4-35B-A3B ({flab})"),
+        [{"groups": protocol_groups(rows, summaries, protocol_arms(family))}], hero_series(stock_label=f"Stock ({flab}), measured here") + [published_series()],
         per_row=6, plot_h=280, width=1400, deltas_vs="stock", label_size=13.5,
         title=f"Full protocol on {flab}: 12 benchmarks, stock vs 2 and 3 passes, with and without LoopCD" + (" (demo layout, synthetic numbers)" if demo else ""),
         subtitle=f"This study's own protocol, every arm served from {served} · {JUDGE_SHORT} reads the GPQA / MMLU-Pro / AIME answers, code is run · one run per cell",
         notes=("Looped 2 / 3 passes: two isolated adapters (T=2, T=3; entry + 4 mixers, no LoRA) on the unchanged stock weights, the same self-distilled data, recipe, base and sampling · "
                "+ LoopCD: the same adapters with inference-time LoopCD-Hidden (ω 0.20 at 2 passes, 0.15 at 3; nothing retrained) · above each non-stock bar: its difference to stock in points.",
+               PUBLISHED_NOTE,
                f"† HealthBench: non-official grader ({JUDGE_SHORT}) · ‡ AutomationBench: public Zapier set, not AutomationBench-AA · pending: the cell is not measured yet "
                "(its sweep or its grading still runs) · * after a value: regex-read score, the LLM read of that arm's answers is still pending · ⚠ after a value: partial run."),
         footer_left=PROTOCOL_FOOTER, footer_right=f"results/RESULTS.md · commit {git_rev()}",
@@ -1984,12 +2059,13 @@ def render_other_arms_chart(rows: List[Tuple[str, str, str]], summaries: Dict[Tu
               {"title": HUB_PANEL["fp8"][0], "sub": "the official Qwen/Qwen4-35B-A3B-FP8 checkpoint, the same adapter and switches, nothing retrained",
                "groups": protocol_groups(rows, summaries, OTHER_FAMILIES["fp8"])}]
     svg = grouped_bars_svg(
-        panels, other_series(), per_row=6, plot_h=215, width=1400, deltas_vs="stock", label_size=13.5,
+        panels, other_series() + [published_series()], per_row=6, plot_h=215, width=1400, deltas_vs="stock", label_size=13.5,
         title="Full protocol: the GLM-style adapter and the Rapid-MLX ablations vs stock" + (" (demo layout, synthetic numbers)" if demo else ""),
         subtitle=f"This study's own protocol · {JUDGE_SHORT} reads the GPQA / MMLU-Pro / AIME answers, code is run · one run per cell",
         notes=("GLM-style adapter, 2 passes: a separately trained adapter of a different recurrence (plain recurrence with damp gates and LoRA, mode residual_refine), the same "
                "self-distilled data and recipe · PLE knocked out: the stock model with the PLE n-gram table's contribution dropped at inference (the layer runs, its output is replaced "
                "by its input) · QSA budget 8,192: the stock model with the sparse-attention indexer budget raised from 2,048 to 8,192 tokens (the largest the shipped kernels support).",
+               PUBLISHED_NOTE,
                f"† HealthBench: non-official grader ({JUDGE_SHORT}) · ‡ AutomationBench: public Zapier set, not AutomationBench-AA · above each non-stock bar: its difference to stock "
                "in points · pending: the cell is not measured yet (its sweep or its grading still runs) · * after a value: regex-read score, the LLM read of that arm's answers is "
                "still pending · ⚠ after a value: partial run."),
@@ -2008,7 +2084,7 @@ HUB_GROUP_LABELS = {   # published-table row label -> (group label, sub-label) u
 
 
 def hub_chart_families(data: Dict[str, Any]) -> List[str]:
-    """The serving precisions whose stock FP8 / 2x / 3x cells are all measured: the summary card is drawn only for those (chart.png
+    """The serving precisions whose stock FP8 / 2x / 3x cells are all measured: the summary card is drawn only for those (chart_strict.png
     always draws both panels, a cell not yet re-scored marked pending)."""
     return [f for f, (_lab, *arms) in HUB_FAMILIES.items() if all(data["macro"].get(a) is not None for a in arms[:3])]
 
@@ -2036,12 +2112,13 @@ def build_hub_chart_svg(data: Dict[str, Any], *, title: str, subtitle: str, foot
 
 
 def render_hub_chart(data: Dict[str, Any], out_svg: Path, out_png: Path, *, demo: bool = False) -> None:
-    """results/chart.png: the published 10-column table as a chart -- both precision families, every arm, every suite and the macro."""
+    """results/chart_strict.png: the strict six-suite table as a chart -- both precision families, every arm, every suite and the macro
+    (Qwen's model card publishes no figure for these suites, so their only baseline is the stock model measured here)."""
     svg = build_hub_chart_svg(
         data,
-        title="Looped Qwen4-35B-A3B vs stock: six public suites, the adapters served in BF16 and in FP8" + (" (demo layout, synthetic numbers)" if demo else ""),
-        subtitle=f"Strict scoring (correct, stopped by itself, at most {data['cap']:,} new tokens) · one run per cell, every cell measured here · "
-                 "each adapter trained at one depth and served at that depth",
+        title="Looped Qwen4-35B-A3B vs stock under strict scoring: six public suites the model card does not report" + (" (demo layout, synthetic numbers)" if demo else ""),
+        subtitle=f"Strict scoring (correct, stopped by itself, at most {data['cap']:,} new tokens) · one run per cell, every cell measured here (Qwen publishes no "
+                 "figure for these suites) · each adapter trained at one depth and served at that depth",
         notes=("Looped = this study's open-channel adapters (one per depth) on the unchanged stock weights, the core layers run 2 or 3 times per token; + LoopCD = the same adapters "
                "with inference-time LoopCD-Hidden (ω 0.20 at 2 passes, 0.15 at 3; nothing retrained); stock = the unmodified official FP8 checkpoint (Qwen/Qwen4-35B-A3B-FP8), "
                "no adapter, measured the same way: the baseline of both panels (the BF16 snapshot under the same rule is in the table's notes). Above each looped bar: its "
@@ -2051,6 +2128,190 @@ def render_hub_chart(data: Dict[str, Any], out_svg: Path, out_png: Path, *, demo
         footer_left=PROTOCOL_FOOTER, footer_right=f"results/RESULTS.md · commit {git_rev()}", plot_h=250,
     )
     svg_to_png(svg, out_svg, out_png)
+
+
+# ----------------------------------------------------------------------------- the comparison against Qwen's published figures
+
+OFFICIAL_PANEL = {"bf16": ("Adapters served in BF16", "Qwen/Qwen4-35B-A3B, the checkpoint the adapters were trained on; the stock bar is the FP8 release, measured here"),
+                  "fp8": ("Adapters served in FP8", "the official Qwen/Qwen4-35B-A3B-FP8 checkpoint, the same adapters, nothing retrained; the stock bar is that checkpoint without them")}
+CARD_PANELS = {"official": ("Against Qwen's published figures", "the model card's benchmarks this study ran · dashed bar: Qwen's figure · differences: to the stock measured here"),
+               "strict": ("Strict scoring, six public suites", "no published figure for these · correct, stopped by itself, within the token budget · stock: the FP8 release, measured here")}
+
+
+def _arm_flag(suite: str, s: Optional[dict]) -> str:
+    """The flag appended to a value: "*" when an LLM-read suite has only the regex score so far, "⚠" when the run is partial."""
+    if s is None:
+        return ""
+    return ("*" if suite in LLM_READ_SUITES and s.get("_llm") is None else "") + ("" if s.get("_complete", True) else "⚠")
+
+
+def official_comparison_data(bf16: Dict[Tuple[str, str], dict], fp8: Dict[Tuple[str, str], dict], second: Optional[Dict[Tuple[str, str], dict]] = None,
+                             fp8_second: Optional[Dict[Tuple[str, str], dict]] = None) -> Dict[str, Any]:
+    """The published comparison against Qwen's figures: for every benchmark of the model card's chart that this study ran, Qwen's
+    published figure, the stock model measured here (the FP8 release, as in the strict table; the BF16 run where the FP8 pass did not
+    run the suite) and the four adapter arms of each serving precision under this study's own protocol (full-protocol scores, pinned
+    grader; per cell a flag as in protocol_groups).  bf16: the (suite, arm) summaries of the BF16 arms (stock, loop_t2, loop_t3,
+    loopcd_t2, loopcd_t3); fp8: those of the FP8 arms; second / fp8_second: the second grader's summaries, quoted in the notes."""
+    second, fp8_second = second or {}, fp8_second or {}
+    rows: List[Dict[str, Any]] = []
+    pending: List[str] = []
+    for suite, label, _note in CHART_BENCHMARKS:
+        o = OFFICIAL_BY_SUITE.get(suite)
+        if o is None:
+            continue
+        st_fp8, st_bf16 = fp8.get((suite, "stock_fp8")), bf16.get((suite, "stock"))
+        st = st_fp8 if st_fp8 is not None else st_bf16
+        fams: Dict[str, Dict[str, Any]] = {}
+        for family, (flab, _stock, *arm_tags) in HUB_FAMILIES.items():
+            src = bf16 if family == "bf16" else fp8
+            vals: Dict[str, Optional[float]] = {}
+            flags: Dict[str, str] = {}
+            for k, a in zip(SERIES_KEYS[1:], arm_tags):
+                s = src.get((suite, a))
+                vals[k] = score_of(s)
+                if (f := _arm_flag(suite, s)):
+                    flags[k] = f
+                if s is None and not (family == "fp8" and suite in FP8_PASS_NOT_RUN):
+                    pending.append(f"{flab} {k} / {label}")
+            fams[family] = {"values": vals, "flags": flags}
+        if st is None:
+            pending.append(f"stock / {label}")
+        rows.append({"suite": suite, "label": label, "official": o, "stock": score_of(st), "stock_flag": _arm_flag(suite, st),
+                     "stock_src": "fp8" if st_fp8 is not None else ("bf16" if st_bf16 is not None else None),
+                     "stock_bf16": score_of(st_bf16), "stock_fp8": score_of(st_fp8), "families": fams,
+                     "second": {"bf16": score_of(second.get((suite, "stock"))), "fp8": score_of(fp8_second.get((suite, "stock_fp8")))}})
+    return {"rows": rows, "pending": pending, "source": OFFICIAL_SOURCE, "all": OFFICIAL_QWEN4_35B}
+
+
+def _short(label: str) -> str:
+    """'HealthBench Professional †' -> 'HealthBench Professional'; 'AutomationBench (public) ‡' -> 'AutomationBench'."""
+    return label.split(" (")[0].rstrip(" †‡")
+
+
+def _stocks(r: Dict[str, Any]) -> str:
+    return " / ".join(f"{v:.1f} {lab}" for v, lab in ((r["stock_bf16"], "BF16"), (r["stock_fp8"], "FP8")) if v is not None) or "pending"
+
+
+def official_groups(data: Dict[str, Any], family: str) -> List[Dict[str, Any]]:
+    """One group per benchmark of the comparison: the family's four adapter arms, the stock measured here and Qwen's published figure
+    (keys t2 / cd2 / t3 / cd3 / stock / published); a benchmark the FP8 pass does not run keeps only its stock and published bars."""
+    groups = []
+    for r in data["rows"]:
+        lab, sub = OFFICIAL_GROUP.get(r["suite"], (_short(r["label"]), ""))
+        f = r["families"][family]
+        g: Dict[str, Any] = {"label": lab, "values": {"stock": r["stock"], "published": float(r["official"]["value"])}, "flags": {}}
+        if r["stock_flag"]:
+            g["flags"]["stock"] = r["stock_flag"]
+        extra = ["stock: BF16 run"] if r["stock_src"] == "bf16" else []
+        if family == "fp8" and r["suite"] in FP8_PASS_NOT_RUN:
+            sub = sub.split(" · ")[-1]                       # room for the two notes: the published figure's variant is in the table
+            extra.append(FP8_PASS_NOT_RUN[r["suite"]])
+        else:
+            g["values"].update(f["values"])
+            g["flags"].update(f["flags"])
+        g["sub"] = " · ".join([x for x in [sub] + extra if x])
+        groups.append(g)
+    return groups
+
+
+def official_markdown(data: Dict[str, Any]) -> str:
+    """The comparison against Qwen's published figures as a markdown table with its notes, from official_comparison_data()."""
+    src = data["source"]
+    head = ["benchmark", "Qwen's published figure", "stock, measured here"] + [f"{HUB_FAMILIES[fam][0]} {lab}" for fam in ("bf16", "fp8")
+                                                                                 for lab in ("2x", "3x", "2x + LoopCD", "3x + LoopCD")]
+    rows = []
+    for r in data["rows"]:
+        o = r["official"]
+        pub = f"**{o['value']:.1f}**" + (f" ({o['label']})" if o["label"] != _short(r["label"]) else "")
+        st = "pending" if r["stock"] is None else f"{r['stock']:.1f}{r['stock_flag']}" + (" (BF16 run)" if r["stock_src"] == "bf16" else "")
+        cells = [pub, st]
+        for fam in ("bf16", "fp8"):
+            f = r["families"][fam]
+            for k in ("t2", "t3", "cd2", "cd3"):
+                v = f["values"].get(k)
+                if v is None:
+                    cells.append("not run" if (fam == "fp8" and r["suite"] in FP8_PASS_NOT_RUN) else "pending")
+                else:
+                    cells.append(f"{v:.1f}{f['flags'].get(k, '')}" + ("" if r["stock"] is None else f" ({v - r['stock']:+.1f})"))
+        rows.append([r["label"]] + cells)
+    table = md_table(head, rows, ["---"] + ["---:"] * (len(head) - 1))
+    hb = next((r for r in data["rows"] if r["suite"] == "healthbench_professional"), None)
+    sg = ""
+    if hb is not None and any(v is not None for v in hb["second"].values()):
+        sg = (" (under the official judge model, GPT-5.4 low -- this study's second grader on the same public template -- the stock model scores "
+              + " / ".join(f"{v:.1f} {lab}" for v, lab in ((hb["second"]["bf16"], "BF16"), (hb["second"]["fp8"], "FP8")) if v is not None) + ")")
+    stocks = "; ".join(f"{_short(r['label'])} {_stocks(r)}" for r in data["rows"])
+    notes = (f"**Qwen's published figure**: Qwen4-35B-A3B's score in the benchmark chart of its model card ({src['card']}, snapshot `{src['snapshot'][:12]}`; the chart "
+             f"image {src['chart']}, read {src['read']}; the FP8 checkpoint's card embeds the same chart). The card states neither the precision of the evaluated "
+             "checkpoint nor the harness, sampling or output budget behind the figures, and cites AutomationBench-AA from Artificial Analysis: these figures are "
+             "Qwen's, not measurements of this study, and they are transcribed, not re-run. **stock, measured here**: the unmodified stock model under this study's own "
+             "protocol -- the official FP8 checkpoint `Qwen/Qwen4-35B-A3B-FP8` (the baseline of the strict table below), or the BF16 snapshot where the FP8 pass did not "
+             f"run the suite (AutomationBench); both snapshots: {stocks} (BF16 / FP8). The gap between a published figure and the stock measured here is the difference "
+             "between the two protocols, not a property of the adapters: GPQA is published as \"GPQA\" and run here as GPQA Diamond (198 questions, thinking xhigh, "
+             f"32,768-token cap, the final answer read by {JUDGE_LABEL}); HealthBench Professional is the public set (525 conversations) graded here by {JUDGE_LABEL} on the "
+             f"simple-evals rubric template, thinking high, 16,384-token cap{sg}; AutomationBench-AA is Artificial Analysis's private variant, this study ran the public "
+             "set (600 tasks in 6 domains, `api` toolset, step cap 50). **The adapter columns** are the full-protocol scores of this study's adapters (pinned grader) "
+             "served in BF16 and in FP8 -- 2x / 3x: one adapter per depth, trained and served at that depth; + LoopCD: the same adapters with inference-time "
+             "LoopCD-Hidden -- and in parentheses the difference to the stock measured here, never to Qwen's figure. `*`: regex-read score, the LLM read is pending; "
+             "`⚠`: partial run; `pending`: not graded yet; `not run`: the FP8 pass does not run AutomationBench. The nine benchmarks of the card's chart that this study "
+             "did not run are listed with their published figures under \"Benchmarks deliberately not run\". The chart `chart.png` draws this table (one panel per "
+             "serving precision of the adapters; the dashed bar is Qwen's figure, the differences above the looped bars are to the stock measured here).")
+    return table + "\n\n" + notes + "\n"
+
+
+def official_in_protocol_table(data: Dict[str, Any]) -> str:
+    """The line under the full-protocol table: Qwen's published figures for its benchmarks beside this study's stock."""
+    parts = [f"{r['official']['label']} {r['official']['value']:.1f} (this study's stock on {_short(r['label'])}: {_stocks(r)})" for r in data["rows"]]
+    return (f"Qwen's published figures for the benchmarks of this table that the model card's chart reports (read {data['source']['read']}; Qwen's own harness, "
+            "not this protocol): " + "; ".join(parts) + ". The headline table sets them beside the adapters; the charts draw them as a dashed bar.\n")
+
+
+def published_figures_markdown(data: Dict[str, Any]) -> str:
+    """Qwen's published figures for the benchmarks of the card's chart that this study did not run, for the record (the not-run section)."""
+    src = data["source"]
+    items = [f"{o['label']} {o['value']:g}{' ' + o['unit'] if o['unit'] != '%' else ''}" + (f" ({o['note']})" if o["note"] else "") for o in data["all"] if o["suite"] is None]
+    return (f"Qwen's published figures for these benchmarks, for the record (the chart of the Qwen/Qwen4-35B-A3B model card, read {src['read']}; this study ran none "
+            "of them): " + "; ".join(items) + ". The three benchmarks of that chart that this study did run (GPQA, HealthBench Professional, AutomationBench) are "
+            "compared with their published figures in the headline table.")
+
+
+def build_official_chart_svg(data: Dict[str, Any], *, title: str, subtitle: str, footer_left: str, footer_right: str, notes: Tuple[str, ...],
+                             families: Tuple[str, ...] = ("bf16", "fp8"), captions: bool = True, width: int = 1400, **kw: Any) -> str:
+    """The comparison against Qwen's published figures as grouped bars: one panel per serving precision of the adapters, six bars per
+    benchmark (looped 2 passes, 2 passes + LoopCD, looped 3 passes, 3 passes + LoopCD, the stock measured here, Qwen's figure dashed),
+    the difference to the stock measured here above each looped bar.  kw goes to grouped_bars_svg (height, plot_h, title_size)."""
+    panels = [{"title": OFFICIAL_PANEL[f][0] if captions else "", "sub": OFFICIAL_PANEL[f][1] if captions else "", "groups": official_groups(data, f)} for f in families]
+    return grouped_bars_svg(panels, hero_series(stock_label=OFFICIAL_STOCK_LABEL) + [published_series()], deltas_vs="stock", width=width, title=title,
+                            subtitle=subtitle, notes=notes, footer_left=footer_left, footer_right=footer_right, **kw)
+
+
+def render_official_chart(data: Dict[str, Any], out_svg: Path, out_png: Path, *, demo: bool = False) -> None:
+    """results/chart.png: the comparison against Qwen's published figures (the Hub card's hero chart)."""
+    src = data["source"]
+    svg = build_official_chart_svg(
+        data,
+        title="Looped Qwen4-35B-A3B against Qwen's published figures: the model card's benchmarks this study ran" + (" (demo layout, synthetic numbers)" if demo else ""),
+        subtitle=f"Qwen4-35B-A3B's published scores (its model card's chart, read {src['read']}) beside this study's runs of the same benchmarks: the stock model measured "
+                 "here under the adapters' own protocol, then the adapters at 2 and 3 passes, with and without LoopCD · one run per cell",
+        notes=("Dashed bar: Qwen's published figure (Qwen's own harness; the card states neither precision nor budget) -- no difference is printed against it. Stock, measured here: "
+               "the unmodified official FP8 checkpoint under this study's protocol (AutomationBench: the BF16 run; the FP8 pass does not run it). Above each looped bar: its "
+               "difference to the stock measured here, in points.",
+               f"Protocol here: GPQA = GPQA Diamond, 198 questions, thinking xhigh, 32k cap, final answer read by {JUDGE_SHORT}; † HealthBench Professional: 525 public "
+               f"conversations, simple-evals rubric template graded by {JUDGE_SHORT} (non-official grader), thinking high, 16k cap; ‡ AutomationBench: the public set, "
+               "not the AA variant Qwen cites. * regex-read score (LLM read pending) · ⚠ partial run · pending: not graded yet."),
+        footer_left=PROTOCOL_FOOTER, footer_right=f"results/RESULTS.md · commit {git_rev()}", plot_h=250,
+    )
+    svg_to_png(svg, out_svg, out_png)
+
+
+def build_card_svg(official: Dict[str, Any], hub: Dict[str, Any], family: str, *, title: str, subtitle: str, footer_left: str, footer_right: str,
+                   notes: Tuple[str, ...], width: int = 1600, height: int = 900, **kw: Any) -> str:
+    """A 16:9 summary card of one serving precision: the comparison against Qwen's published figures on top, the strict six-suite
+    comparison below, one legend (the stock bar is the FP8 release measured here in both panels, the dashed bar Qwen's figure)."""
+    panels = [{"title": CARD_PANELS["official"][0], "sub": CARD_PANELS["official"][1], "groups": official_groups(official, family)},
+              {"title": CARD_PANELS["strict"][0], "sub": CARD_PANELS["strict"][1], "groups": hub_chart_groups(hub, family)}]
+    return grouped_bars_svg(panels, hero_series(stock_label=OFFICIAL_STOCK_LABEL) + [published_series()], deltas_vs="stock", width=width, height=height,
+                            title=title, subtitle=subtitle, notes=notes, footer_left=footer_left, footer_right=footer_right, **kw)
 
 
 def hub_demo_data(rng) -> Dict[str, Any]:
@@ -2136,6 +2397,8 @@ def main() -> None:
     bf16_all = {**summaries, **lc, **glm, **abl}            # every BF16 arm, the FP8 arms' counterparts
     bf16_second_all = {**second, **lc_second, **glm_second, **abl_second}
     fp8_problems.extend(check_fp8_summaries(fp8, bf16_all))
+    official = official_comparison_data({**summaries, **lc}, fp8, second, fp8_second)   # against Qwen's published figures (the model card's chart)
+    official_md = official_markdown(official)
     chart_rows, ref_rows = benchmark_rows(summaries)
     all_rows = chart_rows + ref_rows
 
@@ -2246,8 +2509,9 @@ def main() -> None:
     render_protocol_chart(all_rows, {**summaries, **lc}, out / "chart_full_protocol.svg", out / "chart_full_protocol.png")          # this study's own protocol, 12 benchmarks x the five BF16 arms
     render_protocol_chart(all_rows, fp8, out / "chart_full_protocol_fp8.svg", out / "chart_full_protocol_fp8.png", family="fp8")   # the same five arms served from the FP8 checkpoint (pending cells marked)
     render_other_arms_chart(all_rows, {**summaries, **glm, **abl, **fp8}, out / "chart_full_protocol_other_arms.svg", out / "chart_full_protocol_other_arms.png")   # GLM-style adapter + ablations vs stock, both families
-    render_hub_chart(hub_data, out / "chart.svg", out / "chart.png")                                                                 # the published 10-column table as a chart (the Hub card's chart)
-    for stale in ("chart_fp8.svg", "chart_fp8.png"):                                                                                 # superseded: chart.png carries the FP8 family itself
+    render_official_chart(official, out / "chart.svg", out / "chart.png")                                                            # against Qwen's published figures (the Hub card's hero chart)
+    render_hub_chart(hub_data, out / "chart_strict.svg", out / "chart_strict.png")                                                   # the strict six-suite table as a chart
+    for stale in ("chart_fp8.svg", "chart_fp8.png"):                                                                                 # superseded: chart_strict.png carries the FP8 family itself
         (out / stale).unlink(missing_ok=True)
 
     # ---- markdown
@@ -2290,7 +2554,13 @@ def main() -> None:
               "QSA budget raised to 8,192 tokens) and a batch-1 decode profile of every topology. The FP8 serving pass section repeats every arm on the official "
               "FP8 checkpoint with the same adapters (nothing retrained) beside its BF16 run.\n")
 
-    md.append("## Headline table (the published comparison: strict scoring, %)\n")
+    md.append("## Headline table (the published comparison)\n")
+    md.append("### Against Qwen's published figures: the benchmarks of the model card's chart that this study ran (%)\n")
+    md.append("![results chart: against Qwen's published figures](chart.png)\n")
+    md.append(official_md)
+    md.append("")
+    md.append("### Strict scoring on six public suites the model card does not report (stock measured here, %)\n")
+    md.append("![strict-scoring chart](chart_strict.png)\n")
     md.append(hub_md)
     md.append("")
     md.append("## Full-protocol table (accuracy / score, %)\n")
@@ -2320,6 +2590,7 @@ def main() -> None:
               "AutomationBench-AA variant; the harness sends no seed, so its sampling is unpaired across arms, unlike the offline suites (seed 42+i per item). "
               "Code suites are scored by execution in the grader sandbox. Reference-suite rows follow the vendored `vllm_eval_uncapped` full-external protocol "
               "(thinking suites at `reasoning_effort=xhigh` with the protocol's cap, direct suites greedy at 2k). ⚠ marks a summary that does not cover the full suite.\n")
+    md.append(official_in_protocol_table(official))
     if problems:
         md.append("### Completeness and protocol checks\n")
         md.extend(f"* {p}" for p in problems)
@@ -2432,18 +2703,19 @@ def main() -> None:
     md.append("* Nothing in the recipe, the sampling or the caps differs between arms; each arm is one topology in its own engine.\n")
     md.append("## Benchmarks deliberately not run\n")
     md.append(not_run_text(Path(args.handoff)))
-    md.append("")
+    md.append("\n" + published_figures_markdown(official) + "\n")
     notes = out / "NOTES.md"
     if notes.is_file():
         md.append("## Run notes\n")
         md.append(notes.read_text(encoding="utf-8").rstrip())
         md.append("")
     (out / "RESULTS.md").write_text("\n".join(md) + "\n", encoding="utf-8")
-    print(f"[results] wrote {out / 'RESULTS.md'}, {out / 'chart.png'} (published), {out / 'chart_full_protocol.png'} (+ _fp8, _other_arms), {len(list(raw.rglob('*')))} raw files; {len(summaries)} (suite, arm) summaries "
+    print(f"[results] wrote {out / 'RESULTS.md'}, {out / 'chart.png'} (vs Qwen's published figures), {out / 'chart_strict.png'}, {out / 'chart_full_protocol.png'} (+ _fp8, _other_arms), {len(list(raw.rglob('*')))} raw files; {len(summaries)} (suite, arm) summaries "
           f"over {len(all_rows)} benchmarks x {len(ARMS)} arms; {len(problems)} completeness / protocol problem(s); LoopCD arms: {len(lc)} summaries, "
           f"{len(lc_problems)} problem(s); GLM-style arm: {len(glm)} summaries, {len(glm_problems)} problem(s); ablation arms: {len(abl)} summaries, "
           f"{len(abl_problems)} problem(s); FP8 pass: {len(fp8)} summaries, {len(fp8_problems)} problem(s); strict re-scoring: "
-          f"{len(strict_problems)} problem(s); published headline table: {len(hub_problems)} pending cell(s)")
+          f"{len(strict_problems)} problem(s); published headline table: {len(hub_problems)} pending cell(s) in the strict part, {len(official['pending'])} in the "
+          f"comparison against Qwen's figures" + (f" ({'; '.join(official['pending'])})" if official["pending"] else ""))
 
 
 if __name__ == "__main__":

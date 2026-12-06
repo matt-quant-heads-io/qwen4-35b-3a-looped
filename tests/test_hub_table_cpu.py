@@ -1,9 +1,17 @@
 #!/usr/bin/env python3
-"""CPU check of the published headline table and its chart (scripts/make_results.py hub_table_data / hub_headline_markdown /
-build_hub_chart_svg) on a synthetic bench directory: every cell comes from the strict re-scoring JSONs (the single stock column is
-the FP8 stock arm, the baseline of every column), a column whose arm has not been re-scored renders as `pending` and is reported, the
-macro row is the mean of the six rows, and the chart (one panel per precision family, the family's five arms per group) is well-formed SVG with a bar,
-a value and a difference to stock per measured cell and a pending mark per cell not yet re-scored."""
+"""CPU check of the published headline section and its charts (scripts/make_results.py) on synthetic data.
+
+Strict part (hub_table_data / hub_headline_markdown / build_hub_chart_svg): every cell comes from the strict re-scoring JSONs (the single
+stock column is the FP8 stock arm, the baseline of every column), a column whose arm has not been re-scored renders as `pending` and is
+reported, the macro row is the mean of the six rows, and the chart (one panel per precision family, the family's five arms per group) is
+well-formed SVG with a bar, a value and a difference to stock per measured cell and a pending mark per cell not yet re-scored.
+
+Part against Qwen's published figures (OFFICIAL_QWEN4_35B / official_comparison_data / official_markdown / build_official_chart_svg /
+build_card_svg / protocol_groups): the transcription of the model card's chart is the expected twelve figures and maps three of them to
+this study's suites; the table carries Qwen's figure, the stock measured here (the FP8 run, or the BF16 run where the FP8 pass does not
+run the suite) and the adapter arms with their differences to that stock; the chart draws Qwen's figure as a dashed bar with no
+difference above it, keeps only the stock and published bars where the FP8 pass does not run a benchmark, marks a pending cell, and the
+full-protocol groups carry the published figure on the three benchmarks."""
 import json
 import sys
 import tempfile
@@ -15,6 +23,9 @@ sys.path.insert(0, str(ROOT / "scripts"))
 sys.path.insert(0, str(ROOT / "bench"))
 import make_results as MR  # noqa: E402
 from strict_rule import THINK_CAP  # noqa: E402
+
+PUBLISHED = {"DeepSWE v1.1": 61.8, "Terminal Bench 4.1": 21.2, "FrontierCode-AA 2.0": 16.1, "NL2Repo": 51.7, "Work360": 42.9, "APEX Agents v1.1": 59.0,
+             "AA-Briefcase v1.1 (Elo)": 1486, "AutomationBench-AA": 57.9, "HealthBench Professional": 47.4, "GPQA": 86.9, "Chartography": 27.8, "VideoIndex": 52.9}
 
 
 def synth(arms, lcb=True):
@@ -28,6 +39,13 @@ def synth(arms, lcb=True):
     return out
 
 
+def summary(suite, arm, v, llm=True, complete=True):
+    """A loaded summary as load_summaries() returns it (score under acc_pct / score_pct, the _llm and _complete flags)."""
+    s = {"suite": suite, "arm": arm, "n": MR.EXPECTED_N[suite], "_complete": complete, "_llm": ({} if llm else None)}
+    s["score_pct" if suite == "healthbench_professional" else "acc_pct"] = v
+    return s
+
+
 def chart(data, **kw):
     svg = MR.build_hub_chart_svg(data, title="t", subtitle="s", footer_left="l", footer_right="r", notes=("a", "b"), **kw)
     root = ET.fromstring(svg)
@@ -35,50 +53,119 @@ def chart(data, **kw):
     return svg
 
 
+def official_chart(data, **kw):
+    svg = MR.build_official_chart_svg(data, title="t", subtitle="s", footer_left="l", footer_right="r", notes=("a",), **kw)
+    assert ET.fromstring(svg).tag.endswith("svg")
+    return svg
+
+
+def strict_part(bench: Path):
+    (bench / MR.STRICT_DIR / "rescore_bf16_arms.json").write_text(json.dumps(synth(["stock", "loop_t2", "loop_t3", "loopcd_t2", "loopcd_t3"])))
+    data = MR.hub_table_data(bench)
+    md = MR.hub_headline_markdown(data)
+    lines = [l for l in md.splitlines() if l.startswith("|")]
+    assert lines[0].startswith("| suite | stock FP8 | BF16 2x | BF16 3x | BF16 2x + LoopCD | BF16 3x + LoopCD | FP8 2x | FP8 3x | FP8 2x + LoopCD | FP8 3x + LoopCD |"), lines[0]
+    lcb = lines[2].split("|")[1:-1]
+    assert lcb[0].strip() == "LiveCodeBench v6, stratified 60" and lcb[1].strip() == "pending", lcb                   # the baseline is the FP8 stock arm: not re-scored yet
+    assert lcb[2].strip() == f"{100 * 35 / 60:.1f}" and lcb[3].strip() == f"{100 * 34 / 60:.1f}" and lcb[6].strip() == "pending", lcb   # loop_t2 = index 1 of the synthetic arms
+    he = lines[6].split("|")[1:-1]
+    assert he[0].strip() == "HumanEval+ direct (164)" and he[1].strip() == "pending" and he[2].strip() == f"{100 * (164 - 12 - 1) / 164:.1f}", he
+    macro = lines[8].split("|")[1:-1]
+    assert macro[0].strip() == "6-suite macro" and macro[1].strip() == "pending" and macro[2].strip() != "pending" and macro[6].strip() == "pending", macro
+    assert len(data["pending"]) == 5 * 6 and all(p.startswith(("stock FP8", "FP8")) for p in data["pending"]), data["pending"][:3]
+    assert [p.name for p in data["raw"]] == ["rescore_bf16_arms.json"], data["raw"]
+    sb = data["stock_bf16"]                                                                                                  # the BF16 snapshot's own figures, for the notes
+    assert sb["rows"]["lcb60"] == 100 * 36 / 60 and sb["macro"] is not None and f"{sb['macro']:.1f}" in md, sb
+    assert "this study's own measurement" in md and f"{THINK_CAP:,}" in md and "stock FP8" in md and "like-for-like" in md and "chart_strict.png" in md
+    svg = chart(data)
+    assert MR.hub_chart_families(data) == [], MR.hub_chart_families(data)         # the baseline (stock FP8) is not measured: no summary card yet
+    assert svg.count('class="bar"') == 28 and svg.count('class="value"') == 28 and svg.count('class="delta"') == 0 and svg.count('class="missing"') == 42, \
+        "BF16 panel: 7 groups x 4 adapter bars, the stock bar pending (so no differences); FP8 panel: a pending mark per cell"
+    assert "Stock Qwen4-35B-A3B (FP8)" in svg and "6-suite macro" in svg and "LoopCD" in svg and svg.count('class="caption"') == 2 and "Adapters served in BF16" in svg \
+        and "Adapters served in FP8" in svg
+    # the FP8 JSON fills the FP8 columns
+    (bench / MR.STRICT_DIR / "rescore_fp8_arms.json").write_text(json.dumps(synth(["stock_fp8", "loop_t2_fp8", "loop_t3_fp8", "loopcd_t2_fp8", "loopcd_t3_fp8"])))
+    data = MR.hub_table_data(bench)
+    md = MR.hub_headline_markdown(data)
+    assert not data["pending"] and " pending |" not in md, data["pending"]      # no pending cell (the notes may use the word)
+    macro = [l for l in md.splitlines() if l.startswith("| 6-suite macro")][0].split("|")[1:-1]
+    assert all(c.strip() and c.strip() != "pending" for c in macro[1:]), macro
+    svg = chart(data)
+    assert MR.hub_chart_families(data) == ["bf16", "fp8"], MR.hub_chart_families(data)
+    assert svg.count('class="bar"') == 70 and svg.count('class="value"') == 70 and svg.count('class="delta"') == 56 and 'class="missing"' not in svg, "both panels measured"
+    for fam in ("bf16", "fp8"):                                                                                             # one panel, no captions
+        one = chart(data, families=(fam,), captions=False, width=1600, height=900)
+        assert one.count('class="bar"') == 35 and one.count('class="delta"') == 28 and 'class="missing"' not in one and 'class="caption"' not in one \
+            and "Stock Qwen4-35B-A3B (FP8)" in one, fam
+    md2, pending2, raw2 = MR.hub_headline_table(bench)
+    assert md2 == md and not pending2 and len(raw2) == 2
+    print("strict headline table + chart: ok (" + ", ".join(c.strip() for c in macro) + ")")
+    return data
+
+
+def official_part(hub):
+    assert {o["label"]: o["value"] for o in MR.OFFICIAL_QWEN4_35B} == PUBLISHED, "the transcription of the model card's chart changed"
+    assert set(MR.OFFICIAL_BY_SUITE) == {"gpqa_diamond", "healthbench_professional", "automationbench_public"}, MR.OFFICIAL_BY_SUITE.keys()
+    assert all(o["unit"] == ("Elo" if "Elo" in o["label"] else "%") for o in MR.OFFICIAL_QWEN4_35B)
+    bf16, fp8 = {}, {}
+    for i, a in enumerate(("stock", "loop_t2", "loop_t3", "loopcd_t2", "loopcd_t3")):
+        for suite, base in (("gpqa_diamond", 80.0), ("healthbench_professional", 60.0), ("automationbench_public", 50.0)):
+            bf16[(suite, a)] = summary(suite, a, base + i)
+            if suite != "automationbench_public":                                                            # the FP8 pass does not run AutomationBench
+                fp8[(suite, a + "_fp8")] = summary(suite, a + "_fp8", base + 0.5 + i, llm=(a != "loop_t3"))
+    second = {("healthbench_professional", "stock"): summary("healthbench_professional", "stock", 59.0)}
+    official = MR.official_comparison_data(bf16, fp8, second, {})
+    rows = {r["suite"]: r for r in official["rows"]}
+    assert [r["suite"] for r in official["rows"]] == ["gpqa_diamond", "healthbench_professional", "automationbench_public"]
+    g = rows["gpqa_diamond"]
+    assert g["stock"] == 80.5 and g["stock_src"] == "fp8" and g["stock_bf16"] == 80.0 and g["official"]["value"] == 86.9 and g["stock_flag"] == "", g
+    assert g["families"]["bf16"]["values"] == {"t2": 81.0, "t3": 82.0, "cd2": 83.0, "cd3": 84.0} and g["families"]["fp8"]["flags"] == {"t3": "*"}, g["families"]
+    ab = rows["automationbench_public"]
+    assert ab["stock"] == 50.0 and ab["stock_src"] == "bf16" and ab["stock_fp8"] is None and ab["families"]["fp8"]["values"] == {k: None for k in ("t2", "t3", "cd2", "cd3")}, ab
+    assert rows["healthbench_professional"]["second"] == {"bf16": 59.0, "fp8": None}
+    assert not official["pending"], official["pending"]
+    md = MR.official_markdown(official)
+    lines = [l for l in md.splitlines() if l.startswith("|")]
+    assert lines[0] == ("| benchmark | Qwen's published figure | stock, measured here | BF16 2x | BF16 3x | BF16 2x + LoopCD | BF16 3x + LoopCD | FP8 2x | FP8 3x | "
+                        "FP8 2x + LoopCD | FP8 3x + LoopCD |"), lines[0]
+    c = [x.strip() for x in lines[2].split("|")[1:-1]]
+    assert c[:4] == ["GPQA Diamond", "**86.9** (GPQA)", "80.5", "81.0 (+0.5)"] and c[7] == "81.5 (+1.0)" and c[8] == "82.5* (+2.0)", c
+    c = [x.strip() for x in lines[3].split("|")[1:-1]]
+    assert c[:3] == ["HealthBench Professional †", "**47.4**", "60.5"], c
+    c = [x.strip() for x in lines[4].split("|")[1:-1]]
+    assert c[:4] == ["AutomationBench (public) ‡", "**57.9** (AutomationBench-AA)", "50.0 (BF16 run)", "51.0 (+1.0)"] and c[7:] == ["not run"] * 4, c
+    assert "59.0 BF16" in md and "transcribed, not re-run" in md and "never to Qwen's figure" in md and "`chart.png`" in md and MR.OFFICIAL_SOURCE["chart"] in md
+    svg = official_chart(official)
+    assert svg.count('class="bar"') == 18 + 12 + 2 and svg.count('class="value"') == 32 and svg.count('class="delta"') == 12 + 8 and 'class="missing"' not in svg \
+        and svg.count("stroke-dasharray") == 1 + 6, "BF16 panel 3 groups x 6 bars; FP8 panel GPQA / HealthBench x 6 and AutomationBench stock + published only; " \
+        "a difference above every adapter bar, none above a published bar; dashed: the legend swatch and the six published bars"
+    assert MR._esc("Qwen's published figure") in svg and "Stock (FP8), measured here" in svg and "not in the FP8 pass" in svg and "stock: BF16 run" in svg and ">86.9<" in svg
+    del fp8[("healthbench_professional", "loopcd_t3_fp8")]
+    official = MR.official_comparison_data(bf16, fp8)
+    assert official["pending"] == ["FP8 cd3 / HealthBench Professional †"], official["pending"]
+    svg = official_chart(official)
+    assert svg.count('class="missing"') == 1 and svg.count('class="bar"') == 31 and svg.count('class="delta"') == 19
+    assert "| pending |" in MR.official_markdown(official)
+    card = MR.build_card_svg(official, hub, "bf16", title="t", subtitle="s", footer_left="l", footer_right="r", notes=("a", "b"))
+    assert ET.fromstring(card).tag.endswith("svg") and card.count('class="caption"') == 2 and card.count('class="bar"') == 18 + 35 and card.count("stroke-dasharray") == 1 + 3, \
+        "the card: the official panel (3 groups x 6 bars) over the strict panel (7 groups x 5 bars), one legend"
+    assert MR._esc("Against Qwen's published figures") in card and "Strict scoring, six public suites" in card and 'width="1600" height="900"' in card
+    groups = MR.protocol_groups(list(MR.CHART_BENCHMARKS), bf16, MR.protocol_arms("bf16"))
+    assert [g["values"].get("published") for g in groups] == [86.9, 47.4, 57.9] and [g["values"]["stock"] for g in groups] == [80.0, 60.0, 50.0], groups
+    assert MR.protocol_arms("bf16")["stock"] == "stock" and MR.protocol_arms("fp8")["stock"] == "stock_fp8" and MR.protocol_arms("bf16")["t2"] == "loop_t2"
+    rec = MR.published_figures_markdown(official)
+    assert "DeepSWE v1.1 61.8" in rec and "AA-Briefcase v1.1 (Elo) 1486 Elo" in rec and "GPQA" not in rec.split("The three benchmarks")[0]
+    line = MR.official_in_protocol_table(official)
+    assert "GPQA 86.9 (this study's stock on GPQA Diamond: 80.0 BF16 / 80.5 FP8)" in line and "AutomationBench-AA 57.9 (this study's stock on AutomationBench: 50.0 BF16)" in line, line
+    print("comparison against Qwen's published figures: ok")
+
+
 def main() -> None:
     with tempfile.TemporaryDirectory() as td:
         bench = Path(td)
         (bench / MR.STRICT_DIR).mkdir()
-        (bench / MR.STRICT_DIR / "rescore_bf16_arms.json").write_text(json.dumps(synth(["stock", "loop_t2", "loop_t3", "loopcd_t2", "loopcd_t3"])))
-        data = MR.hub_table_data(bench)
-        md = MR.hub_headline_markdown(data)
-        lines = [l for l in md.splitlines() if l.startswith("|")]
-        assert lines[0].startswith("| suite | stock FP8 | BF16 2x | BF16 3x | BF16 2x + LoopCD | BF16 3x + LoopCD | FP8 2x | FP8 3x | FP8 2x + LoopCD | FP8 3x + LoopCD |"), lines[0]
-        lcb = lines[2].split("|")[1:-1]
-        assert lcb[0].strip() == "LiveCodeBench v6, stratified 60" and lcb[1].strip() == "pending", lcb                   # the baseline is the FP8 stock arm: not re-scored yet
-        assert lcb[2].strip() == f"{100 * 35 / 60:.1f}" and lcb[3].strip() == f"{100 * 34 / 60:.1f}" and lcb[6].strip() == "pending", lcb   # loop_t2 = index 1 of the synthetic arms
-        he = lines[6].split("|")[1:-1]
-        assert he[0].strip() == "HumanEval+ direct (164)" and he[1].strip() == "pending" and he[2].strip() == f"{100 * (164 - 12 - 1) / 164:.1f}", he
-        macro = lines[8].split("|")[1:-1]
-        assert macro[0].strip() == "6-suite macro" and macro[1].strip() == "pending" and macro[2].strip() != "pending" and macro[6].strip() == "pending", macro
-        assert len(data["pending"]) == 5 * 6 and all(p.startswith(("stock FP8", "FP8")) for p in data["pending"]), data["pending"][:3]
-        assert [p.name for p in data["raw"]] == ["rescore_bf16_arms.json"], data["raw"]
-        sb = data["stock_bf16"]                                                                                                  # the BF16 snapshot's own figures, for the notes
-        assert sb["rows"]["lcb60"] == 100 * 36 / 60 and sb["macro"] is not None and f"{sb['macro']:.1f}" in md, sb
-        assert "this study's own measurement" in md and f"{THINK_CAP:,}" in md and "stock FP8" in md and "like-for-like" in md
-        svg = chart(data)
-        assert MR.hub_chart_families(data) == [], MR.hub_chart_families(data)         # the baseline (stock FP8) is not measured: no summary card yet
-        assert svg.count('class="bar"') == 28 and svg.count('class="value"') == 28 and svg.count('class="delta"') == 0 and svg.count('class="missing"') == 42, \
-            "BF16 panel: 7 groups x 4 adapter bars, the stock bar pending (so no differences); FP8 panel: a pending mark per cell"
-        assert "Stock Qwen4-35B-A3B (FP8)" in svg and "6-suite macro" in svg and "LoopCD" in svg and svg.count('class="caption"') == 2 and "Adapters served in BF16" in svg \
-            and "Adapters served in FP8" in svg
-        # the FP8 JSON fills the FP8 columns
-        (bench / MR.STRICT_DIR / "rescore_fp8_arms.json").write_text(json.dumps(synth(["stock_fp8", "loop_t2_fp8", "loop_t3_fp8", "loopcd_t2_fp8", "loopcd_t3_fp8"])))
-        data = MR.hub_table_data(bench)
-        md = MR.hub_headline_markdown(data)
-        assert not data["pending"] and " pending |" not in md, data["pending"]      # no pending cell (the notes may use the word)
-        macro = [l for l in md.splitlines() if l.startswith("| 6-suite macro")][0].split("|")[1:-1]
-        assert all(c.strip() and c.strip() != "pending" for c in macro[1:]), macro
-        svg = chart(data)
-        assert MR.hub_chart_families(data) == ["bf16", "fp8"], MR.hub_chart_families(data)
-        assert svg.count('class="bar"') == 70 and svg.count('class="value"') == 70 and svg.count('class="delta"') == 56 and 'class="missing"' not in svg, "both panels measured"
-        for fam in ("bf16", "fp8"):                                                                                             # the summary cards: one panel, no captions
-            card = chart(data, families=(fam,), captions=False, width=1600, height=900)
-            assert card.count('class="bar"') == 35 and card.count('class="delta"') == 28 and 'class="missing"' not in card and 'class="caption"' not in card \
-                and "Stock Qwen4-35B-A3B (FP8)" in card, fam
-        md2, pending2, raw2 = MR.hub_headline_table(bench)
-        assert md2 == md and not pending2 and len(raw2) == 2
-        print("hub headline table + chart: ok (" + ", ".join(c.strip() for c in macro) + ")")
+        hub = strict_part(bench)
+        official_part(hub)
     print("ALL OK")
 
 

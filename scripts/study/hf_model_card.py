@@ -5,7 +5,7 @@
       --results results/RESULTS.md --protocol results/PROTOCOL_adapter_study.md [--repo Msip/Looped-Qwen4-35B-A3B]
 
 The card is assembled only from artefacts: the "Arms", "Headline table" and "Benchmarks deliberately not run" sections of
-results/RESULTS.md (copied verbatim; the headline table is the published comparison, every cell this study's own measurement read from the strict re-scoring JSONs), the adapters' `ckpt_best_alesha_v3.json` sidecars (selected step, held-out NLLs), the
+results/RESULTS.md (copied verbatim; the headline section is the published comparison: against Qwen's published figures on the model card's benchmarks this study ran, and the strict six-suite table; every measured cell this study's own, its chart paths rewritten to results/), the adapters' `ckpt_best_alesha_v3.json` sidecars (selected step, held-out NLLs), the
 launch records (trainer command), and the SHA-256 of every file in the staging directory.  Nothing is typed in by hand, so
 the card cannot disagree with RESULTS.md.  A missing section stops the script unless --allow-incomplete is given.
 """
@@ -70,7 +70,7 @@ def main() -> None:
         parts[title] = body or f"_(section `{title}` of results/RESULTS.md not available when this card was written)_"
     if missing and not args.allow_incomplete:
         sys.exit(f"[card] results/RESULTS.md lacks the section(s) {missing}; run scripts/make_results.py first or pass --allow-incomplete")
-    if "pending" in parts["Headline table"] and not args.allow_incomplete:
+    if re.search(r"\|\s*pending\s*\|", parts["Headline table"]) and not args.allow_incomplete:   # a pending cell, not the word in the notes
         sys.exit("[card] the headline table still has pending cells (an arm of the published comparison has not been re-scored); finish the FP8 pass, run "
                  "scripts/study/strict_rescore.sh and scripts/make_results.py, or pass --allow-incomplete")
 
@@ -117,7 +117,7 @@ def main() -> None:
     md.append("The full study (protocol, deviations, parity and causality evidence, raw summaries) is in `results/` of this repo; "
               f"`results/RESULTS.md` is the authoritative results document and `results/PROTOCOL_adapter_study.md` the pre-registered protocol.\n")
     md.append("## Arms\n\n" + parts["Arms"] + "\n")
-    md.append("## Headline results\n\n![results chart](results/chart.png)\n\n" + parts["Headline table"] + "\n")
+    md.append("## Headline results\n\n" + parts["Headline table"].replace("](chart", "](results/chart") + "\n")   # the section embeds both charts
     md.append("## Adapters\n")
     md.append("| adapter | served depth | selected step | held-out NLL, stock T=1 | held-out NLL at own depth | loop gain | tensors / parameters |")
     md.append("|---|---|---|---|---|---|---|")
