@@ -1,6 +1,6 @@
 # Looped Qwen4-35B-A3B: stock / 2x / 3x open-channel loop adapters — results
 
-Generated 2026-12-05 22:23 UTC by `scripts/make_results.py` at commit `229632e` from the summaries under `/dev/shm/bench/adapter_study` (copies in `results/raw/`). Model: `Qwen/Qwen4-35B-A3B` (BF16, 40 layers; prelude 0-11 once, core 12-27 looped T times, coda 28-39 once). Protocol: `results/PROTOCOL_adapter_study.md`.
+Generated 2026-12-06 03:10 UTC by `scripts/make_results.py` at commit `1f88d9c` from the summaries under `/dev/shm/bench/adapter_study` (copies in `results/raw/`). Model: `Qwen/Qwen4-35B-A3B` (BF16, 40 layers; prelude 0-11 once, core 12-27 looped T times, coda 28-39 once); the FP8 serving pass section serves every arm from `Qwen/Qwen4-35B-A3B-FP8` with the same adapters. Protocol: `results/PROTOCOL_adapter_study.md`.
 
 ![results chart](chart.png)
 
@@ -12,9 +12,26 @@ Generated 2026-12-05 22:23 UTC by `scripts/make_results.py` at commit `229632e` 
 | `loop_t2` | 2x | looped | 2 | `/dev/shm/runs/adapter_study/loop_t2/ckpt_best_alesha_v3.safetensors` | 12 |
 | `loop_t3` | 3x | looped | 3 | `/dev/shm/runs/adapter_study/loop_t3/ckpt_best_alesha_v3.safetensors` | 12 |
 
-`stock` is the base model, served by vLLM's own Qwen4 implementation (a zero adapter at T=1 is the stock network; the parity section checks the plugin's T=1 path against it). `loop_t2` and `loop_t3` are **separate adapters**, each trained at a single depth (every step at T=2, respectively T=3) with the released adapter's recipe on the same self-distilled data and served at that depth. The base weights are untouched and no LoRA is trained, so every arm-vs-stock difference is the effect of the trained recurrence (workspace entry + four cross-pass mixers at L15/19/23/27) at that depth. One vLLM engine per topology; LoopCD omega 0.0 for these three arms (plain T-pass refinement, what was trained); the LoopCD arms, the same adapters with inference-time LoopCD-Hidden on, have a section of their own below, and so does the GLM-5.4-style arm, a separately trained adapter of a different recurrence (plain recurrence with damp gates and trained LoRA, the plugin's `residual_refine` mode). The Rapid-MLX ablation section runs two inference-time lesions of the stock model (PLE table knocked out; QSA budget raised to 8,192 tokens) and a batch-1 decode profile of every topology.
+`stock` is the base model, served by vLLM's own Qwen4 implementation (a zero adapter at T=1 is the stock network; the parity section checks the plugin's T=1 path against it). `loop_t2` and `loop_t3` are **separate adapters**, each trained at a single depth (every step at T=2, respectively T=3) with the recipe recorded in the vendored code on the same self-distilled data and served at that depth. The base weights are untouched and no LoRA is trained, so every arm-vs-stock difference is the effect of the trained recurrence (workspace entry + four cross-pass mixers at L15/19/23/27) at that depth. One vLLM engine per topology; LoopCD omega 0.0 for these three arms (plain T-pass refinement, what was trained); the LoopCD arms, the same adapters with inference-time LoopCD-Hidden on, have a section of their own below, and so does the GLM-5.4-style arm, a separately trained adapter of a different recurrence (plain recurrence with damp gates and trained LoRA, the plugin's `residual_refine` mode). The Rapid-MLX ablation section runs two inference-time lesions of the stock model (PLE table knocked out; QSA budget raised to 8,192 tokens) and a batch-1 decode profile of every topology. The FP8 serving pass section repeats every arm on the official FP8 checkpoint with the same adapters (nothing retrained) beside its BF16 run.
 
-## Headline table (accuracy / score, %)
+## Headline table (the published comparison: strict scoring, %)
+
+| suite | stock BF16 | BF16 2x | BF16 3x | BF16 2x + LoopCD | BF16 3x + LoopCD | stock FP8 | FP8 2x | FP8 3x | FP8 2x + LoopCD | FP8 3x + LoopCD |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| LiveCodeBench v6, stratified 60 | 60.0 | 65.0 | 60.0 | 58.3 | 58.3 | 63.3 | pending | pending | pending | pending |
+| LiveCodeBench v6, hard 33 | 33.3 | 42.4 | 36.4 | 33.3 | 30.3 | 33.3 | pending | pending | pending | pending |
+| AIME 2024 (30) | 93.3 | 93.3 | 93.3 | 93.3 | 93.3 | 93.3 | pending | pending | pending | pending |
+| AIME 2025 (30) | 96.7 | 83.3 | 93.3 | 83.3 | 83.3 | 86.7 | pending | pending | pending | pending |
+| HumanEval+ direct (164) | 78.7 | 78.0 | 77.4 | 78.0 | 77.4 | 79.9 | pending | pending | pending | pending |
+| HumanEvalFix think (164) | 97.0 | 99.4 | 97.6 | 96.3 | 97.6 | 98.8 | pending | pending | pending | pending |
+| 6-suite macro | 76.5 | 76.9 | 76.3 | 73.8 | 73.4 | 75.9 | pending | pending | pending | pending |
+
+Every number is this study's own measurement: one generation run per cell on this machine (NVIDIA RTX PRO 6000 Blackwell, vLLM dev build `0.1.dev26393+gf247de72b`), scored under the strict rule of `bench/strict_rule.py` -- a completion counts only if the suite's grader accepted it (execution for the code suites, the regex reader for AIME), it stopped by itself and it used at most 28,672 new tokens. LiveCodeBench v6 is scored on a seeded stratified 60 of its 175 problems (15 easy / 18 medium / 27 hard) and on a fixed list of 33 hard problems (8 medium / 25 hard); AIME 2024 and 2025 are the 30 official problems of each year; HumanEval+ direct and HumanEvalFix are the full 164-problem sets. **stock BF16** / **stock FP8**: the unmodified `Qwen/Qwen4-35B-A3B` BF16 snapshot and the official `Qwen/Qwen4-35B-A3B-FP8` checkpoint, no adapter. **BF16 2x / 3x**: this study's adapters (one per depth, trained on self-distilled data, LoRA frozen at zero) served on the BF16 base at the depth they were trained for; **FP8 2x / 3x**: the same adapters served on the FP8 checkpoint, nothing retrained; **+ LoopCD**: the same adapters with inference-time LoopCD-Hidden (ω 0.20 at 2x, 0.15 at 3x, reference pass first). Sampling for every cell: temperature 1.0 / top_p 0.95 / top_k 20 (the model card's thinking-mode settings), seed 42 + item index, reasoning effort xhigh (HumanEval+ direct: greedy, no thinking); the generation cap was 65,536 new tokens on LiveCodeBench and AIME and 32,768 on HumanEvalFix, and the strict rule is applied afterwards to the recorded token counts. One problem is worth LiveCodeBench v6 stratified 60 1.7; LiveCodeBench v6 hard 33 3.0; AIME 2024 3.3; AIME 2025 3.3; HumanEval+ direct 0.6; HumanEvalFix think 0.6 points. The 6-suite macro is the unweighted mean of the six rows. Under this study's own scoring rule (its larger caps, AIME read by an LLM grader) the same outputs give the full-protocol table below. The chart `chart.png` draws exactly this table (one panel per row, each family's stock as its dashed reference line). Full protocol: `results/PROTOCOL_adapter_study.md`; the re-scoring JSONs are under `results/raw/strict_rescore/`.
+
+
+## Full-protocol table (accuracy / score, %)
+
+![full-protocol chart](chart_full_protocol.png)
 
 | benchmark | protocol | stock (1x) | 2x | 3x | Δ 2x−stock | Δ 3x−stock | Δ 3x−2x |
 | --- | --- | ---: | ---: | ---: | ---: | ---: | ---: |
@@ -32,6 +49,33 @@ Generated 2026-12-05 22:23 UTC by `scripts/make_results.py` at commit `229632e` 
 | AIME 2025 | thinking xhigh, 64k cap, 1 trial, final integer read by the LLM grader | 96.7 | 90.0 | 96.7 | -6.7 | +0.0 | +6.7 |
 
 GPQA Diamond, MMLU-Pro and AIME: the score is the accuracy of the **final answer read off by DeepSeek V4.1 Flash (1017)** (extraction only, exact match with the gold key; a completion whose `<think>` never closes has no answer); the regex scorer's accuracy and the agreement between the two readers are in the like-for-like section. "(regex)" marks a cell whose LLM grade was missing at render time. † HealthBench Professional: non-official grader — DeepSeek V4.1 Flash (1017) answers the simple-evals rubric template verbatim, one call per rubric item (official grader: GPT-5.4 low, internal implementation); paired across arms, not comparable with the published chart. ‡ AutomationBench: public Zapier set (6 domains × 100 tasks, `api` toolset, step cap 50, `reasoning_effort=xhigh`), not the private AutomationBench-AA variant; the harness sends no seed, so its sampling is unpaired across arms, unlike the offline suites (seed 42+i per item). Code suites are scored by execution in the grader sandbox. Reference-suite rows follow the vendored `vllm_eval_uncapped` full-external protocol (thinking suites at `reasoning_effort=xhigh` with the protocol's cap, direct suites greedy at 2k). ⚠ marks a summary that does not cover the full suite.
+
+### Completeness and protocol checks
+
+* FP8 2x / LiveCodeBench v6, stratified 60
+* FP8 3x / LiveCodeBench v6, stratified 60
+* FP8 2x + LoopCD / LiveCodeBench v6, stratified 60
+* FP8 3x + LoopCD / LiveCodeBench v6, stratified 60
+* FP8 2x / LiveCodeBench v6, hard 33
+* FP8 3x / LiveCodeBench v6, hard 33
+* FP8 2x + LoopCD / LiveCodeBench v6, hard 33
+* FP8 3x + LoopCD / LiveCodeBench v6, hard 33
+* FP8 2x / AIME 2024 (30)
+* FP8 3x / AIME 2024 (30)
+* FP8 2x + LoopCD / AIME 2024 (30)
+* FP8 3x + LoopCD / AIME 2024 (30)
+* FP8 2x / AIME 2025 (30)
+* FP8 3x / AIME 2025 (30)
+* FP8 2x + LoopCD / AIME 2025 (30)
+* FP8 3x + LoopCD / AIME 2025 (30)
+* FP8 2x / HumanEval+ direct (164)
+* FP8 3x / HumanEval+ direct (164)
+* FP8 2x + LoopCD / HumanEval+ direct (164)
+* FP8 3x + LoopCD / HumanEval+ direct (164)
+* FP8 2x / HumanEvalFix think (164)
+* FP8 3x / HumanEvalFix think (164)
+* FP8 2x + LoopCD / HumanEvalFix think (164)
+* FP8 3x + LoopCD / HumanEvalFix think (164)
 
 ## Output length and truncation (mean new tokens / answers cut by the length cap)
 
@@ -105,7 +149,7 @@ Harness: UpstageShareSpace/AutomationBench @ 4a8e106 (benchmark_version 1.0.6).
 
 ## Training
 
-Two adapters, one per loop arm, trained with the released adapter's recorded recipe (`scripts/study/train_arm.sh` -> `third_party/loopedqwen_next/scripts/train_fp8_sft.py`, the author's PyTorch trainer): core L12..27, mixers L15/19/23/27 (`--mixer-source core_exit`), entry and mixer rank 128, coda LoRA layers 8 / router LoRA rank 16 (frozen at zero: `--freeze-lora-steps 240`), `--delta-rms-match`, 240 steps x 4 micro-batches x 8,192-token packs, LR 1e-4 (gates x12), warm-up 15, cosine, weight decay 0.01, lam_kl 0.18, lam_stop 0.04, ret_frac 0.22, anchor dropout 0.20 (inert while LoRA is frozen), `--pin-layers all`, seed 42, eval every 40 steps and at step 60, budget guard loop_gain >= 0.001 at step 60 on the arm's own depth. The only difference between the arms is the trained depth (`--train-passes 2 --select-depth 2` vs `--train-passes 3 --select-depth 3`); every step of an arm runs at its depth. The LoRA tensors stay frozen at zero for all 240 steps, so the trained parameters are the workspace entry and the four cross-pass mixers (Open-Channel Phase A, as in the released checkpoint). Both arms read the same boundary-12 anchor store.
+Two adapters, one per loop arm, trained with the recipe recorded in the vendored code (`scripts/study/train_arm.sh` -> `third_party/loopedqwen_next/scripts/train_fp8_sft.py`, the vendored PyTorch trainer): core L12..27, mixers L15/19/23/27 (`--mixer-source core_exit`), entry and mixer rank 128, coda LoRA layers 8 / router LoRA rank 16 (frozen at zero: `--freeze-lora-steps 240`), `--delta-rms-match`, 240 steps x 4 micro-batches x 8,192-token packs, LR 1e-4 (gates x12), warm-up 15, cosine, weight decay 0.01, lam_kl 0.18, lam_stop 0.04, ret_frac 0.22, anchor dropout 0.20 (inert while LoRA is frozen), `--pin-layers all`, seed 42, eval every 40 steps and at step 60, budget guard loop_gain >= 0.001 at step 60 on the arm's own depth. The only difference between the arms is the trained depth (`--train-passes 2 --select-depth 2` vs `--train-passes 3 --select-depth 3`); every step of an arm runs at its depth. The LoRA tensors stay frozen at zero for all 240 steps, so the trained parameters are the workspace entry and the four cross-pass mixers (Open-Channel Phase A). Both arms read the same boundary-12 anchor store.
 
 | adapter | steps done | wall time | train loss (last 20) | selected step | val nll T=1 (stock) | val nll T=2 | val nll T=3 | val nll at own depth | loop gain at own depth | tensors / params in the served file |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
@@ -147,7 +191,7 @@ Held-out ordering (T=3 < T=2 < stock), each adapter at its own depth:
 
 ## Data
 
-Self-distillation (`/dev/shm/data/self_distill`, `scripts/study/launch_self_distill.sh` -> `third_party/loopedqwen/scripts/distill_qwen4_35b_traces.py`, the article's recipe): the **stock model itself** (`849378c8db0d4537b7c6731738147378729d8920`, None) served by vLLM 0.1.dev26393+gf247de72b as 7 shards on GPUs 0, 1, 2, 3, 4, 5, 6, prompt pool 1800 / 1100 / 1000 / 700 (code / bug-fix / math / invoice tools, scrubbed against the benchmark caches), best-of-3 thinking rollouts at temperature 1.0 / top-p 0.95 / top-k 20 (shortest execution-verified rollout kept) and a direct-mode row for 35 % of the solved prompts, every candidate verified inside the grader sandbox: **4,309 verified rows** (3,277 thinking, 1,032 direct; direct/bugfix 91; direct/invoice_tools 206; direct/kodcode 345; direct/leetcode 110; direct/math_boxed 227; direct/mbpp 53; think/bugfix 233; think/invoice_tools 700; think/kodcode 1,033; think/leetcode 364; think/math_boxed 801; think/mbpp 146), 5,024,135 completion tokens, started 2026-12-05T04:49:12Z, finished 2026-12-05T05:24:50Z; file SHA-256 `3255af1d727aaf57…`.
+Self-distillation (`/dev/shm/data/self_distill`, `scripts/study/launch_self_distill.sh` -> `third_party/loopedqwen/scripts/distill_qwen4_35b_traces.py`, the recorded recipe): the **stock model itself** (`849378c8db0d4537b7c6731738147378729d8920`, None) served by vLLM 0.1.dev26393+gf247de72b as 7 shards on GPUs 0, 1, 2, 3, 4, 5, 6, prompt pool 1800 / 1100 / 1000 / 700 (code / bug-fix / math / invoice tools, scrubbed against the benchmark caches), best-of-3 thinking rollouts at temperature 1.0 / top-p 0.95 / top-k 20 (shortest execution-verified rollout kept) and a direct-mode row for 35 % of the solved prompts, every candidate verified inside the grader sandbox: **4,309 verified rows** (3,277 thinking, 1,032 direct; direct/bugfix 91; direct/invoice_tools 206; direct/kodcode 345; direct/leetcode 110; direct/math_boxed 227; direct/mbpp 53; think/bugfix 233; think/invoice_tools 700; think/kodcode 1,033; think/leetcode 364; think/math_boxed 801; think/mbpp 146), 5,024,135 completion tokens, started 2026-12-05T04:49:12Z, finished 2026-12-05T05:24:50Z; file SHA-256 `3255af1d727aaf57…`.
 Rows (`build_qwen4_anchor_rows.py`, defaults: 1,220 thinking + 380 direct rows, seed 42, max 8,192 tokens): 1,599 rows — 48 val, 280 ret, 1,271 sup; 2,349,157 tokens, 1,822,427 supervised; rows file SHA-256 `193002567e0e127e…`.
 Boundary-12 anchors (`produce_fp8_anchors.py --core-start 12`, `/dev/shm/data/anchors_b12`): 1,599 entries (280 ret, 1,271 sup, 48 val), 35.9 GiB, one SHA-256-verified safetensors file per row; shared read-only by both arms.
 Provenance: a DeepSeek V4.1 Flash (1017) distillation teacher ran before the redesign and was stopped (`/dev/shm/data/teacher_traces`: ? thinking / ? direct rows); none of its rows is used anywhere in this study.
@@ -162,6 +206,17 @@ Adapter `loop_t2/ckpt_best_alesha_v3.safetensors` (SHA-256 `d7d6c2650148b4ed…`
 |---|---|---|---|---|---|---|---|---|
 | stock | 1 | 62780 | 0.16613 | 0.16613 | 0.16544 | 0.00069 | 0.0028 | 0.01729 |
 | loop_t2 | 2 | 62780 | 0.15789 | 0.15789 | 0.15747 | 0.00042 | 0.0026 | 0.00808 |
+
+Causality (every token after a split inside the supervised span replaced by random ids; change of the prefix next-token log-probabilities, max / mean abs nats per token, next to the batch-composition control, the unchanged sequence scored as row 0 of a two-row batch, which is what kernel numerics alone do to this MoE's bf16 forward; a leak would make the perturbation effect systematically larger): t1: perturbed 6.56 / 0.1085 vs control 8.63 / 0.1118 (3 items, 2,583 prefix tokens, deterministic True); t2: perturbed 10.02 / 0.0997 vs control 4.99 / 0.1084 (3 items, 2,583 prefix tokens, deterministic True); t3: perturbed 12.71 / 0.1053 vs control 8.71 / 0.1068 (3 items, 2,583 prefix tokens, deterministic True).
+
+Component causality in fp32 (floor exactly zero): sparse attention, trainer path vs transformers reference, max abs diff 6.1e-06 (layer 3), 7.1e-06 (layer 7), 6.7e-06 (layer 11); prefix change under suffix replacement 0 / 0, 0 / 0, 0 / 0 (patched / reference, after the split 13.7); GDN kernel prefix change 0 (pure-torch reference 0; fla vs pure-torch reference max abs diff 9.77e-04, after the split 0.126); causal conv prefix change 0.
+
+Adapter `loop_t2/ckpt_best_alesha_v3.safetensors` (SHA-256 `d7d6c2650148b4ed…`, 62,780 supervised tokens):
+
+| arm | depth | tokens | trainer anchor fwd | trainer live fwd | vLLM plugin | live − vLLM | mean abs per-item | max abs per-item |
+|---|---|---|---|---|---|---|---|---|
+| stock_fp8 | 1 | 62780 | 0.16613 | 0.16613 | 0.16859 | -0.00246 | 0.00436 | 0.02505 |
+| loop_t2_fp8 | 2 | 62780 | 0.15789 | 0.15789 | 0.16064 | -0.00275 | 0.00454 | 0.01894 |
 
 Causality (every token after a split inside the supervised span replaced by random ids; change of the prefix next-token log-probabilities, max / mean abs nats per token, next to the batch-composition control, the unchanged sequence scored as row 0 of a two-row batch, which is what kernel numerics alone do to this MoE's bf16 forward; a leak would make the perturbation effect systematically larger): t1: perturbed 6.56 / 0.1085 vs control 8.63 / 0.1118 (3 items, 2,583 prefix tokens, deterministic True); t2: perturbed 10.02 / 0.0997 vs control 4.99 / 0.1084 (3 items, 2,583 prefix tokens, deterministic True); t3: perturbed 12.71 / 0.1053 vs control 8.71 / 0.1068 (3 items, 2,583 prefix tokens, deterministic True).
 
@@ -251,22 +306,22 @@ Final-answer extraction (accuracy %, exact match with the gold key after the rea
 
 ## LoopCD arms (inference-time LoopCD-Hidden on the trained adapters)
 
-The **same** trained adapter at the **same** depth as the plain arm, with the serving plugin's inference-time LoopCD-Hidden (arXiv:2610.02185) switched on at the reference write-up's setting for that depth (`third_party/loopedqwen/docs/SCORECARD_QWEN4_35B.md` §2: T=2 ω 0.20, T=3 ω 0.15, reference pass "first", RMS matching on). Thinking-mode generation only, as in the reference harness: the direct-answer suites (HumanEval+ / MBPP+ direct) run with ω 0. Nothing else changes (adapter, prompts, seeds, caps, sampling, graders), so every Δ below is the effect of exactly one inference-time setting. The adapters were trained without LoopCD. Protocol §1, §5, §7.
+The **same** trained adapter at the **same** depth as the plain arm, with the serving plugin's inference-time LoopCD-Hidden (arXiv:2610.02185) switched on at the vendored harness's setting for that depth (`third_party/loopedqwen/scripts/vllm_eval_v4_six_arm.py`: T=2 ω 0.20, T=3 ω 0.15, reference pass "first", RMS matching on). Thinking-mode generation only, as in that harness: the direct-answer suites (HumanEval+ / MBPP+ direct) run with ω 0. Nothing else changes (adapter, prompts, seeds, caps, sampling, graders), so every Δ below is the effect of exactly one inference-time setting. The adapters were trained without LoopCD. Protocol §1, §5, §7.
 
 | arm | label | plain arm (same adapter, depth) | ω / reference pass (protocol) | ω recorded in summaries | reference pass recorded | cd_omega in the plugin's load lines (step log) | adapter checkpoint | summaries found |
 | --- | --- | --- | --- | --- | --- | --- | --- | ---: |
-| `loopcd_t2` | 2x + LoopCD | `loop_t2` | 0.2 / first | 0/0.2 | first | gpqa: 0.200; hb: 0.200; ref: 0.200 | `/dev/shm/runs/adapter_study/loop_t2/ckpt_best_alesha_v3.safetensors` | 11 |
-| `loopcd_t3` | 3x + LoopCD | `loop_t3` | 0.15 / first | 0/0.15 | first | gpqa: 0.150; hb: 0.150; ref: 0.150 | `/dev/shm/runs/adapter_study/loop_t3/ckpt_best_alesha_v3.safetensors` | 11 |
+| `loopcd_t2` | 2x + LoopCD | `loop_t2` | 0.2 / first | 0/0.2 | first | gpqa: 0.200; hb: 0.200; ref: 0.200 | `/dev/shm/runs/adapter_study/loop_t2/ckpt_best_alesha_v3.safetensors` | 12 |
+| `loopcd_t3` | 3x + LoopCD | `loop_t3` | 0.15 / first | 0/0.15 | first | gpqa: 0.150; hb: 0.150; ref: 0.150 | `/dev/shm/runs/adapter_study/loop_t3/ckpt_best_alesha_v3.safetensors` | 12 |
 
 The summaries record two ω values per arm by design: the protocol's for thinking-mode suites and 0 for the direct-answer suites.
 
-Accuracy / score (%), pinned grader where one is involved; flags as in the headline table:
+Accuracy / score (%), pinned grader where one is involved; flags as in the full-protocol table:
 
 | benchmark | 2x | 2x + LoopCD (ω 0.2) | Δ LoopCD − 2x | 3x | 3x + LoopCD (ω 0.15) | Δ LoopCD − 3x |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: |
 | GPQA Diamond | 84.3 | 83.8 | -0.5 | 85.3 | 84.3 | -1.0 |
 | HealthBench Professional † | 61.4 | 61.3 | -0.1 | 62.3 | 60.8 | -1.5 |
-| AutomationBench (public) ‡ | 51.2 | — | — | 50.5 | — | — |
+| AutomationBench (public) ‡ | 51.2 | 51.5 | +0.3 | 50.5 | 49.0 | -1.5 |
 | HumanEval+ (direct) | 78.0 | 78.0 | +0.0 | 77.4 | 77.4 | +0.0 |
 | MBPP+ (direct) | 76.7 | 77.5 | +0.8 | 77.2 | 76.5 | -0.8 |
 | HumanEval+ (think) | 78.7 | 75.6 | -3.0 | 80.5 | 78.0 | -2.4 |
@@ -283,7 +338,7 @@ Mean new tokens per item / answers cut by the length cap (AutomationBench: tasks
 | --- | ---: | ---: | ---: | ---: |
 | GPQA Diamond | 6,009 / 16 | 5,771 / 15 | 6,462 / 16 | 5,869 / 15 |
 | HealthBench Professional † | 4,162 / 4 | 4,152 / 3 | 4,180 / 2 | 4,122 / 7 |
-| AutomationBench (public) ‡ | 9,038 / 2 | — | 8,934 / 1 | — |
+| AutomationBench (public) ‡ | 9,038 / 2 | 8,905 / 0 | 8,934 / 1 | 8,999 / 1 |
 | HumanEval+ (direct) | 208 / 0 | 206 / 0 | 208 / 0 | 208 / 0 |
 | MBPP+ (direct) | 133 / 2 | 137 / 3 | 138 / 3 | 133 / 4 |
 | HumanEval+ (think) | 600 / 0 | 724 / 0 | 820 / 0 | 695 / 0 |
@@ -320,24 +375,24 @@ A **separately trained adapter of a different recurrence**, modelled on GLM-5.4'
 
 | arm | label | passes | main arm of the same depth | adapter checkpoint | served checkpoint's sidecar | mode in the plugin's load lines (step log) | cd_omega in the load lines | summaries found |
 | --- | --- | ---: | --- | --- | --- | --- | --- | ---: |
-| `glm_t2` | 2x GLM-style | 2 | `loop_t2` | `/dev/shm/runs/adapter_study/glm_t2/ckpt_best_alesha_v3.safetensors` | mode `residual_refine`, mixer layers [], T_max 2, LoRA rank 16 (router 16), coda LoRA rank 16 on 8 layers, step 240, SHA-256 `1237392badf618fd…` | gpqa: residual_refine; hb: residual_refine; ref: residual_refine | gpqa: 0.000; hb: 0.000; ref: 0.000 | 2 |
+| `glm_t2` | 2x GLM-style | 2 | `loop_t2` | `/dev/shm/runs/adapter_study/glm_t2/ckpt_best_alesha_v3.safetensors` | mode `residual_refine`, mixer layers [], T_max 2, LoRA rank 16 (router 16), coda LoRA rank 16 on 8 layers, step 240, SHA-256 `1237392badf618fd…` | gpqa: residual_refine; hb: residual_refine; ref: residual_refine | gpqa: 0.000; hb: 0.000; ref: 0.000 | 12 |
 
-Accuracy / score (%), pinned grader where one is involved; flags as in the headline table:
+Accuracy / score (%), pinned grader where one is involved; flags as in the full-protocol table:
 
 | benchmark | stock (1x) | 2x | 2x GLM-style | Δ 2x GLM-style − stock | Δ 2x GLM-style − 2x |
 | --- | ---: | ---: | ---: | ---: | ---: |
-| GPQA Diamond | 82.3 | 84.3 | 84.3 (regex) | +2.0 | +0.0 |
+| GPQA Diamond | 82.3 | 84.3 | 81.8 | -0.5 | -2.5 |
 | HealthBench Professional † | 61.3 | 61.4 | 61.3 | -0.0 | -0.1 |
-| AutomationBench (public) ‡ | 53.0 | 51.2 | — | — | — |
-| HumanEval+ (direct) | 78.7 | 78.0 | — | — | — |
-| MBPP+ (direct) | 77.8 | 76.7 | — | — | — |
-| HumanEval+ (think) | 78.7 | 78.7 | — | — | — |
-| MBPP+ (think) | 82.0 | 81.0 | — | — | — |
-| HumanEvalFix (think) | 97.0 | 99.4 | — | — | — |
-| MMLU-Pro (500) | 81.2 | 81.8 | — | — | — |
-| LiveCodeBench v6 | 68.0 | 70.3 | — | — | — |
-| AIME 2024 | 93.3 | 96.7 | — | — | — |
-| AIME 2025 | 96.7 | 90.0 | — | — | — |
+| AutomationBench (public) ‡ | 53.0 | 51.2 | 50.8 | -2.2 | -0.3 |
+| HumanEval+ (direct) | 78.7 | 78.0 | 77.4 | -1.2 | -0.6 |
+| MBPP+ (direct) | 77.8 | 76.7 | 77.0 | -0.8 | +0.3 |
+| HumanEval+ (think) | 78.7 | 78.7 | 78.7 | +0.0 | +0.0 |
+| MBPP+ (think) | 82.0 | 81.0 | 82.0 | +0.0 | +1.1 |
+| HumanEvalFix (think) | 97.0 | 99.4 | 95.7 | -1.2 | -3.7 |
+| MMLU-Pro (500) | 81.2 | 81.8 | 81.8 | +0.6 | +0.0 |
+| LiveCodeBench v6 | 68.0 | 70.3 | 66.9 | -1.1 | -3.4 |
+| AIME 2024 | 93.3 | 96.7 | 93.3 | +0.0 | -3.3 |
+| AIME 2025 | 96.7 | 90.0 | 93.3 | -3.3 | +3.3 |
 
 Mean new tokens per item / answers cut by the length cap (AutomationBench: tasks aborted):
 
@@ -345,16 +400,16 @@ Mean new tokens per item / answers cut by the length cap (AutomationBench: tasks
 | --- | ---: | ---: | ---: |
 | GPQA Diamond | 6,635 / 20 | 6,009 / 16 | 6,845 / 18 |
 | HealthBench Professional † | 4,283 / 5 | 4,162 / 4 | 4,617 / 12 |
-| AutomationBench (public) ‡ | 9,079 / 1 | 9,038 / 2 | — |
-| HumanEval+ (direct) | 203 / 0 | 208 / 0 | — |
-| MBPP+ (direct) | 140 / 3 | 133 / 2 | — |
-| HumanEval+ (think) | 694 / 0 | 600 / 0 | — |
-| MBPP+ (think) | 1,235 / 2 | 1,236 / 2 | — |
-| HumanEvalFix (think) | 551 / 0 | 641 / 0 | — |
-| MMLU-Pro (500) | 2,206 / 9 | 2,134 / 9 | — |
-| LiveCodeBench v6 | 21,547 / 32 | 21,105 / 29 | — |
-| AIME 2024 | 10,078 / 2 | 8,975 / 1 | — |
-| AIME 2025 | 9,561 / 1 | 10,151 / 1 | — |
+| AutomationBench (public) ‡ | 9,079 / 1 | 9,038 / 2 | 9,831 / 2 |
+| HumanEval+ (direct) | 203 / 0 | 208 / 0 | 202 / 0 |
+| MBPP+ (direct) | 140 / 3 | 133 / 2 | 144 / 3 |
+| HumanEval+ (think) | 694 / 0 | 600 / 0 | 1,009 / 0 |
+| MBPP+ (think) | 1,235 / 2 | 1,236 / 2 | 1,237 / 4 |
+| HumanEvalFix (think) | 551 / 0 | 641 / 0 | 720 / 0 |
+| MMLU-Pro (500) | 2,206 / 9 | 2,134 / 9 | 2,188 / 7 |
+| LiveCodeBench v6 | 21,547 / 32 | 21,105 / 29 | 23,004 / 37 |
+| AIME 2024 | 10,078 / 2 | 8,975 / 1 | 10,827 / 2 |
+| AIME 2025 | 9,561 / 1 | 10,151 / 1 | 12,198 / 1 |
 
 HealthBench Professional (%) under both graders:
 
@@ -362,13 +417,16 @@ HealthBench Professional (%) under both graders:
 | --- | ---: | ---: | ---: |
 | stock (1x) | 61.3 | 60.5 | -0.9 |
 | 2x | 61.4 | 59.5 | -1.8 |
-| 2x GLM-style | 61.3 | — | — |
+| 2x GLM-style | 61.3 | 60.6 | -0.7 |
 
 Final-answer extraction for the GLM-style arm (accuracy %, both readers and the regex scorer):
 
 | suite | arm | DeepSeek V4.1 Flash acc | GPT-5.4 low acc | regex acc | primary vs regex |
 | --- | --- | ---: | ---: | ---: | ---: |
-| gpqa_diamond | 2x GLM-style | — | — | 84.3 | — |
+| gpqa_diamond | 2x GLM-style | 81.8 | 81.8 | 84.3 | 193/198 |
+| mmlu_pro_500 | 2x GLM-style | 81.8 | 81.8 | 82.4 | 497/500 |
+| aime_2024_official | 2x GLM-style | 93.3 | 93.3 | 93.3 | 30/30 |
+| aime_2025_official | 2x GLM-style | 93.3 | 93.3 | 93.3 | 30/30 |
 
 ### GLM-style adapter: training
 
@@ -397,15 +455,6 @@ Trainer / serving parity for `glm_t2/ckpt_best_alesha_v3.safetensors` (SHA-256 `
 | stock | 1 | 62780 | 0.16613 | 0.16613 | 0.16548 | 0.00065 | 0.00284 | 0.01729 |
 | glm_t2 | 2 | 62780 | 0.16032 | 0.16032 | 0.15969 | 0.00063 | 0.00305 | 0.01988 |
 
-### GLM-style arm completeness and protocol checks
-
-* `gpqa_diamond` / `glm_t2`: **regex score only** -- the LLM-read grade (`gpqa_diamond_glm_t2.llm_summary.json`) is missing
-* second grader (GPT-5.4 (low)): HealthBench summary for `glm_t2` missing (`/dev/shm/bench/adapter_study/healthbench_gpt54low/healthbench_pro_glm_t2.summary.json`)
-* second grader (GPT-5.4 (low)): `gpqa_diamond` / `glm_t2` extraction summary missing (`/dev/shm/bench/adapter_study/glm_t2/gpqa_diamond_gpt54low/gpqa_diamond_glm_t2.llm_summary.json`)
-* second grader (GPT-5.4 (low)): `mmlu_pro_500` / `glm_t2` extraction summary missing (`/dev/shm/bench/adapter_study/glm_t2/ref_suites_gpt54low/mmlu_pro_500_glm_t2.llm_summary.json`)
-* second grader (GPT-5.4 (low)): `aime_2024_official` / `glm_t2` extraction summary missing (`/dev/shm/bench/adapter_study/glm_t2/ref_suites_gpt54low/aime_2024_official_glm_t2.llm_summary.json`)
-* second grader (GPT-5.4 (low)): `aime_2025_official` / `glm_t2` extraction summary missing (`/dev/shm/bench/adapter_study/glm_t2/ref_suites_gpt54low/aime_2025_official_glm_t2.llm_summary.json`)
-
 ## Rapid-MLX ablation (PLE table knocked out, QSA budget 8,192; batch-1 decode profile)
 
 The post this ablation answers (Rapid-MLX, 2026-12-04) attributes Qwen4-35B-A3B's local slowness relative to Qwen3.6-35B to three architectural additions: 4-lane Hyper-Connections ("240 tiny toll booths per token", 31 % of its profile), the 20-billion-parameter PLE n-gram table ("+11 GB RAM") and QSA sparse attention (indexer overhead). Two of the three can be switched off at inference without retraining, so they are run as **lesions of the stock model** through the study's full protocol -- same prompts, seeds, caps, sampling and graders as the main arms -- and compared with stock: `abl_nople` knocks the PLE table's contribution out (the layer still runs; its output is replaced by its input), `abl_qsa8k` raises the QSA indexer budget from 2,048 to 8,192 tokens -- the largest this vLLM build's top-k kernels support (k = 2,048 blocks of 4; a budget covering the 24,576–69,632-token contexts, the originally intended dense arm, is not possible without new kernels) -- so attention is dense for sequences up to 8,192 tokens and four times less sparse beyond (the indexer still runs). A lesion measures how much the trained network **depends** on a component, not what a model trained without it would score. The Hyper-Connections cannot be removed from a trained network, so their cost is measured instead (below), together with the decode cost of the loop arms (T=2, T=3, the GLM-style arm) and of stock with its own MTP head as a draft. Everything here is PyTorch (vLLM CUDA kernels on this instance's GPUs; no MLX is used anywhere in the study): the post's MLX numbers are the claim under examination, not a measurement reproduced here. Protocol §1, §4, §7.
@@ -413,26 +462,26 @@ The post this ablation answers (Rapid-MLX, 2026-12-04) attributes Qwen4-35B-A3B'
 | arm | label | arm option | what it ablates | ple recorded | qsa_budget recorded (engine context) | engine evidence (plugin / readback lines in the step logs) | summaries found |
 | --- | --- | --- | --- | --- | --- | --- | ---: |
 | `abl_nople` | stock − PLE | `ple=off` | PLE n-gram table contribution knocked out (layer runs, output replaced by its input) | off | — | gpqa: PLE knocked out (plugin); hb: PLE knocked out (plugin); ref: PLE knocked out (plugin); ab (serve log): PLE knocked out (plugin) | 2 |
-| `abl_qsa8k` | stock, QSA budget 8,192 | `qsa_budget=8192` | QSA indexer budget 2,048 → 8,192 tokens (the largest the shipped top-k kernels support; dense up to 8,192 tokens, 4× beyond; indexer kept) | on | 8192 (ctx 24576); 8192 (ctx 40960) | gpqa: QSA budget 8192 (plugin), budget 8192 DOES NOT cover max_model_len 40960; hb: QSA budget 8192 (plugin), budget 8192 DOES NOT cover max_model_len 24576; ref: QSA budget 8192 (plugin), budget 8192 DOES NOT cover max_model_len 69632; ab (serve log): QSA budget 8192 (plugin) | 2 |
+| `abl_qsa8k` | stock, QSA budget 8,192 | `qsa_budget=8192` | QSA indexer budget 2,048 → 8,192 tokens (the largest the shipped top-k kernels support; dense up to 8,192 tokens, 4× beyond; indexer kept) | on | 8192 (ctx 24576); 8192 (ctx 40960); 8192 (ctx 69632) | gpqa: QSA budget 8192 (plugin), budget 8192 DOES NOT cover max_model_len 40960; hb: QSA budget 8192 (plugin), budget 8192 DOES NOT cover max_model_len 24576; ref: QSA budget 8192 (plugin), budget 8192 DOES NOT cover max_model_len 69632; ab (serve log): QSA budget 8192 (plugin) | 11 |
 
 The QSA arm's budget is 8,192 tokens in every engine: this vLLM build's top-k kernels support k = 512, 1,024 or 2,048 blocks of 4 tokens only (budgets 2,048 / 4,096 / 8,192), so a budget covering the 24,576–69,632-token contexts is not possible without new kernels; 2,048 is the checkpoint's own.
 
-Accuracy / score (%), pinned grader where one is involved; flags as in the headline table:
+Accuracy / score (%), pinned grader where one is involved; flags as in the full-protocol table:
 
 | benchmark | stock (1x) | stock − PLE | Δ vs stock | stock, QSA budget 8,192 | Δ vs stock |
 | --- | ---: | ---: | ---: | ---: | ---: |
 | GPQA Diamond | 82.3 | 30.8 (regex) | -51.5 | 84.8 (regex) | +2.5 |
 | HealthBench Professional † | 61.3 | 11.0 | -50.3 | 60.6 | -0.7 |
 | AutomationBench (public) ‡ | 53.0 | — | — | — | — |
-| HumanEval+ (direct) | 78.7 | — | — | — | — |
-| MBPP+ (direct) | 77.8 | — | — | — | — |
-| HumanEval+ (think) | 78.7 | — | — | — | — |
-| MBPP+ (think) | 82.0 | — | — | — | — |
-| HumanEvalFix (think) | 97.0 | — | — | — | — |
-| MMLU-Pro (500) | 81.2 | — | — | — | — |
-| LiveCodeBench v6 | 68.0 | — | — | — | — |
-| AIME 2024 | 93.3 | — | — | — | — |
-| AIME 2025 | 96.7 | — | — | — | — |
+| HumanEval+ (direct) | 78.7 | — | — | 78.0 | -0.6 |
+| MBPP+ (direct) | 77.8 | — | — | 77.8 | +0.0 |
+| HumanEval+ (think) | 78.7 | — | — | 79.3 | +0.6 |
+| MBPP+ (think) | 82.0 | — | — | 81.2 | -0.8 |
+| HumanEvalFix (think) | 97.0 | — | — | 96.3 | -0.6 |
+| MMLU-Pro (500) | 81.2 | — | — | 80.8 (regex) | -0.4 |
+| LiveCodeBench v6 | 68.0 | — | — | 64.0 | -4.0 |
+| AIME 2024 | 93.3 | — | — | 93.3 (regex) | +0.0 |
+| AIME 2025 | 96.7 | — | — | 100.0 (regex) | +3.3 |
 
 Mean new tokens per item / answers cut by the length cap (AutomationBench: tasks aborted):
 
@@ -441,15 +490,15 @@ Mean new tokens per item / answers cut by the length cap (AutomationBench: tasks
 | GPQA Diamond | 6,635 / 20 | 20,366 / 100 | 6,116 / 15 |
 | HealthBench Professional † | 4,283 / 5 | 12,550 / 333 | 4,283 / 7 |
 | AutomationBench (public) ‡ | 9,079 / 1 | — | — |
-| HumanEval+ (direct) | 203 / 0 | — | — |
-| MBPP+ (direct) | 140 / 3 | — | — |
-| HumanEval+ (think) | 694 / 0 | — | — |
-| MBPP+ (think) | 1,235 / 2 | — | — |
-| HumanEvalFix (think) | 551 / 0 | — | — |
-| MMLU-Pro (500) | 2,206 / 9 | — | — |
-| LiveCodeBench v6 | 21,547 / 32 | — | — |
-| AIME 2024 | 10,078 / 2 | — | — |
-| AIME 2025 | 9,561 / 1 | — | — |
+| HumanEval+ (direct) | 203 / 0 | — | 202 / 0 |
+| MBPP+ (direct) | 140 / 3 | — | 145 / 3 |
+| HumanEval+ (think) | 694 / 0 | — | 1,098 / 1 |
+| MBPP+ (think) | 1,235 / 2 | — | 1,023 / 3 |
+| HumanEvalFix (think) | 551 / 0 | — | 556 / 0 |
+| MMLU-Pro (500) | 2,206 / 9 | — | 2,154 / 11 |
+| LiveCodeBench v6 | 21,547 / 32 | — | 22,342 / 37 |
+| AIME 2024 | 10,078 / 2 | — | 10,871 / 2 |
+| AIME 2025 | 9,561 / 1 | — | 10,561 / 1 |
 
 HealthBench Professional (%) under both graders, stock → lesion:
 
@@ -464,6 +513,9 @@ Final-answer extraction for the lesion arms (accuracy %, both readers and the re
 | --- | --- | ---: | ---: | ---: | ---: |
 | gpqa_diamond | stock − PLE | — | — | 30.8 | — |
 | gpqa_diamond | stock, QSA budget 8,192 | — | — | 84.8 | — |
+| mmlu_pro_500 | stock, QSA budget 8,192 | — | — | 80.8 | — |
+| aime_2024_official | stock, QSA budget 8,192 | — | — | 93.3 | — |
+| aime_2025_official | stock, QSA budget 8,192 | — | — | 100.0 | — |
 
 ### Decode cost and kernel-time breakdown at batch 1
 
@@ -531,6 +583,9 @@ Switch verification before the runs (`bench/ablation_smoke.py`, 2026-12-05T16:03
 
 * `gpqa_diamond` / `abl_nople`: **regex score only** -- the LLM-read grade (`gpqa_diamond_abl_nople.llm_summary.json`) is missing
 * `gpqa_diamond` / `abl_qsa8k`: **regex score only** -- the LLM-read grade (`gpqa_diamond_abl_qsa8k.llm_summary.json`) is missing
+* `aime_2024_official` / `abl_qsa8k`: **regex score only** -- the LLM-read grade (`aime_2024_official_abl_qsa8k.llm_summary.json`) is missing
+* `aime_2025_official` / `abl_qsa8k`: **regex score only** -- the LLM-read grade (`aime_2025_official_abl_qsa8k.llm_summary.json`) is missing
+* `mmlu_pro_500` / `abl_qsa8k`: **regex score only** -- the LLM-read grade (`mmlu_pro_500_abl_qsa8k.llm_summary.json`) is missing
 * second grader (GPT-5.4 (low)): HealthBench summary for `abl_nople` missing (`/dev/shm/bench/adapter_study/healthbench_gpt54low/healthbench_pro_abl_nople.summary.json`)
 * second grader (GPT-5.4 (low)): `gpqa_diamond` / `abl_nople` extraction summary missing (`/dev/shm/bench/adapter_study/abl_nople/gpqa_diamond_gpt54low/gpqa_diamond_abl_nople.llm_summary.json`)
 * second grader (GPT-5.4 (low)): `mmlu_pro_500` / `abl_nople` extraction summary missing (`/dev/shm/bench/adapter_study/abl_nople/ref_suites_gpt54low/mmlu_pro_500_abl_nople.llm_summary.json`)
@@ -542,10 +597,285 @@ Switch verification before the runs (`bench/ablation_smoke.py`, 2026-12-05T16:03
 * second grader (GPT-5.4 (low)): `aime_2024_official` / `abl_qsa8k` extraction summary missing (`/dev/shm/bench/adapter_study/abl_qsa8k/ref_suites_gpt54low/aime_2024_official_abl_qsa8k.llm_summary.json`)
 * second grader (GPT-5.4 (low)): `aime_2025_official` / `abl_qsa8k` extraction summary missing (`/dev/shm/bench/adapter_study/abl_qsa8k/ref_suites_gpt54low/aime_2025_official_abl_qsa8k.llm_summary.json`)
 
+## FP8 serving pass (every arm served from the official FP8 checkpoint with the same adapters)
+
+Author's instruction of 2026-12-05 (≈ 21:40 UTC): "Can you run everything in fp8 to compare the results" -- "You don't have to train it can you just load the trained ones with fp8?". Every arm of this report is served a second time from the official FP8 checkpoint `Qwen/Qwen4-35B-A3B-FP8` (snapshot `4d35041f…`: FP8 block-quantized weights in 128 × 128 blocks with dynamic FP8 activations and the PLE n-gram table stored in FP8; the embeddings, `lm_head`, the Hyper-Connection mixers, the GatedDeltaNet projections, the shared experts, the routers and the QSA projections stay unquantized) with the **same adapters, prompts, seeds, caps, sampling, engine settings and graders** -- nothing is retrained. The base is the arm option `base=fp8` (tags `<arm>_fp8`), recorded in every summary as `base` / `model_dir` and verified in process (`bench/common.py check_base`: vLLM must have resolved quantization `fp8` from the checkpoint's config and serve that path) and in the AutomationBench serve log (vLLM's engine-init `quantization=fp8`); the PLE table is host-offloaded for both bases. Two readings: the **stock pair** is the quantization's own effect under this protocol; an **adapter pair** is the same adapter under a train/serve mismatch -- every adapter was trained against the BF16 base's activations -- which the parity table below quantifies before the benchmarks. Each FP8 arm is one generation run per benchmark like every other arm, and AutomationBench's sampling is unpaired. Protocol §1 (FP8 serving pass), §7, §8.
+
+| FP8 arm | label | BF16 arm | mode / passes / adapter recorded | switches recorded | base / model recorded | engine evidence (in-process check, serve log) | summaries FP8 / BF16 |
+| --- | --- | --- | --- | --- | --- | --- | ---: |
+| `stock_fp8` | stock (1x) | `stock` | stock/1/none | cd_omega=0, ple=on, qsa_budget=— | fp8 / FP8 snapshot | gpqa: base fp8 verified: quantization=fp8, FP8 snapshot; hb: base fp8 verified: quantization=fp8, FP8 snapshot; ref: base fp8 verified: quantization=fp8, FP8 snapshot | 10 / 12 |
+| `loop_t2_fp8` | 2x | `loop_t2` | looped/2/ckpt_best_alesha_v3.safetensors | cd_omega=0, ple=on, qsa_budget=— | fp8 / FP8 snapshot | gpqa: base fp8 verified: quantization=fp8, FP8 snapshot; hb: base fp8 verified: quantization=fp8, FP8 snapshot; ref: base fp8 verified: quantization=fp8, FP8 snapshot | 1 / 12 |
+| `loop_t3_fp8` | 3x | `loop_t3` | looped/3/ckpt_best_alesha_v3.safetensors | cd_omega=0, ple=on, qsa_budget=— | fp8 / FP8 snapshot | gpqa: base fp8 verified: quantization=fp8, FP8 snapshot; hb: base fp8 verified: quantization=fp8, FP8 snapshot; ref: base fp8 verified: quantization=fp8, FP8 snapshot | 1 / 12 |
+| `glm_t2_fp8` | 2x GLM-style | `glm_t2` | looped/2/ckpt_best_alesha_v3.safetensors | cd_omega=0, ple=on, qsa_budget=— | fp8 / FP8 snapshot | gpqa: base fp8 verified: quantization=fp8, FP8 snapshot; hb: base fp8 verified: quantization=fp8, FP8 snapshot; ref: base fp8 verified: quantization=fp8, FP8 snapshot | 2 / 12 |
+| `loopcd_t2_fp8` | 2x + LoopCD | `loopcd_t2` | — | — | — | gpqa: base fp8 verified: quantization=fp8, FP8 snapshot | 0 / 12 |
+| `loopcd_t3_fp8` | 3x + LoopCD | `loopcd_t3` | — | — | — | — | 0 / 12 |
+| `abl_nople_fp8` | stock − PLE | `abl_nople` | — | — | — | — | 0 / 2 |
+| `abl_qsa8k_fp8` | stock, QSA 8,192 | `abl_qsa8k` | — | — | — | — | 0 / 11 |
+
+Accuracy / score (%), pinned grader where one is involved, each arm on the BF16 snapshot and on the FP8 checkpoint; flags as in the full-protocol table.
+
+Main arms:
+
+| benchmark | stock (1x) BF16 | stock (1x) FP8 | Δ FP8−BF16 | 2x BF16 | 2x FP8 | Δ FP8−BF16 | 3x BF16 | 3x FP8 | Δ FP8−BF16 |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| GPQA Diamond | 82.3 | 82.8 | +0.5 | 84.3 | 86.9 (regex) | +2.5 | 85.3 | 84.8 (regex) | -0.5 |
+| HealthBench Professional † | 61.3 | — | — | 61.4 | — | — | 62.3 | — | — |
+| AutomationBench (public) ‡ | 53.0 | — | — | 51.2 | — | — | 50.5 | — | — |
+| HumanEval+ (direct) | 78.7 | 79.9 | +1.2 | 78.0 | — | — | 77.4 | — | — |
+| MBPP+ (direct) | 77.8 | 77.8 | +0.0 | 76.7 | — | — | 77.2 | — | — |
+| HumanEval+ (think) | 78.7 | 81.1 | +2.4 | 78.7 | — | — | 80.5 | — | — |
+| MBPP+ (think) | 82.0 | 81.5 | -0.5 | 81.0 | — | — | 82.8 | — | — |
+| HumanEvalFix (think) | 97.0 | 98.8 | +1.8 | 99.4 | — | — | 97.6 | — | — |
+| MMLU-Pro (500) | 81.2 | 83.0 | +1.8 | 81.8 | — | — | 81.8 | — | — |
+| LiveCodeBench v6 | 68.0 | 68.6 | +0.6 | 70.3 | — | — | 64.6 | — | — |
+| AIME 2024 | 93.3 | 93.3 | +0.0 | 96.7 | — | — | 93.3 | — | — |
+| AIME 2025 | 96.7 | 96.7 | +0.0 | 90.0 | — | — | 96.7 | — | — |
+
+GLM-style and LoopCD arms:
+
+| benchmark | 2x GLM-style BF16 | 2x GLM-style FP8 | Δ FP8−BF16 | 2x + LoopCD BF16 | 2x + LoopCD FP8 | Δ FP8−BF16 | 3x + LoopCD BF16 | 3x + LoopCD FP8 | Δ FP8−BF16 |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| GPQA Diamond | 81.8 | 87.4 (regex) | +5.6 | 83.8 | — | — | 84.3 | — | — |
+| HealthBench Professional † | 61.3 | 61.8 | +0.5 | 61.3 | — | — | 60.8 | — | — |
+| AutomationBench (public) ‡ | 50.8 | — | — | 51.5 | — | — | 49.0 | — | — |
+| HumanEval+ (direct) | 77.4 | — | — | 78.0 | — | — | 77.4 | — | — |
+| MBPP+ (direct) | 77.0 | — | — | 77.5 | — | — | 76.5 | — | — |
+| HumanEval+ (think) | 78.7 | — | — | 75.6 | — | — | 78.0 | — | — |
+| MBPP+ (think) | 82.0 | — | — | 81.2 | — | — | 83.6 | — | — |
+| HumanEvalFix (think) | 95.7 | — | — | 96.3 | — | — | 97.6 | — | — |
+| MMLU-Pro (500) | 81.8 | — | — | 81.8 | — | — | 81.8 | — | — |
+| LiveCodeBench v6 | 66.9 | — | — | 61.1 | — | — | 68.0 | — | — |
+| AIME 2024 | 93.3 | — | — | 93.3 | — | — | 96.7 | — | — |
+| AIME 2025 | 93.3 | — | — | 96.7 | — | — | 93.3 | — | — |
+
+Rapid-MLX lesions:
+
+| benchmark | stock − PLE BF16 | stock − PLE FP8 | Δ FP8−BF16 | stock, QSA 8,192 BF16 | stock, QSA 8,192 FP8 | Δ FP8−BF16 |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| GPQA Diamond | 30.8 (regex) | — | — | 84.8 (regex) | — | — |
+| HealthBench Professional † | 11.0 | — | — | 60.6 | — | — |
+| AutomationBench (public) ‡ | — | — | — | — | — | — |
+| HumanEval+ (direct) | — | — | — | 78.0 | — | — |
+| MBPP+ (direct) | — | — | — | 77.8 | — | — |
+| HumanEval+ (think) | — | — | — | 79.3 | — | — |
+| MBPP+ (think) | — | — | — | 81.2 | — | — |
+| HumanEvalFix (think) | — | — | — | 96.3 | — | — |
+| MMLU-Pro (500) | — | — | — | 80.8 (regex) | — | — |
+| LiveCodeBench v6 | — | — | — | 64.0 | — | — |
+| AIME 2024 | — | — | — | 93.3 (regex) | — | — |
+| AIME 2025 | — | — | — | 100.0 (regex) | — | — |
+
+Mean Δ FP8−BF16 per arm (percentage points, benchmarks with both runs): stock (1x): +0.78 over 10 benchmarks (range -0.5 … +2.4); 2x: +2.53 over 1 benchmarks (range +2.5 … +2.5); 3x: -0.50 over 1 benchmarks (range -0.5 … -0.5); 2x GLM-style: +3.02 over 2 benchmarks (range +0.5 … +5.6).
+
+
+The question the pass answers for the adapters -- does each arm's gain over stock hold when both are served in FP8 (percentage points, each base's own stock as the reference):
+
+| benchmark | Δ 2x−stock BF16 | FP8 | Δ 3x−stock BF16 | FP8 | Δ GLM−stock BF16 | FP8 | Δ 2x+CD−stock BF16 | FP8 | Δ 3x+CD−stock BF16 | FP8 |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| GPQA Diamond | +2.0 | +4.0 | +3.0 | +2.0 | -0.5 | +4.5 | +1.5 | — | +2.0 | — |
+| HealthBench Professional † | +0.1 | — | +1.0 | — | -0.0 | — | +0.0 | — | -0.5 | — |
+| AutomationBench (public) ‡ | -1.8 | — | -2.5 | — | -2.2 | — | -1.5 | — | -4.0 | — |
+| HumanEval+ (direct) | -0.6 | — | -1.2 | — | -1.2 | — | -0.6 | — | -1.2 | — |
+| MBPP+ (direct) | -1.1 | — | -0.5 | — | -0.8 | — | -0.3 | — | -1.3 | — |
+| HumanEval+ (think) | +0.0 | — | +1.8 | — | +0.0 | — | -3.0 | — | -0.6 | — |
+| MBPP+ (think) | -1.1 | — | +0.8 | — | +0.0 | — | -0.8 | — | +1.6 | — |
+| HumanEvalFix (think) | +2.4 | — | +0.6 | — | -1.2 | — | -0.6 | — | +0.6 | — |
+| MMLU-Pro (500) | +0.6 | — | +0.6 | — | +0.6 | — | +0.6 | — | +0.6 | — |
+| LiveCodeBench v6 | +2.3 | — | -3.4 | — | -1.1 | — | -6.9 | — | +0.0 | — |
+| AIME 2024 | +3.3 | — | +0.0 | — | +0.0 | — | +0.0 | — | +3.3 | — |
+| AIME 2025 | -6.7 | — | +0.0 | — | -3.3 | — | +0.0 | — | -3.3 | — |
+
+Mean new tokens per item / answers cut by the length cap (AutomationBench: tasks aborted), main arms, BF16 and FP8:
+
+| benchmark | stock BF16 | stock FP8 | 2x BF16 | 2x FP8 | 3x BF16 | 3x FP8 |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| GPQA Diamond | 6,635 / 20 | 6,387 / 18 | 6,009 / 16 | 5,669 / 13 | 6,462 / 16 | 5,325 / 13 |
+| HealthBench Professional † | 4,283 / 5 | — | 4,162 / 4 | — | 4,180 / 2 | — |
+| AutomationBench (public) ‡ | 9,079 / 1 | — | 9,038 / 2 | — | 8,934 / 1 | — |
+| HumanEval+ (direct) | 203 / 0 | 205 / 0 | 208 / 0 | — | 208 / 0 | — |
+| MBPP+ (direct) | 140 / 3 | 144 / 3 | 133 / 2 | — | 138 / 3 | — |
+| HumanEval+ (think) | 694 / 0 | 862 / 0 | 600 / 0 | — | 820 / 0 | — |
+| MBPP+ (think) | 1,235 / 2 | 1,006 / 1 | 1,236 / 2 | — | 1,221 / 5 | — |
+| HumanEvalFix (think) | 551 / 0 | 651 / 0 | 641 / 0 | — | 642 / 0 | — |
+| MMLU-Pro (500) | 2,206 / 9 | 1,930 / 6 | 2,134 / 9 | — | 2,165 / 7 | — |
+| LiveCodeBench v6 | 21,547 / 32 | 21,454 / 31 | 21,105 / 29 | — | 21,498 / 31 | — |
+| AIME 2024 | 10,078 / 2 | 10,075 / 2 | 8,975 / 1 | — | 9,661 / 2 | — |
+| AIME 2025 | 9,561 / 1 | 13,030 / 1 | 10,151 / 1 | — | 9,116 / 1 | — |
+
+HealthBench Professional (%) under both graders, BF16 → FP8:
+
+| arm | DeepSeek V4.1 Flash: BF16 | DeepSeek V4.1 Flash: FP8 | Δ | GPT-5.4 low: BF16 | GPT-5.4 low: FP8 | Δ |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| stock (1x) | 61.3 | — | — | 60.5 | — | — |
+| 2x | 61.4 | — | — | 59.5 | — | — |
+| 3x | 62.3 | — | — | 61.4 | — | — |
+| 2x GLM-style | 61.3 | 61.8 | +0.5 | 60.6 | — | — |
+| 2x + LoopCD | 61.3 | — | — | 60.8 | — | — |
+| 3x + LoopCD | 60.8 | — | — | 59.8 | — | — |
+| stock − PLE | 11.0 | — | — | — | — | — |
+| stock, QSA 8,192 | 60.6 | — | — | — | — | — |
+
+Final-answer extraction for the FP8 arms (accuracy %, both readers and the regex scorer):
+
+| suite | arm | DeepSeek V4.1 Flash acc | GPT-5.4 low acc | regex acc | primary vs regex |
+| --- | --- | ---: | ---: | ---: | ---: |
+| gpqa_diamond | stock (1x) | 82.8 | — | 85.3 | 193/198 |
+| gpqa_diamond | 2x | — | — | 86.9 | — |
+| gpqa_diamond | 3x | — | — | 84.8 | — |
+| gpqa_diamond | 2x GLM-style | — | — | 87.4 | — |
+| mmlu_pro_500 | stock (1x) | 83.0 | — | 83.6 | 497/500 |
+| aime_2024_official | stock (1x) | 93.3 | — | 93.3 | 30/30 |
+| aime_2025_official | stock (1x) | 96.7 | — | 96.7 | 30/30 |
+
+### Parity under FP8: the BF16-trained adapters on FP8 weights
+
+Teacher-forced NLL (nats/token) of the trainer's 48 held-out `val` rows (`scripts/study/parity.sh BASE=fp8`: the trainer's own BF16 figure, then vLLM on the BF16 snapshot and on the FP8 checkpoint, for the stock engine and for the adapter at its depth). The adapter's FP8 column against the trainer column is the train/serve mismatch; the loop gain is stock minus adapter under each base (positive = the adapter lowers the NLL); the last two columns are the largest per-item deviation from the trainer's figure.
+
+| adapter | depth | tokens | trainer (BF16) | stock vLLM BF16 | stock vLLM FP8 | Δ stock | adapter vLLM BF16 | adapter vLLM FP8 | Δ adapter | loop gain BF16 | loop gain FP8 | max |Δ| item BF16 | max |Δ| item FP8 |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| looped T=2 (`loop_t2`) | 2 | 62,780 | 0.15789 | 0.16544 | 0.16859 | +0.00315 | 0.15747 | 0.16064 | +0.00317 | +0.00797 | +0.00795 | 0.00808 | 0.01894 |
+
+FP8 parity not run (yet) for: looped T=3 (`loop_t3`), GLM-style T=2 (`glm_t2`).
+
+### Decode cost at batch 1 on the FP8 checkpoint
+
+Not run yet: no `decode_profile_*.json` of these rows under `/dev/shm/bench/adapter_study/decode_profile` (`scripts/study/fp8_arm.sh profile`).
+
+### FP8 pass completeness and protocol checks
+
+* `gpqa_diamond` / `glm_t2_fp8`: **regex score only** -- the LLM-read grade (`gpqa_diamond_glm_t2_fp8.llm_summary.json`) is missing
+* `gpqa_diamond` / `loop_t2_fp8`: **regex score only** -- the LLM-read grade (`gpqa_diamond_loop_t2_fp8.llm_summary.json`) is missing
+* `gpqa_diamond` / `loop_t3_fp8`: **regex score only** -- the LLM-read grade (`gpqa_diamond_loop_t3_fp8.llm_summary.json`) is missing
+* second grader (GPT-5.4 (low)): HealthBench summary for `stock_fp8` missing (`/dev/shm/bench/adapter_study/healthbench_gpt54low/healthbench_pro_stock_fp8.summary.json`)
+* second grader (GPT-5.4 (low)): `gpqa_diamond` / `stock_fp8` extraction summary missing (`/dev/shm/bench/adapter_study/stock_fp8/gpqa_diamond_gpt54low/gpqa_diamond_stock_fp8.llm_summary.json`)
+* second grader (GPT-5.4 (low)): `mmlu_pro_500` / `stock_fp8` extraction summary missing (`/dev/shm/bench/adapter_study/stock_fp8/ref_suites_gpt54low/mmlu_pro_500_stock_fp8.llm_summary.json`)
+* second grader (GPT-5.4 (low)): `aime_2024_official` / `stock_fp8` extraction summary missing (`/dev/shm/bench/adapter_study/stock_fp8/ref_suites_gpt54low/aime_2024_official_stock_fp8.llm_summary.json`)
+* second grader (GPT-5.4 (low)): `aime_2025_official` / `stock_fp8` extraction summary missing (`/dev/shm/bench/adapter_study/stock_fp8/ref_suites_gpt54low/aime_2025_official_stock_fp8.llm_summary.json`)
+* second grader (GPT-5.4 (low)): HealthBench summary for `loop_t2_fp8` missing (`/dev/shm/bench/adapter_study/healthbench_gpt54low/healthbench_pro_loop_t2_fp8.summary.json`)
+* second grader (GPT-5.4 (low)): `gpqa_diamond` / `loop_t2_fp8` extraction summary missing (`/dev/shm/bench/adapter_study/loop_t2_fp8/gpqa_diamond_gpt54low/gpqa_diamond_loop_t2_fp8.llm_summary.json`)
+* second grader (GPT-5.4 (low)): `mmlu_pro_500` / `loop_t2_fp8` extraction summary missing (`/dev/shm/bench/adapter_study/loop_t2_fp8/ref_suites_gpt54low/mmlu_pro_500_loop_t2_fp8.llm_summary.json`)
+* second grader (GPT-5.4 (low)): `aime_2024_official` / `loop_t2_fp8` extraction summary missing (`/dev/shm/bench/adapter_study/loop_t2_fp8/ref_suites_gpt54low/aime_2024_official_loop_t2_fp8.llm_summary.json`)
+* second grader (GPT-5.4 (low)): `aime_2025_official` / `loop_t2_fp8` extraction summary missing (`/dev/shm/bench/adapter_study/loop_t2_fp8/ref_suites_gpt54low/aime_2025_official_loop_t2_fp8.llm_summary.json`)
+* second grader (GPT-5.4 (low)): HealthBench summary for `loop_t3_fp8` missing (`/dev/shm/bench/adapter_study/healthbench_gpt54low/healthbench_pro_loop_t3_fp8.summary.json`)
+* second grader (GPT-5.4 (low)): `gpqa_diamond` / `loop_t3_fp8` extraction summary missing (`/dev/shm/bench/adapter_study/loop_t3_fp8/gpqa_diamond_gpt54low/gpqa_diamond_loop_t3_fp8.llm_summary.json`)
+* second grader (GPT-5.4 (low)): `mmlu_pro_500` / `loop_t3_fp8` extraction summary missing (`/dev/shm/bench/adapter_study/loop_t3_fp8/ref_suites_gpt54low/mmlu_pro_500_loop_t3_fp8.llm_summary.json`)
+* second grader (GPT-5.4 (low)): `aime_2024_official` / `loop_t3_fp8` extraction summary missing (`/dev/shm/bench/adapter_study/loop_t3_fp8/ref_suites_gpt54low/aime_2024_official_loop_t3_fp8.llm_summary.json`)
+* second grader (GPT-5.4 (low)): `aime_2025_official` / `loop_t3_fp8` extraction summary missing (`/dev/shm/bench/adapter_study/loop_t3_fp8/ref_suites_gpt54low/aime_2025_official_loop_t3_fp8.llm_summary.json`)
+* second grader (GPT-5.4 (low)): HealthBench summary for `glm_t2_fp8` missing (`/dev/shm/bench/adapter_study/healthbench_gpt54low/healthbench_pro_glm_t2_fp8.summary.json`)
+* second grader (GPT-5.4 (low)): `gpqa_diamond` / `glm_t2_fp8` extraction summary missing (`/dev/shm/bench/adapter_study/glm_t2_fp8/gpqa_diamond_gpt54low/gpqa_diamond_glm_t2_fp8.llm_summary.json`)
+* second grader (GPT-5.4 (low)): `mmlu_pro_500` / `glm_t2_fp8` extraction summary missing (`/dev/shm/bench/adapter_study/glm_t2_fp8/ref_suites_gpt54low/mmlu_pro_500_glm_t2_fp8.llm_summary.json`)
+* second grader (GPT-5.4 (low)): `aime_2024_official` / `glm_t2_fp8` extraction summary missing (`/dev/shm/bench/adapter_study/glm_t2_fp8/ref_suites_gpt54low/aime_2024_official_glm_t2_fp8.llm_summary.json`)
+* second grader (GPT-5.4 (low)): `aime_2025_official` / `glm_t2_fp8` extraction summary missing (`/dev/shm/bench/adapter_study/glm_t2_fp8/ref_suites_gpt54low/aime_2025_official_glm_t2_fp8.llm_summary.json`)
+* second grader (GPT-5.4 (low)): HealthBench summary for `loopcd_t2_fp8` missing (`/dev/shm/bench/adapter_study/healthbench_gpt54low/healthbench_pro_loopcd_t2_fp8.summary.json`)
+* second grader (GPT-5.4 (low)): `gpqa_diamond` / `loopcd_t2_fp8` extraction summary missing (`/dev/shm/bench/adapter_study/loopcd_t2_fp8/gpqa_diamond_gpt54low/gpqa_diamond_loopcd_t2_fp8.llm_summary.json`)
+* second grader (GPT-5.4 (low)): `mmlu_pro_500` / `loopcd_t2_fp8` extraction summary missing (`/dev/shm/bench/adapter_study/loopcd_t2_fp8/ref_suites_gpt54low/mmlu_pro_500_loopcd_t2_fp8.llm_summary.json`)
+* second grader (GPT-5.4 (low)): `aime_2024_official` / `loopcd_t2_fp8` extraction summary missing (`/dev/shm/bench/adapter_study/loopcd_t2_fp8/ref_suites_gpt54low/aime_2024_official_loopcd_t2_fp8.llm_summary.json`)
+* second grader (GPT-5.4 (low)): `aime_2025_official` / `loopcd_t2_fp8` extraction summary missing (`/dev/shm/bench/adapter_study/loopcd_t2_fp8/ref_suites_gpt54low/aime_2025_official_loopcd_t2_fp8.llm_summary.json`)
+* second grader (GPT-5.4 (low)): HealthBench summary for `loopcd_t3_fp8` missing (`/dev/shm/bench/adapter_study/healthbench_gpt54low/healthbench_pro_loopcd_t3_fp8.summary.json`)
+* second grader (GPT-5.4 (low)): `gpqa_diamond` / `loopcd_t3_fp8` extraction summary missing (`/dev/shm/bench/adapter_study/loopcd_t3_fp8/gpqa_diamond_gpt54low/gpqa_diamond_loopcd_t3_fp8.llm_summary.json`)
+* second grader (GPT-5.4 (low)): `mmlu_pro_500` / `loopcd_t3_fp8` extraction summary missing (`/dev/shm/bench/adapter_study/loopcd_t3_fp8/ref_suites_gpt54low/mmlu_pro_500_loopcd_t3_fp8.llm_summary.json`)
+* second grader (GPT-5.4 (low)): `aime_2024_official` / `loopcd_t3_fp8` extraction summary missing (`/dev/shm/bench/adapter_study/loopcd_t3_fp8/ref_suites_gpt54low/aime_2024_official_loopcd_t3_fp8.llm_summary.json`)
+* second grader (GPT-5.4 (low)): `aime_2025_official` / `loopcd_t3_fp8` extraction summary missing (`/dev/shm/bench/adapter_study/loopcd_t3_fp8/ref_suites_gpt54low/aime_2025_official_loopcd_t3_fp8.llm_summary.json`)
+* second grader (GPT-5.4 (low)): HealthBench summary for `abl_nople_fp8` missing (`/dev/shm/bench/adapter_study/healthbench_gpt54low/healthbench_pro_abl_nople_fp8.summary.json`)
+* second grader (GPT-5.4 (low)): `gpqa_diamond` / `abl_nople_fp8` extraction summary missing (`/dev/shm/bench/adapter_study/abl_nople_fp8/gpqa_diamond_gpt54low/gpqa_diamond_abl_nople_fp8.llm_summary.json`)
+* second grader (GPT-5.4 (low)): `mmlu_pro_500` / `abl_nople_fp8` extraction summary missing (`/dev/shm/bench/adapter_study/abl_nople_fp8/ref_suites_gpt54low/mmlu_pro_500_abl_nople_fp8.llm_summary.json`)
+* second grader (GPT-5.4 (low)): `aime_2024_official` / `abl_nople_fp8` extraction summary missing (`/dev/shm/bench/adapter_study/abl_nople_fp8/ref_suites_gpt54low/aime_2024_official_abl_nople_fp8.llm_summary.json`)
+* second grader (GPT-5.4 (low)): `aime_2025_official` / `abl_nople_fp8` extraction summary missing (`/dev/shm/bench/adapter_study/abl_nople_fp8/ref_suites_gpt54low/aime_2025_official_abl_nople_fp8.llm_summary.json`)
+* second grader (GPT-5.4 (low)): HealthBench summary for `abl_qsa8k_fp8` missing (`/dev/shm/bench/adapter_study/healthbench_gpt54low/healthbench_pro_abl_qsa8k_fp8.summary.json`)
+* second grader (GPT-5.4 (low)): `gpqa_diamond` / `abl_qsa8k_fp8` extraction summary missing (`/dev/shm/bench/adapter_study/abl_qsa8k_fp8/gpqa_diamond_gpt54low/gpqa_diamond_abl_qsa8k_fp8.llm_summary.json`)
+* second grader (GPT-5.4 (low)): `mmlu_pro_500` / `abl_qsa8k_fp8` extraction summary missing (`/dev/shm/bench/adapter_study/abl_qsa8k_fp8/ref_suites_gpt54low/mmlu_pro_500_abl_qsa8k_fp8.llm_summary.json`)
+* second grader (GPT-5.4 (low)): `aime_2024_official` / `abl_qsa8k_fp8` extraction summary missing (`/dev/shm/bench/adapter_study/abl_qsa8k_fp8/ref_suites_gpt54low/aime_2024_official_abl_qsa8k_fp8.llm_summary.json`)
+* second grader (GPT-5.4 (low)): `aime_2025_official` / `abl_qsa8k_fp8` extraction summary missing (`/dev/shm/bench/adapter_study/abl_qsa8k_fp8/ref_suites_gpt54low/aime_2025_official_abl_qsa8k_fp8.llm_summary.json`)
+
+## Strict scoring: every reference-suite output under a 28,672-token budget, stop-only, and the two fixed LiveCodeBench subsets
+
+The strict rule (`bench/strict_rule.py`): a completion counts only if the suite's own grader accepted it, it stopped by itself and it used at most 28,672 new tokens. This study's own protocol allows 65,536 new tokens on LiveCodeBench and AIME and 32,768 on HumanEvalFix and reads AIME's final answer with an LLM grader, so the two numbers of a cell below differ by what the fixed budget discards. LiveCodeBench v6 is also scored on two fixed subsets of its 175 problems: a seeded stratified draw of 60 (15 easy / 18 medium / 27 hard) and the vendored harness's fixed list of 33 hard problems (8 medium / 25 hard). The re-scoring (`scripts/study/rescore_strict.py`, launcher `scripts/study/strict_rescore.sh`) is read-only over the per-item records; only the rule and the subsets change -- temperature (1.0), prompts, precision and adapters stay this study's. The published headline table above is drawn from the same JSONs.
+
+
+**BF16 arms.**
+
+Correct answers at this study's cap → under the strict rule (28,672 new tokens, stop-only):
+
+| suite (n) | stock (1x) | 2x | 3x | 2x + LoopCD | 3x + LoopCD | 2x GLM-style |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| LiveCodeBench v6 (175) | 119 → 100 (−19) | 123 → 103 (−20) | 113 → 98 (−15) | 107 → 94 (−13) | 119 → 100 (−19) | 117 → 98 (−19) |
+| AIME 2024 (30) | 28 → 28 | 29 → 28 (−1) | 29 → 28 (−1) | 28 → 28 | 29 → 28 (−1) | 28 → 26 (−2) |
+| AIME 2025 (30) | 29 → 29 | 27 → 25 (−2) | 29 → 28 (−1) | 29 → 25 (−4) | 29 → 25 (−4) | 28 → 25 (−3) |
+| HumanEval+ think (164) | 129 → 129 | 129 → 129 | 132 → 132 | 124 → 124 | 128 → 128 | 129 → 129 |
+| MBPP+ think (378) | 310 → 310 | 306 → 306 | 313 → 313 | 307 → 307 | 316 → 316 | 310 → 310 |
+| HumanEvalFix (164) | 159 → 159 | 163 → 163 | 160 → 160 | 158 → 158 | 160 → 160 | 157 → 157 |
+| MMLU-Pro 500 | 408 → 406 (−2) | 412 → 409 (−3) | 411 → 407 (−4) | 412 → 409 (−3) | 410 → 408 (−2) | 412 → 408 (−4) |
+| HumanEval+ direct (164) | 129 → 129 | 128 → 128 | 127 → 127 | 128 → 128 | 127 → 127 | 127 → 127 |
+| MBPP+ direct (378) | 294 → 293 (−1) | 290 → 289 (−1) | 292 → 292 | 293 → 293 | 289 → 289 | 291 → 291 |
+
+Paired against stock on the same items, wins / losses at this study's cap (and under the strict rule):
+
+| suite (n) | 2x | 3x | 2x + LoopCD | 3x + LoopCD | 2x GLM-style |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| LiveCodeBench v6 (175) | +19 / −15 (strict +15 / −12) | +12 / −18 (strict +10 / −12) | +15 / −27 (strict +14 / −20) | +14 / −14 (strict +14 / −14) | +14 / −16 (strict +10 / −12) |
+| AIME 2024 (30) | +1 / −0 (strict +0 / −0) | +1 / −0 (strict +0 / −0) | +0 / −0 (strict +0 / −0) | +1 / −0 (strict +0 / −0) | +0 / −0 (strict +0 / −2) |
+| AIME 2025 (30) | +0 / −2 (strict +0 / −4) | +0 / −0 (strict +0 / −1) | +0 / −0 (strict +0 / −4) | +1 / −1 (strict +0 / −4) | +0 / −1 (strict +0 / −4) |
+| HumanEval+ think (164) | +5 / −5 (strict +5 / −5) | +7 / −4 (strict +7 / −4) | +3 / −8 (strict +3 / −8) | +6 / −7 (strict +6 / −7) | +4 / −4 (strict +4 / −4) |
+| MBPP+ think (378) | +13 / −17 (strict +13 / −17) | +15 / −12 (strict +15 / −12) | +8 / −11 (strict +8 / −11) | +11 / −5 (strict +11 / −5) | +10 / −10 (strict +10 / −10) |
+| HumanEvalFix (164) | +5 / −1 (strict +5 / −1) | +4 / −3 (strict +4 / −3) | +3 / −4 (strict +3 / −4) | +4 / −3 (strict +4 / −3) | +4 / −6 (strict +4 / −6) |
+| MMLU-Pro 500 | +16 / −12 (strict +15 / −12) | +18 / −15 (strict +17 / −16) | +21 / −17 (strict +19 / −16) | +20 / −18 (strict +20 / −18) | +20 / −16 (strict +17 / −15) |
+| HumanEval+ direct (164) | +2 / −3 (strict +2 / −3) | +0 / −2 (strict +0 / −2) | +1 / −2 (strict +1 / −2) | +0 / −2 (strict +0 / −2) | +0 / −2 (strict +0 / −2) |
+| MBPP+ direct (378) | +7 / −11 (strict +7 / −11) | +9 / −11 (strict +9 / −10) | +10 / −11 (strict +11 / −11) | +6 / −11 (strict +6 / −10) | +12 / −15 (strict +12 / −14) |
+
+**LiveCodeBench v6, stratified 60** (60 of the 175 v6 problems; 15 easy / 18 medium / 27 hard). This study's outputs on exactly these problems:
+
+| arm | correct at 65,536 | correct under the strict rule | > 28,672 tok | truncated at 65,536 | mean tokens | passes easy / medium / hard | paired vs stock |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| stock (1x) | 41 (68.3 %) | 36 (60.0 %) | 17 | 11 | 19,453 | 15 / 14 / 12 | — |
+| 2x | 46 (76.7 %) | 39 (65.0 %) | 15 | 8 | 18,122 | 14 / 14 / 18 | +7 / −2 (strict +6 / −3) |
+| 3x | 42 (70.0 %) | 36 (60.0 %) | 17 | 9 | 18,817 | 13 / 15 / 14 | +4 / −3 (strict +3 / −3) |
+| 2x + LoopCD | 39 (65.0 %) | 35 (58.3 %) | 15 | 9 | 19,629 | 14 / 14 / 11 | +6 / −8 (strict +6 / −7) |
+| 3x + LoopCD | 41 (68.3 %) | 35 (58.3 %) | 16 | 8 | 18,968 | 13 / 14 / 14 | +5 / −5 (strict +5 / −6) |
+| 2x GLM-style | 44 (73.3 %) | 37 (61.7 %) | 18 | 11 | 21,217 | 14 / 14 / 16 | +6 / −3 (strict +4 / −3) |
+
+**LiveCodeBench v6, hard 33** (33 of the 175 v6 problems; 0 easy / 8 medium / 25 hard). This study's outputs on exactly these problems:
+
+| arm | correct at 65,536 | correct under the strict rule | > 28,672 tok | truncated at 65,536 | mean tokens | passes easy / medium / hard | paired vs stock |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| stock (1x) | 12 (36.4 %) | 11 (33.3 %) | 19 | 17 | 39,491 | 0 / 7 / 5 | — |
+| 2x | 19 (57.6 %) | 14 (42.4 %) | 19 | 14 | 39,452 | 0 / 8 / 11 | +8 / −1 (strict +3 / −0) |
+| 3x | 15 (45.5 %) | 12 (36.4 %) | 20 | 15 | 38,689 | 0 / 8 / 7 | +4 / −1 (strict +1 / −0) |
+| 2x + LoopCD | 13 (39.4 %) | 11 (33.3 %) | 19 | 15 | 38,956 | 0 / 7 / 6 | +4 / −3 (strict +2 / −2) |
+| 3x + LoopCD | 16 (48.5 %) | 10 (30.3 %) | 20 | 12 | 38,134 | 0 / 7 / 9 | +6 / −2 (strict +1 / −2) |
+| 2x GLM-style | 14 (42.4 %) | 13 (39.4 %) | 19 | 18 | 40,248 | 0 / 8 / 6 | +4 / −2 (strict +3 / −1) |
+
+**FP8 arms (the same adapters served on the official FP8 checkpoint).**
+
+Correct answers at this study's cap → under the strict rule (28,672 new tokens, stop-only):
+
+| suite (n) | stock (1x) |
+| --- | ---: |
+| LiveCodeBench v6 (175) | 120 → 108 (−12) |
+| AIME 2024 (30) | 28 → 28 |
+| AIME 2025 (30) | 29 → 26 (−3) |
+| HumanEval+ think (164) | 133 → 133 |
+| MBPP+ think (378) | 308 → 308 |
+| HumanEvalFix (164) | 162 → 162 |
+| MMLU-Pro 500 | 418 → 415 (−3) |
+| HumanEval+ direct (164) | 131 → 131 |
+| MBPP+ direct (378) | 294 → 293 (−1) |
+
+**LiveCodeBench v6, stratified 60** (60 of the 175 v6 problems; 15 easy / 18 medium / 27 hard). This study's outputs on exactly these problems:
+
+| arm | correct at 65,536 | correct under the strict rule | > 28,672 tok | truncated at 65,536 | mean tokens | passes easy / medium / hard | paired vs stock |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| stock (1x) | 41 (68.3 %) | 38 (63.3 %) | 14 | 9 | 19,025 | 14 / 13 / 14 | — |
+
+**LiveCodeBench v6, hard 33** (33 of the 175 v6 problems; 0 easy / 8 medium / 25 hard). This study's outputs on exactly these problems:
+
+| arm | correct at 65,536 | correct under the strict rule | > 28,672 tok | truncated at 65,536 | mean tokens | passes easy / medium / hard | paired vs stock |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| stock (1x) | 13 (39.4 %) | 11 (33.3 %) | 19 | 14 | 39,646 | 0 / 7 / 6 | — |
+
 ## Protocol
 
 * Sampling follows the Qwen4-35B-A3B model card: thinking mode temperature 1.0 / top_p 0.95 / top_k 20; direct (non-thinking) mode temperature 0.7 / top_p 0.80 / top_k 20 / presence 1.5; reference suites use the vendored suite's own temperature (greedy for direct suites). Caps: GPQA 32,768 new tokens; HealthBench 16,384; reference thinking suites 32,768 (HumanEval+/MBPP+ think, HumanEvalFix, MMLU-Pro) or 65,536 (LiveCodeBench, AIME); direct suites 2,048; AutomationBench 65,536-token context, no per-turn cap.
-* Engine (identical for every arm): vLLM `qwen4` build, BF16 weights, one GPU, `compilation_config={mode:0, cudagraph_mode:FULL_DECODE_ONLY}`, `gdn_prefill_backend=triton`, FP8 indexer KV, PLE n-gram table on host/disk, no prefix caching, seed 0; the OpenAI server runs with `--tokenizer-mode qwen4` for every arm. The loop arms load the vendored `LoopedQwen4MoeForCausalLM` plugin (upstream 33bc0da) (`VLLM_LOOPED_CKPT`, `VLLM_LOOPED_NUM_PASSES`, `VLLM_LOOPED_CD_OMEGA=0.0`; the LoopCD arms start with the arm's omega and `VLLM_LOOPED_CD_REF=first` and set omega per batch, thinking-mode generation only; the GLM-style arm's checkpoint switches the plugin to its `residual_refine` mode through the sidecar, omega 0.0); the stock arm runs vLLM's own Qwen4 classes. The ablation arms run the stock classes with the vendored plugin's env-guarded `qwen4_ablation` switches (`VLLM_QWEN4_ABLATE_PLE=1`; `hf_overrides text_config.indexer_budget` verified through `VLLM_QWEN4_QSA_BUDGET`), bit-exact stock when unset.
+* Engine (identical for every arm): vLLM `qwen4` build, BF16 weights (the FP8 serving pass: the official FP8 checkpoint, every other setting identical), one GPU, `compilation_config={mode:0, cudagraph_mode:FULL_DECODE_ONLY}`, `gdn_prefill_backend=triton`, FP8 indexer KV, PLE n-gram table on host/disk, no prefix caching, seed 0; the OpenAI server runs with `--tokenizer-mode qwen4` for every arm. The loop arms load the vendored `LoopedQwen4MoeForCausalLM` plugin (upstream 33bc0da) (`VLLM_LOOPED_CKPT`, `VLLM_LOOPED_NUM_PASSES`, `VLLM_LOOPED_CD_OMEGA=0.0`; the LoopCD arms start with the arm's omega and `VLLM_LOOPED_CD_REF=first` and set omega per batch, thinking-mode generation only; the GLM-style arm's checkpoint switches the plugin to its `residual_refine` mode through the sidecar, omega 0.0); the stock arm runs vLLM's own Qwen4 classes. The ablation arms run the stock classes with the vendored plugin's env-guarded `qwen4_ablation` switches (`VLLM_QWEN4_ABLATE_PLE=1`; `hf_overrides text_config.indexer_budget` verified through `VLLM_QWEN4_QSA_BUDGET`), bit-exact stock when unset.
 * LLM grading: `deepseek/deepseek-v4.1-flash-1017` via OpenRouter, provider pinned to Google, `reasoning_effort=max` (the highest level), endpoint-default sampling, a deterministic seed per call, every call logged with response id, usage and cost; the key is handed to processes on stdin and never enters the grader sandbox. No verdict anywhere in this study comes from Qwen4, and no model other than the stock Qwen4-35B-A3B itself produced training data (self-distillation).
 * Code grading (reference suites) and the distillation's execution verification run as the unprivileged `grader` user; every generated-code interpreter is capped at 4 GiB address space, 30 s CPU, 64 MiB files, one BLAS/OpenMP thread (`scripts/as_grader.sh`, `scripts/sandbox_sitecustomize.py`).
 * Nothing in the recipe, the sampling or the caps differs between arms; each arm is one topology in its own engine.

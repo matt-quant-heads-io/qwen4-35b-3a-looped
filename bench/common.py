@@ -18,7 +18,7 @@ bench/automationbench.sh apply the same rules in bash):
   cd_omega=<w>,cd_ref=<first|prev>  inference-time LoopCD-Hidden (arXiv:2610.02185) for a looped arm: `cd_omega` is the
         extrapolation weight, `cd_ref` the reference pass ("first" = m_0, "prev" = m_{T-2}); the plugin's RMS matching
         stays on.  Without it an arm runs plain T-pass refinement (omega 0.0, what the adapters were trained for).
-        LoopCD is applied exactly as the reference six-arm harness applied it (third_party/loopedqwen/scripts/
+        LoopCD is applied exactly as the vendored six-arm harness applied it (third_party/loopedqwen/scripts/
         vllm_eval_v4_six_arm.py): engine-wide, omega for thinking generation and 0.0 for non-thinking (direct)
         generation -- see activate_arm.
   ple=off          Rapid-MLX ablation: the PLE n-gram layer's contribution is knocked out at inference (the layer still
@@ -80,7 +80,7 @@ class ArmSpec:
     ple: str = "on"  # "on" | "off": Rapid-MLX ablation, PLE n-gram contribution knocked out at inference
     qsa_budget: str = ""  # "" (the checkpoint's 2048) | an integer (the kernels take 2048 / 4096 / 8192) | "dense" (= the context length; builds only up to 8192)
     base: str = "bf16"  # "bf16" (the study's BF16 snapshot) | "fp8" (the official FP8 checkpoint: the FP8 serving pass, same adapters)
-    kv: str = "auto"  # "auto" (KV cache in the model dtype, BF16) | "fp8" (vLLM kv_cache_dtype fp8: the released model card's serving recipe)
+    kv: str = "auto"  # "auto" (KV cache in the model dtype, BF16) | "fp8" (vLLM kv_cache_dtype fp8)
 
     @staticmethod
     def parse(spec: str) -> "ArmSpec":
@@ -172,8 +172,8 @@ def parse_arm_options(field: str, spec: str = "") -> Dict[str, Any]:
       ple=off                            the only accepted value (omit the key for the stock PLE layer)
       qsa_budget=<N>|dense               N a positive multiple of the indexer compress ratio (4); the kernels take 2048 / 4096 / 8192
       base=fp8                           the only accepted value: serve the arm from the official FP8 checkpoint (omit for the BF16 snapshot)
-      kv=fp8                             the only accepted value: FP8 KV cache (vLLM kv_cache_dtype fp8, the released model card's serving
-                                         recipe; bench/author_protocol.py); omit for the KV cache in the model dtype
+      kv=fp8                             the only accepted value: FP8 KV cache (vLLM kv_cache_dtype fp8; only engines built directly with
+                                         build_engine serve it); omit for the KV cache in the model dtype
     bench/run_arm_sweep.sh and bench/automationbench.sh apply the same rules in bash."""
     kv: Dict[str, str] = {}
     for part in field.split(","):
@@ -420,7 +420,7 @@ def loop_cd_state(llm) -> Any:
 def activate_arm(llm, arm: ArmSpec, *, thinking: bool = True) -> None:
     """Hot-swap the adapter weights for `arm` (no-op for the stock engine) and set its LoopCD state.
 
-    LoopCD-Hidden is applied the way the reference six-arm harness applied it (third_party/loopedqwen/scripts/
+    LoopCD-Hidden is applied the way the vendored six-arm harness applied it (third_party/loopedqwen/scripts/
     vllm_eval_v4_six_arm.py): engine-wide, omega for thinking generation and 0.0 for non-thinking (direct)
     generation, so a LoopCD arm's thinking and direct suites are generated in separate batches.  Arms without
     LoopCD keep omega 0.0 whatever `thinking` is (unchanged behaviour).

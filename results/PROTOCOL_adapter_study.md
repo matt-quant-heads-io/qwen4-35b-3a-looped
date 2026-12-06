@@ -19,49 +19,50 @@ caps:
 | **loop T=2** | base model + the T=2 adapter | 2 |
 | **loop T=3** | base model + the T=3 adapter | 3 |
 
-**What an adapter is.** The released adapter the upstream article reports (`sliderforthewin/Looped-Qwen4-35B-A3B`,
-`docs/SCORECARD_QWEN4_35B.md` at upstream `33bc0da`) is an *Open-Channel Phase A* adapter: a `HCWorkspaceEntry`
-(rank 128) that injects the previous pass's core output into the Hyper-Connection streams at the core entry, and four
-`HCCrossPassMixer`s (rank 128, `mixer_source core_exit`) at **L15, L19, L23, L27**, the four QSA attention layers of the
-core (one per macro-block), so the previous pass is mixed in right before token mixing. The checkpoint also carries
+**What an adapter is.** An *Open-Channel Phase A* adapter, as the vendored PyTorch trainer
+(`third_party/loopedqwen_next/scripts/train_fp8_sft.py`) exports it and the vendored vLLM plugin
+(`third_party/loopedqwen/vllm_looped_qwen38` at upstream `33bc0da`) serves it: a `HCWorkspaceEntry` (rank 128) that
+injects the previous pass's core output into the Hyper-Connection streams at the core entry, and four
+`HCCrossPassMixer`s (rank 128, `mixer_source core_exit`) at **L15, L19, L23, L27**, the four QSA attention layers of
+the core (one per macro-block), so the previous pass is mixed in right before token mixing. The export also carries
 LoRA tensors for the core and the first 8 coda layers (rank 16, router rank 16); in Phase A they are zero and inert,
-and the plugin applies them as identities. The model geometry is Qwen4-35B-A3B's 40 layers = 10 × [3 GatedDeltaNet +
-1 QSA], 4 Hyper-Connection streams of width 2048, the PLE n-gram layer at layer 1; prelude L0..11, core L12..27,
-coda L28..39. Both adapters have the same shape (730 tensors, 26,133,120 parameters in the
-`alesha_v3` export, of which 18,644,991 in 248 tensors (T=2) / 18,808,831 in 248 tensors (T=3) are non-zero after training); they differ only in the depth
-they were trained at.
+and the plugin applies them as identities. The model geometry is Qwen4-35B-A3B's 40 layers = 10 × [3 GatedDeltaNet + 1
+QSA], 4 Hyper-Connection streams of width 2048, the PLE n-gram layer at layer 1; prelude L0..11, core L12..27, coda
+L28..39. Both adapters have the same shape (730 tensors, 26,133,120 parameters in the `alesha_v3` export, of which
+18,644,991 in 248 tensors (T=2) / 18,808,831 in 248 tensors (T=3) are non-zero after training); they differ only in
+the depth they were trained at.
 
 **Why stock is the control.** A zero adapter at T=1 is the stock model: the trainer's T=1 path is the unmodified base
 forward and the serving plugin's T=1 path is bit-exact stock (section 6 checks both). A trained "d=1 control adapter"
 would have to train LoRA to differ from stock at all, which is exactly what this design excludes, so the control arm
 is the stock model itself.
 
-**Isolated depths.** Upstream trained one adapter at `--train-passes 2,3` (a random depth per step) and served it at
-T=3. Here each depth gets its own adapter trained *only* at that depth (`--train-passes 2` / `--train-passes 3`), with
-the same data, steps, schedule and seed, and is served at that depth. The arms therefore answer "what does training
-and running at depth T do", not "what does one adapter do at two depths".
+**Isolated depths.** The recorded recipe (`runpod_qwen4_35b_smart.py`, below) trains one adapter at `--train-passes
+2,3` (a random depth per step) and serves it at T=3. Here each depth gets its own adapter trained *only* at that depth
+(`--train-passes 2` / `--train-passes 3`), with the same data, steps, schedule and seed, and is served at that depth.
+The arms therefore answer "what does training and running at depth T do", not "what does one adapter do at two
+depths".
 
-**Recipe fidelity.** Everything else is the released adapter's recorded recipe
+**Recipe fidelity.** Everything else follows the recipe recorded in the vendored code
 (`third_party/loopedqwen/scripts/runpod_qwen4_35b_smart.py` at `33bc0da`: self-distilled data,
 `build_qwen4_anchor_rows.py` defaults, `produce_fp8_anchors.py --core-start 12`, the `train_fp8_sft.py` command of
 section 3). Deviations, all stated so an auditor can weigh them:
 
-1. **BF16 base instead of FP8.** The article distils and trains from `Qwen/Qwen4-35B-A3B-FP8`; this instance holds
+1. **BF16 base instead of FP8.** The recorded recipe distils and trains from `Qwen/Qwen4-35B-A3B-FP8`; this instance holds
    the BF16 snapshot `849378c8db0d4537b7c6731738147378729d8920` and uses it for distillation, anchors, training and
-   serving alike (the reference loader supports BF16 experts). The official FP8 checkpoint (snapshot
+   serving alike (the vendored loader supports BF16 experts). The official FP8 checkpoint (snapshot
    `4d35041fcd017a5608bd83bb65388757919d029c`, 56 GiB) was downloaded on 2026-12-05 for the FP8 serving pass described
    at the end of this section; the study's data, anchors, training and BF16 serving are unchanged by it.
 2. **One trained depth per arm** (above) and **`--select-depth T`**: `ckpt_best` and the step-60 budget guard read the
    arm's own depth (`nll_tT`, `loop_gain_tT`) instead of upstream's `nll_t3` / `loop_gain_t2` (local trainer patch,
    `third_party/loopedqwen_next/UPSTREAM.md`).
-3. **LoRA frozen for the whole run** (`--freeze-lora-steps 240` with `--steps 240`; upstream used 60 of 240 and its
-   released checkpoint is the step-40 one, i.e. also from the frozen phase). Phase B (LoRA training with anchor
-   dropout) never starts, so `--anchor-dropout 0.20` is inert, as it was for the released checkpoint.
+3. **LoRA frozen for the whole run** (`--freeze-lora-steps 240` with `--steps 240`; the recorded command freezes LoRA for 60 of 240 steps). Phase B (LoRA training with anchor
+   dropout) never starts, so `--anchor-dropout 0.20` is inert.
 4. **Sharded distillation**: the deterministic clean prompt pool is split across 7 GPUs (`--num-shards 7`); the
    per-request sampling seeds are unchanged, only the batch composition differs from a single-GPU run.
 5. **Pool sizes from the recorded command** (`--n-code 1800 --n-bugfix 1100 --n-math 1000 --n-agent 700`, the
    `runpod_qwen4_35b_smart.py` defaults) rather than the distillation script's own larger defaults.
-6. **No RL stage, no stop-guard, no LLM judge.** The article's adapter is SFT-only; the earlier plan's RL stage,
+6. **No RL stage, no stop-guard, no LLM judge.** The recorded recipe is SFT-only; the earlier plan's RL stage,
    stop-guard and LLM judge were dropped with the redesign. An LLM remains only as the *grader* of the suites that
    need one (section 5): Qwen3.8-Max 0902 until the author's instruction of 2026-12-05 11:55 UTC, DeepSeek V4.1 Flash
    (1017) from then on (pin installed 12:06 UTC, commit 1d85976; §7). From the author's instruction of 12:44 UTC a second
@@ -71,13 +72,13 @@ section 3). Deviations, all stated so an auditor can weigh them:
 Hyperparameters are never changed between arms. There is no second adapter design: the author confirmed (2026-12-05
 11:27 UTC) that the 4-mixer adapter above is the study's only adapter.
 
-**LoopCD arms (author's instruction of 2026-12-05 12:56 UTC: "test adding in one loopCD like the pasted reference had
-to see what diff that makes on the results").** Two further arms serve the *same* trained adapters at the *same* depth
-with inference-time LoopCD-Hidden (arXiv:2610.02185, as implemented in the serving plugin) switched on at the reference
-write-up's setting for that depth (`docs/SCORECARD_QWEN4_35B.md` §2 and `scripts/vllm_eval_v4_six_arm.py` at upstream
-`33bc0da`): reference pass "first", ω = 0.20 at T=2, ω = 0.15 at T=3, RMS matching on, thinking-mode generation only.
-Nothing else changes (adapter, prompts, seeds, caps, sampling, graders), so each LoopCD arm differs from its plain arm
-in exactly one inference-time setting:
+**LoopCD arms (author's instruction of 2026-12-05 12:56 UTC: "test adding in one loopCD like ... to see what diff that
+makes on the results").** Two further arms serve the *same* trained adapters at the *same* depth with inference-time
+LoopCD-Hidden (arXiv:2610.02185, as implemented in the serving plugin) switched on at the per-depth setting of the
+vendored evaluation harness (`third_party/loopedqwen/scripts/vllm_eval_v4_six_arm.py` at upstream `33bc0da`):
+reference pass "first", ω = 0.20 at T=2, ω = 0.15 at T=3, RMS matching on, thinking-mode generation only. Nothing else
+changes (adapter, prompts, seeds, caps, sampling, graders), so each LoopCD arm differs from its plain arm in exactly
+one inference-time setting:
 
 | arm | what is served | passes | LoopCD |
 |---|---|---|---|
@@ -85,16 +86,16 @@ in exactly one inference-time setting:
 | **loopcd T=3** | base model + the T=3 adapter | 3 | ω 0.15, reference pass "first" |
 
 LoopCD-Hidden as the plugin computes it, once per token before the coda: with m_T the core output after the last pass
-and m_ref the output after the first pass (`first`; `prev` would take the penultimate pass), h = m_T + ω (m_T − m_ref),
-then the per-token RMS of h is matched to that of m_T over the flattened 4 × 2048 Hyper-Connection stream. That is the
-plugin's only RMS mode (one ratio across the four streams, `outlier_guarded_loopcd_hidden` → `rms_match_fp32`); the
-scorecard's label "per_stream RMS" names a trainer-side metadata field the plugin does not read, so these arms run
-exactly what the reference's own vLLM harness ran. ω = 0 is an exact early return, so the plain arms are untouched.
-"Thinking-mode generation only" mirrors the reference harness (`eff_omega = omega if thinking else 0.0`): the direct-answer
-suites (HumanEval+ direct, MBPP+ direct) run with ω = 0, and within a thinking-mode generation the extrapolation applies
-to every token, prefill and final answer included, because no think-token mask is set (none was in the reference either).
-The adapters were trained without LoopCD; the arms measure its inference-time effect on adapters trained for plain
-refinement, which is also how the reference reports it.
+and m_ref the output after the first pass (`first`; `prev` would take the penultimate pass), h = m_T + ω (m_T −
+m_ref), then the per-token RMS of h is matched to that of m_T over the flattened 4 × 2048 Hyper-Connection stream.
+That is the plugin's only RMS mode (one ratio across the four streams, `outlier_guarded_loopcd_hidden` →
+`rms_match_fp32`); the sidecar's `per_stream RMS` label names a trainer-side metadata field the plugin does not read,
+so these arms run exactly what the vendored vLLM harness runs. ω = 0 is an exact early return, so the plain arms are
+untouched. "Thinking-mode generation only" mirrors the vendored harness (`eff_omega = omega if thinking else 0.0`):
+the direct-answer suites (HumanEval+ direct, MBPP+ direct) run with ω = 0, and within a thinking-mode generation the
+extrapolation applies to every token, prefill and final answer included, because no think-token mask is set (none is
+set in the vendored harness either). The adapters were trained without LoopCD; the arms measure its inference-time
+effect on adapters trained for plain refinement.
 
 **GLM-5.4-style arm (author's instruction of 2026-12-05 12:56 UTC: "I also want to implement glm 5.4's looping
 mechanism").** A third trained adapter (the sixth arm), of a different recurrence. Z.ai has published no technical report
@@ -213,71 +214,50 @@ so the decode-profile rows compare weight precision and nothing else. What the p
 stock on BF16 -- the quantization's own effect under this protocol; (b) each adapter arm on FP8 against the same arm
 on BF16 -- the same adapters under a train/serve mismatch, since every adapter was trained against the BF16 base's
 activations, which the parity probe quantifies first (`scripts/study/parity.sh` with `BASE=fp8`: vLLM-FP8 token-
-weighted NLL of the loop_t2 / loop_t3 / glm_t2 / reference adapters at their depth against the trainer's BF16 probe,
-beside the BF16 vLLM figure already recorded in §6). The article's numbers come from the FP8 repo, so the FP8 stock
-row is also the closest in-protocol counterpart of the published chart (§8 states why it is still not a reproduction).
-Launcher `scripts/study/fp8_arm.sh parity <adapter> | sweep <arm> | finish <arm> | profile` (run record in §7).
+weighted NLL of the loop_t2 / loop_t3 / glm_t2 adapters at their depth against the trainer's BF16 probe, beside the
+BF16 vLLM figure already recorded in §6). Launcher `scripts/study/fp8_arm.sh parity <adapter> | sweep <arm> | finish
+<arm> | profile` (run record in §7).
 
-**Reproduction of the released model card's protocol (author's question of 2026-12-05 23:36 UTC: "how are we getting
-different numbers than this:", pasting the released card's serve recipe -- `vllm serve Qwen/Qwen4-35B-A3B-FP8 ...
---kv-cache-dtype fp8 --indexer-kv-dtype fp8`, `VLLM_LOOPED_CKPT=sliderforthewin/Looped-Qwen4-35B-A3B:
-ckpt_best_alesha_v3.safetensors`, `NUM_PASSES=3` -- and its "8-Suite (681-Problem) Benchmark Scorecard (stop-Only
-Symmetric Grading)"; order of 2026-12-06 00:01 UTC: "Yes" to running stock and the released adapter under that
-protocol on this instance).** The card's protocol (`third_party/loopedqwen/docs/SCORECARD_QWEN4_35B.md`, harness
-`third_party/loopedqwen/scripts/vllm_eval_v4_six_arm.py`) differs from this study's in six places: the official FP8
-checkpoint with an FP8 KV cache (here BF16 weights and KV cache; the FP8 pass changes the weights only); 28,672 new
-tokens on LiveCodeBench and AIME with every completion that did not stop counted wrong (here 65,536); temperature 0.6
-on the reasoning suites (here the model card's 1.0; top_p 0.95 / top_k 20 / effort xhigh / seeds 42 + item index on
-both sides); a stratified 60 of the 175 LiveCodeBench v6 problems (15 easy / 18 medium / 27 hard) plus 33 hard
-"DSV4.1" problems (here all 175); the released adapter `ckpt_best_alesha_v3.safetensors` served at T=2 and T=3 (here
-one adapter per depth trained on this study's data); and the suite set (BFCL v3 tool calling 120 and a synthetic
-agentic state planner 80 only there; GPQA, HealthBench, AutomationBench, MBPP+, MMLU-Pro and HumanEval+ think only
-here). LiveCodeBench, HumanEval+, HumanEvalFix and AIME use the same vendored grading functions on both sides
-(verified by import), and the card's chat rendering (`qwen4_chat_utils.make_vllm_prompt`) was verified token-identical
-to this study's `chat_prompt`. Two artefacts answer the question. (a) Re-scoring
-(`scripts/study/rescore_author_cap.py`, read-only over this study's per-item records): the card's cap-and-stop rule
-applied to this study's BF16 outputs, and those outputs restricted to the card's two LiveCodeBench subsets, drawn with
-the card's own code (`stratified_sample_lcb(seed=42)`, `DSV41_ALL33_IDS`) and checked against the harness's draw --
-what the card's cap would have discarded, and this study's arms on exactly the card's problems; only the cap and the
-subsets change, temperature, precision and adapters stay this study's. (b) Reproduction (`bench/author_protocol.py`,
-launcher `scripts/study/author_protocol.sh prepare | smoke | run | report`): the card's harness module imported
-unchanged -- its suites and items (the BFCL v3 files fetched from the Hub by `prepare`, the planner synthesised with
-its seed 2026), prompt builders, per-suite sampling table, seeds, chat rendering and stop-only grading `finish_reason
-== "stop" and grade_v4(...)` -- driven by this study's engine builder with the card's serving recipe as arm options
-(`base=fp8, kv=fp8`: the official FP8 checkpoint, FP8 KV cache, FP8 indexer KV, PLE table host-offloaded,
-`max_model_len` = min(cap + 4096, 40960) = 32,768, `max_num_seqs` 104 by the harness's VRAM rule,
-`max_num_batched_tokens` 16,384, prefix caching off, `gpu_memory_utilization` 0.93, CUDA graphs for decode only), one
-engine per arm. Arm grammar: the fifth field's `kv=fp8` (the only value; the KV dtype is part of the topology string,
-so one engine never mixes KV dtypes) with the `check_kv` engine gate (vLLM's `cache_config.cache_dtype` must read
-`fp8`, or `auto` for a BF16-KV arm) beside `check_base`; the adapter's sha256 is checked against the Hub file before
-the run and recorded in every summary. Arms: the card's six (stock, the d=1 control = the adapter with
-`VLLM_LOOPED_CONTROL_T1=1`, T=2, T=2 + LoopCD 0.20, T=3, T=3 + LoopCD 0.15, each with the released adapter) plus one
-control the card does not have, stock with the KV cache in BF16 (`ap_stock_kvbf16`, everything else identical: what
-the FP8 KV cache itself changes). Not held fixed, and stated with the results: the GPU (RTX PRO 6000 Blackwell, not an
-H100), the vLLM build (`0.1.dev26393+gf247de72b`, not 0.19.1rc1) and therefore the kernels; the orchestration around
-the harness's functions is this study's; the card documents the FP8 KV cache in its serve recipe while the vendored
-harness code never sets a KV dtype. Every summary carries the harness's and the scorecard's sha256, the adapter's
-sha256, the engine evidence (served path, quantization, KV dtype read back) and the card's own count for the same
-cell. No training; no running job is stopped for it.
+**Strict scoring (added 2026-12-06 00:31 UTC; `bench/strict_rule.py`).** Beside this study's own scoring rule (65,536
+new tokens on LiveCodeBench and AIME, 32,768 on HumanEvalFix; AIME's final answer read by the LLM grader), every
+reference-suite output is also scored under a strict rule: a completion counts only if the suite's own grader accepted
+it (execution for the code suites, the vendored regex reader for AIME), it stopped by itself (`finish == "stop"`) and
+it used at most 28,672 new tokens. LiveCodeBench v6 is additionally reported on two fixed subsets of its 175 problems:
+a seeded stratified draw of 60 (`random.Random(42)` over the difficulty buckets in sorted order, round(60 × bucket /
+175) from each: 15 easy / 18 medium / 27 hard; the vendored harness's own draw, re-implemented line for line) and the
+vendored harness's fixed list of 33 hard problems (`DSV41_ALL33_IDS` in
+`third_party/loopedqwen/scripts/vllm_eval_v4_six_arm.py`; 8 medium / 25 hard by the dataset's rating). The re-scoring
+(`scripts/study/rescore_strict.py`, launcher `scripts/study/strict_rescore.sh`, output
+`$BENCH/strict_rescore/rescore_{bf16,fp8}_arms.json`) is read-only over the per-item records (`passed`, `tokens`,
+`finish`, `question_id`); nothing is regenerated, and only the rule and the subsets change: temperature, precision,
+prompts and adapters stay this study's. It reports, per arm and suite, the correct answers at this study's cap and
+under the strict rule (the difference is what the budget discards), the paired wins and losses of each arm against
+stock on the same items at both caps, and the two LiveCodeBench subsets with passes by difficulty (RESULTS.md "Strict
+scoring").
 
 **Published headline table (author's decision of 2026-12-06 ≈ 02:05 UTC, after an iterative specification of the
-table: "this is the exact table we are going to publish with our hugging face card").** The Hub model card's headline
-table (RESULTS.md "Headline table", copied verbatim by `scripts/study/hf_model_card.py`) has six rows -- the suites
-this study and the released card share: LiveCodeBench v6 on the card's stratified 60, the card's 33 hard "DSV4.1"
-problems, AIME 2024, AIME 2025, HumanEval+ direct, HumanEvalFix think -- plus a 6-suite macro row, and nine columns:
-the released card's reported stock figure as the baseline (its scorecard counts, transcribed from
-`bench/author_protocol.py` `AUTHOR["ap_stock"]`, not measured here), then this study's T=2 and T=3 adapters on BF16,
-the same with inference-time LoopCD, the same four served on the FP8 checkpoint. Every cell of ours is read by
-`scripts/make_results.py` `hub_headline_table` from `scripts/study/rescore_author_cap.py`'s JSONs
-(`author_protocol/rescore_bf16_arms.json`, `rescore_fp8_arms.json`; `scripts/study/author_protocol.sh rescore` writes
-both and the `results` stage of `run_adapter_study.sh` runs it before rendering): this study's own generation outputs
-scored under the card's rule (correct, stopped by itself, at most 28,672 new tokens) on the card's exact problems. The
-table's footnote states, for scale, this study's stock under the same rule and stock served under the card's full
-recipe, so a reader can see that the transcribed baseline sits below stock as measured on this hardware; the full
-12-benchmark table under this study's own protocol follows it as "Full-protocol table". `hf_model_card.py` refuses to
-write a card while any cell is pending.
+table: "this is the exact table we are going to publish with our hugging face card"; the earlier externally
+transcribed baseline column was dropped on the author's order of ≈ 02:40 UTC, so every published figure is this
+study's own measurement).** The Hub model card's headline table (RESULTS.md "Headline table", copied verbatim by
+`scripts/study/hf_model_card.py`) has six rows -- LiveCodeBench v6 on the stratified 60, LiveCodeBench v6 on the hard
+33, AIME 2024, AIME 2025, HumanEval+ direct, HumanEvalFix think -- plus a 6-suite macro row, and ten columns in two
+precision families: the stock model measured here on the BF16 snapshot, this study's T=2 and T=3 adapters on BF16, the
+same with inference-time LoopCD; then the stock model measured here on the official FP8 checkpoint and the same four
+adapter columns served on it. Every cell is read by `scripts/make_results.py` `hub_table_data` from
+`scripts/study/rescore_strict.py`'s JSONs (`strict_rescore/rescore_bf16_arms.json`, `rescore_fp8_arms.json`;
+`scripts/study/strict_rescore.sh` writes both and the `results` stage of `run_adapter_study.sh` runs it before
+rendering): this study's own generation outputs scored under the strict rule (correct, stopped by itself, at most
+28,672 new tokens) on the fixed subsets, in percent. The full 12-benchmark table under this study's own scoring rule
+follows it as "Full-protocol table". The Hub card's chart `results/chart.png` draws exactly this table (author's
+answer of ≈ 02:30 UTC, "Yes, match the table": `make_results.py` `render_hub_chart`, one panel per row with the macro
+first, ten bars per panel in the table's column order, each family's stock as a gray bar and as that family's dashed
+reference line, each adapter bar labelled with its score and its difference to its family's stock, a pending cell
+drawn as the word); the 12-benchmark chart of this study's own protocol is kept as `results/chart_full_protocol.png`
+beside the full-protocol table. `hf_model_card.py` refuses to write a card while any cell is pending. The launch
+artefacts (`scripts/study/launch_kit.py` → `results/launch/`: the table as an image, a 16:9 summary card and the
+launch copy) are drawn from the same JSONs.
 
-## 2. Data: self-distillation (the article's recipe)
+## 2. Data: self-distillation (the recorded recipe)
 
 `third_party/loopedqwen/scripts/distill_qwen4_35b_traces.py` (upstream, locally patched for `--num-shards` and
 `--engram-disk-offload`), driven by `scripts/study/launch_self_distill.sh` from the main checkout, each shard inside the
@@ -321,10 +301,9 @@ SHA-256-verified `entries/<row_id>.safetensors` per row, bucket `sup` / `ret` / 
 35.9 GiB** in `/dev/shm/data/anchors_b12`. Both arms read the same store read-only; the trainer never runs the
 prelude.
 
-## 3. Training: the author's PyTorch trainer, one depth per arm
+## 3. Training: the vendored PyTorch trainer, one depth per arm
 
-`third_party/loopedqwen_next/scripts/train_fp8_sft.py` (`jasontitus/loopedqwen-next` @ `8288d80`, MIT; the
-trainer that produced the released adapter), interpreter `/dev/shm/venv/looptrain` (torch 2.14.0+cu132,
+`third_party/loopedqwen_next/scripts/train_fp8_sft.py` (`jasontitus/loopedqwen-next` @ `8288d80`, MIT), interpreter `/dev/shm/venv/looptrain` (torch 2.14.0+cu132,
 flash-linear-attention 0.6.1 Triton kernels verified on sm_120, transformers 5.24.1), one RTX PRO 6000 Blackwell
 (96 GB) per arm, both arms in parallel. The exact command, written by `scripts/study/train_arm.sh` next to each run
 (`launch_command.txt`, with the main-checkout commit and the trainer's blob hash):
@@ -392,8 +371,6 @@ The ablation arms (§1) run the same stock classes with the plugin's env-guarded
 `VLLM_QWEN4_QSA_BUDGET` is set; with neither variable set it installs nothing, so the engines of every other arm are
 unchanged (`bench/common.py` clears both variables before every engine build, and every summary records `ple` /
 `qsa_budget`, `on` / `null` for the main, LoopCD and GLM-style arms).
-The released reference adapter was loaded through the same path as a serving sanity check of the moved pin
-(greedy answers 'What is 17 * 23? Answer with the number only.' → "391"; 'Name the capital of Australia in one word.' → "Canberra"; plugin load line `T=3, control_t1=False, mode=gated_workspace, delta_rms=True, 342 LoRA hooks, cd_omega=0.000`; sidecar mixer_layers [15, 19, 23, 27], mixer_source core_exit).
 
 ## 5. Evaluation
 
@@ -550,8 +527,7 @@ tokens to the right) act per token. Files: `/dev/shm/bench/parity/*.json`; the d
   (198 / 500 / 30 / 30), $1.50. The loop arms' extraction follows as soon as their reference rows are graded by the
   pinned grader. `scripts/make_results.py` reports the second grader in a section of its own; the chart and the
   headline table carry the pinned grader.
-* **LoopCD arms added (author's instruction of 2026-12-05 12:56 UTC: "I also want to test adding in one loopCD like the
-  pasted reference had to see what diff that makes on the results").** Design in §1. Implementation: an optional fifth
+* **LoopCD arms added (author's instruction of 2026-12-05 12:56 UTC: "I also want to test adding in one loopCD like ... to see what diff that makes on the results").** Design in §1. Implementation: an optional fifth
   arm field `cd_omega=<ω>,cd_ref=<first|prev>` in `bench/common.py` (`ArmSpec.parse`, `activate_arm`), honoured by the
   GPQA, HealthBench and reference-suite harnesses and by `bench/automationbench.sh` (commit 9e68191), and the launcher
   `scripts/study/loopcd_arm.sh` (`sweep <T>` / `finish <T>`; commits 9e68191 and 14ebe3b). The plain arms' code path is
@@ -911,7 +887,7 @@ tokens to the right) act per token. Files: `/dev/shm/bench/parity/*.json`; the d
   the looped engine on the FP8 checkpoint; nothing is queued if it fails); then a queue over free GPUs (memory < 1 GB
   and not held by a chain job), one job per GPU, in the order gpqa,hb,ref sweeps of stock, loop_t2, loop_t3, glm_t2,
   loopcd_t2, loopcd_t3, abl_nople, abl_qsa8k (each followed by its grading, which releases the GPU first), the loop_t3
-  / glm_t2 / reference parities, the decode-profile rows (stock, both lesions, loop_t2, loop_t3, glm_t2, stock with
+  / glm_t2 parities, the decode-profile rows (stock, both lesions, loop_t2, loop_t3, glm_t2, stock with
   its MTP head), then AutomationBench for the eight arms (ports 8016–8023; abl_nople last, its BF16 result being ≈ 0).
   No running job is stopped for it; expected grader spend ≈ $20–30 per arm.
 * **glm_t2 reference suites and grading (22:40–22:42 UTC).** The GLM-style arm's gpqa,hb,ref sweep on GPU 7 finished
@@ -935,38 +911,7 @@ tokens to the right) act per token. Files: `/dev/shm/bench/parity/*.json`; the d
   loop gain intact on this probe), largest per-item deviation from the trainer 0.025 (stock) / 0.019 (adapter) against
   0.017 / 0.008 on BF16. Summary `summary_loop_t2_fp8.json`; the chain then started the queue: `stock_fp8` gpqa,hb,ref
   sweep on GPU 7 (port 8016) at 22:42:39 UTC.
-* **Reproduction of the released model card's protocol (question 23:36 UTC 2026-12-05; order "Yes" 00:01 UTC
-  2026-12-06; design at the end of §1).** Implementation commit 44a50ad (the `kv=fp8` arm option with its `check_kv`
-  engine gate and `kv_cache_dtype` provenance in every summary, `bench/author_protocol.py`,
-  `scripts/study/author_protocol.sh`, `tests/test_author_protocol_cpu.py`; the AutomationBench scripts refuse
-  `kv=fp8`, which they do not serve), installed in the main checkout and pushed at 00:21 UTC; the CPU tests pass.
-  `author_protocol.sh prepare` (00:21 UTC, the only step with network access, for the BFCL v3 files): every suite
-  loads at the card's size (164 / 120 / 80 / 164 / 60 / 30 / 30 / 33; the stratified 60 draws 15 easy / 18 medium / 27
-  hard, the 33 hard ids are all in `test6.jsonl`, 8 medium / 25 hard), the released adapter at
-  `/dev/shm/hf/ref_adapter/ckpt_best_alesha_v3.safetensors` is byte-identical to the Hub file (sha256 `cd1328a2…`,
-  version 3, step 40, T_max 3; the trainer-format `ckpt_best.safetensors` of the same repo differs in eight workspace
-  tensors and is not used), harness sha256 `3a124757…`; `prepare.json`. Re-scoring
-  (`scripts/study/rescore_author_cap.py`, 00:31 UTC; its 60-problem draw matches the harness's ids in `prepare.json`):
-  figures in RESULTS.md ("The released model card's protocol"). The run is queued behind the FP8 pass: a scratchpad
-  helper takes the first GPU whose memory drops below 1 GB (the FP8 chain is paused for the seconds it takes to
-  reserve it; nothing running is stopped), then `author_protocol.sh run GPU=<g>`: smoke first (the T=3 engine on the
-  FP8 checkpoint with the FP8 KV cache and the released adapter, `check_base` + `check_kv` + the adapter's sha256, two
-  greedy prompts; nothing is queued if it fails), then the arms in the order stock, T=3, stock with BF16 KV cache, T=3
-  + CD 0.15, T=2, T=2 + CD 0.20, d=1 control, one engine per arm, logs `$LOGS/author_protocol_<tag>.log`;
-  `author_protocol.sh report` prints the ours-vs-card table. Run: the GPU helper (scratchpad `claim_and_run.sh`; a GPU
-  counts as free only when its memory is below 1 GB, no sweep or AutomationBench process names it and the chain's last
-  job on it has exited, confirmed twice 15 s apart -- an earlier memory-only helper had mistaken a running sweep's
-  between-steps gap on GPU 2 for a free GPU at 00:33 UTC and failed harmlessly, after which the chain took GPU 5)
-  found GPU 6 free at 01:00:40 UTC after the glm_t2 AutomationBench run, paused the chain at 01:00:57, started
-  `author_protocol.sh run GPU=6` and resumed the chain at 01:01:10 once the smoke engine held the GPU. Smoke
-  (`author_protocol_smoke.log`): the T=3 engine built from the FP8 checkpoint in 46 s with vLLM resolving
-  `quantization=fp8` and `cache_dtype=fp8` (`check_base` and `check_kv` passed), the adapter's sha256 `cd1328a2…`
-  equal to the released file, two greedy LiveCodeBench prompts generated; `SMOKE PASSED` 01:01:55 UTC, then arm
-  `ap_stock` started at 01:01:55 (engine built in 34 s with the same evidence; its first suite, HumanEval+ direct,
-  127/164 = 77.44 %, the scorecard's own count for stock). A 1.3 GiB reservation process (scratchpad
-  `gpu6_reservation.log`) keeps GPU 6 above the chain scheduler's 1 GB free threshold between arms; engine builds take
-  `gpu_memory_utilization` 0.93 of the 95.1 GB total and are unaffected by it. Engine evidence in every summary: vLLM
-  `0.1.dev26393+gf247de72b`, NVIDIA RTX PRO 6000 Blackwell Server Edition, 95.1 GB. * **loopcd_t2 AutomationBench (GPU
+* **loopcd_t2 AutomationBench (GPU
   5, port 8010; finished 00:33:36 UTC 2026-12-06).** 309 / 600 tasks = 51.5 % (average partial score 84.23 %; by
   domain, of 100 each: finance 60, hr 54, marketing 51, operations 59, sales 46, support 39); 0 aborted, 0 with
   errors, 0 empty, 0 at the 50-step cap; mean 15.11 steps and 8,905 output tokens per task, 17,500 tool calls; 20
@@ -993,53 +938,40 @@ tokens to the right) act per token. Files: `/dev/shm/bench/parity/*.json`; the d
   the regex 30 / 30); AIME 2025 96.67 / 96.67 % (29 / 29 of 30; agreement with the regex 30 / 30). HealthBench: 525
   responses generated, graded once the running HealthBench generations end (the finisher waits under the grading
   lock), then the second grader. The chain released GPU {gpu} for its next job at the sweep's end.
-* **Card-protocol reproduction, arm `ap_stock` complete (Stock T=1; GPU 6; 01:02:34–01:43:04 UTC 2026-12-06, 40 min,
-  2,228,667 new tokens).** HumanEval+ direct 127/164 = 77.4 % (card 127); BFCL v3 110/120 = 91.7 % (card 108); planner
-  80/80 = 100.0 % (card 78); HumanEvalFix 163/164 = 99.4 % (card 161); LiveCodeBench-60 35/60 = 58.3 % (card 29, 15
-  cut); AIME 2024 24/30 = 80.0 % (card 26, 5 cut); AIME 2025 24/30 = 80.0 % (card 26, 4 cut); LCB hard-33 12/33 = 36.4
-  % (card 6, 16 cut). 8-suite macro average 77.90 % against the card's 75.37 %; 575/681 problems against the card's
-  561/681. engine evidence: served `4d35041fcd01…` (FP8 snapshot), quantization `fp8`, KV cache `fp8`, vLLM
-  `0.1.dev26393+gf247de72b`, NVIDIA RTX PRO 6000 Blackwell Server Edition; no adapter. Arm ap_t3 (the released adapter
-  at three passes) started 01:43:09 UTC; its engine built in 33 s with the same evidence.
+* **loopcd_t3 AutomationBench (3x + LoopCD arm, omega 0.15, ref first; GPU 0, port 8009; summary written 03:08:48 UTC
+  2026-12-06).** 294 / 600 tasks = 49.0 % (average partial score 83.25 %; by domain, of 100 each: finance 50, hr 57,
+  marketing 53, operations 56, sales 40, support 38); 1 aborted, 0 with errors, 0 empty, 0 at the 50-step cap; mean
+  15.14 steps and 8,999 output tokens per task, 17,601 tool calls; 10 in-world ChatGPT / Salesforce-LLM tool calls on
+  the real OpenAI key, 0 key errors; 9.57 h. Against the main arms on the same 600 tasks: stock 318 (53.0 %), 2x 307
+  (51.17 %), 3x 303 (50.5 %) -- below the main arms' spread. Summary `automationbench_loopcd_t3.summary.json`.
 
 ## 8. Limitations to state with the results
 
 One training run per adapter (no seed replication); the 48-row validation set makes `ckpt_best` a noisy choice among
-seven evaluated steps, the same for both arms. The BF16 base differs numerically from the FP8 base of the article, so
-absolute numbers are not comparable with the article's. HealthBench and the answer-matched suites use a non-official
-LLM grader (DeepSeek V4.1 Flash 1017) rather than the benchmarks' reference graders; agreement with the programmatic
-scorers is reported where one exists, and the grader's own reasoning is sampled, so verdicts are reproducible in
-distribution, not bit for bit. The distillation prompt pool does not overlap the benchmarks (89 contaminated prompts
-were scrubbed by the pool assembler) and no benchmark text is used in training. The LoopCD arms apply the reference
-write-up's ω (0.20 / 0.15) and reference pass without any tuning on this instance's adapters, at inference time on
-adapters trained without LoopCD; a tuned ω could move the result in either direction, and like every other arm each
-LoopCD arm is one generation run per benchmark (no seed replication). The GLM-style arm is a reconstruction from
-public descriptions (no technical report), with a pass-level gate, a frozen first pass and LoRA in place of continued
-training of the shared weights; it differs from the 2x open-channel arm in both the recurrence mechanism and the
-trained parameter set (LoRA trained vs frozen), so its difference to that arm is not attributable to the mechanism
-alone, and it too is one training run and one generation run per benchmark. The Rapid-MLX ablation arms are inference-
-time lesions of the stock model: a knocked-out PLE contribution and a four-fold QSA budget (8,192 tokens; dense only
-for sequences up to that length) measure how much the trained network depends on those components, not what a network
-trained without them would score, the QSA arm keeps the indexer's cost, and the Hyper-Connections are only profiled.
-The decode profile is one GPU and one serving stack (vLLM with CUDA graphs) at batch size 1, so its absolute numbers
-are not comparable with the post's Apple-silicon / MLX figures; the kernel-time attribution by kernel name leaves an
-unattributed remainder that is reported; and each lesion arm is, like every other arm, one generation run per
-benchmark. The FP8 serving pass serves adapters trained against the BF16 base on FP8 weights -- a train/serve mismatch
-that the parity probe quantifies, not an adapter trained on the FP8 base -- and its stock row, though it serves the
-article's checkpoint, still runs this study's harnesses, prompts, caps and graders rather than the article's (§5.5),
-so it is a counterpart of the published chart, not a reproduction; each FP8 arm is one generation run per benchmark.
-The reproduction of the released card's protocol is one run per arm on a different GPU (RTX PRO 6000 Blackwell, not an
-H100) and a different vLLM build (`0.1.dev26393+gf247de72b`, not 0.19.1rc1), so its FP8 GEMM, FP8 KV-cache attention
-and QSA indexer kernels are not the card's; the orchestration around the card's harness functions (engine
-construction, arm activation, the request loop) is this study's `bench/author_protocol.py`, not the harness's own
-`main`; the card documents `--kv-cache-dtype fp8` in its serve recipe while the vendored harness code never sets a
-KV-cache dtype, so the FP8 KV cache follows the documented recipe and the `ap_stock_kvbf16` control measures what it
-changes; and the card's own figures are single runs whose d=1 control -- mathematically its stock model -- differs
-from its stock column by up to 5 problems per suite, which bounds what any single-run comparison with them can
-resolve. The published headline table measures this study's arms against the released card's transcribed stock figure,
-not against stock measured here; its footnote carries both stock measurements, and the re-scoring applies the card's
-cap after the fact to outputs generated at temperature 1.0 under larger caps, so those cells are this study's protocol
-with the card's rule, not the card's protocol.
+seven evaluated steps, the same for both arms. HealthBench and the answer-matched suites use a non-official LLM grader
+(DeepSeek V4.1 Flash 1017) rather than the benchmarks' reference graders; agreement with the programmatic scorers is
+reported where one exists, and the grader's own reasoning is sampled, so verdicts are reproducible in distribution,
+not bit for bit. The distillation prompt pool does not overlap the benchmarks (89 contaminated prompts were scrubbed
+by the pool assembler) and no benchmark text is used in training. The LoopCD arms apply the vendored harness's ω
+(0.20 / 0.15) and reference pass without any tuning on this instance's adapters, at inference time on adapters trained
+without LoopCD; a tuned ω could move the result in either direction, and like every other arm each LoopCD arm is one
+generation run per benchmark (no seed replication). The GLM-style arm is a reconstruction from public descriptions (no
+technical report), with a pass-level gate, a frozen first pass and LoRA in place of continued training of the shared
+weights; it differs from the 2x open-channel arm in both the recurrence mechanism and the trained parameter set (LoRA
+trained vs frozen), so its difference to that arm is not attributable to the mechanism alone, and it too is one
+training run and one generation run per benchmark. The Rapid-MLX ablation arms are inference- time lesions of the
+stock model: a knocked-out PLE contribution and a four-fold QSA budget (8,192 tokens; dense only for sequences up to
+that length) measure how much the trained network depends on those components, not what a network trained without them
+would score, the QSA arm keeps the indexer's cost, and the Hyper-Connections are only profiled. The decode profile is
+one GPU and one serving stack (vLLM with CUDA graphs) at batch size 1, so its absolute numbers are not comparable with
+the post's Apple-silicon / MLX figures; the kernel-time attribution by kernel name leaves an unattributed remainder
+that is reported; and each lesion arm is, like every other arm, one generation run per benchmark. The FP8 serving pass
+serves adapters trained against the BF16 base on FP8 weights -- a train/serve mismatch that the parity probe
+quantifies, not an adapter trained on the FP8 base -- and each FP8 arm is one generation run per benchmark. The
+published headline table's strict rule is applied after the fact to outputs generated at temperature 1.0 under this
+study's larger caps, so those cells are this study's protocol under a stricter scoring rule, not a separate run with a
+28,672-token budget; its two LiveCodeBench subsets are fixed lists, not fresh draws, and one problem is worth 1.7
+(stratified 60), 3.0 (hard 33) or 3.3 (AIME) points, which bounds what single runs can resolve.
 
 ## 9. Results
 

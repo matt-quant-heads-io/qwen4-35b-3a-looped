@@ -1,9 +1,9 @@
 #!/bin/bash
 # Self-distillation of the stock Qwen4-35B-A3B (BF16 snapshot) into execution-verified SFT traces with the
-# article's recipe (third_party/loopedqwen/scripts/distill_qwen4_35b_traces.py: best-of-3 <think> rollouts at
+# recorded recipe (third_party/loopedqwen/scripts/distill_qwen4_35b_traces.py: best-of-3 <think> rollouts at
 # temperature 1.0 / top-p 0.95 / top-k 20, shortest verified rollout kept, 35 % of solved prompts also distilled
-# in Direct mode, min 400 think chars, seed 42, prompt pool 1800/1100/1000/700 as in the released adapter's recorded
-# recipe (scripts/runpod_qwen4_35b_smart.py defaults), scrubbed against the eval cache).
+# in Direct mode, min 400 think chars, seed 42, prompt pool 1800/1100/1000/700 as in the recipe recorded in the
+# vendored code (scripts/runpod_qwen4_35b_smart.py defaults), scrubbed against the eval cache).
 # The deterministic clean pool is split across the idle GPUs as N shards; every shard runs inside the grader
 # sandbox because verification executes model-generated code. Runs from the MAIN checkout. Idempotent guards:
 # refuses to start when a distillation process is alive or a target GPU is busy.
@@ -50,7 +50,7 @@ json.dump({
   "sandbox": "scripts/as_grader.sh (grader uid, LOOPED_SANDBOX_LIMITS=1, HF_HUB_OFFLINE=1)",
   "vllm": sh("/opt/vllm/bin/python", "-c", "import vllm; print(vllm.__version__)"),
   "torch": sh("/opt/vllm/bin/python", "-c", "import torch; print(torch.__version__)"),
-  "pool_recipe": {"n_code": 1800, "n_bugfix": 1100, "n_math": 1000, "n_agent": 700, "scrub": "eval_cache", "source": "scripts/runpod_qwen4_35b_smart.py argparse defaults (the released adapter's recorded recipe)"},
+  "pool_recipe": {"n_code": 1800, "n_bugfix": 1100, "n_math": 1000, "n_agent": 700, "scrub": "eval_cache", "source": "scripts/runpod_qwen4_35b_smart.py argparse defaults (the recipe recorded in the vendored code)"},
 }, sys.stdout, indent=1)
 EOF
 echo "[$(ts)] manifest: $OUT/manifest.json (main HEAD $(git rev-parse --short HEAD), script blob $(git hash-object $SCRIPT | cut -c1-12))"

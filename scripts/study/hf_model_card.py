@@ -5,7 +5,7 @@
       --results results/RESULTS.md --protocol results/PROTOCOL_adapter_study.md [--repo Msip/Looped-Qwen4-35B-A3B]
 
 The card is assembled only from artefacts: the "Arms", "Headline table" and "Benchmarks deliberately not run" sections of
-results/RESULTS.md (copied verbatim; the headline table is the published comparison against the released card's stock figure, every cell read from the re-scoring JSONs), the adapters' `ckpt_best_alesha_v3.json` sidecars (selected step, held-out NLLs), the
+results/RESULTS.md (copied verbatim; the headline table is the published comparison, every cell this study's own measurement read from the strict re-scoring JSONs), the adapters' `ckpt_best_alesha_v3.json` sidecars (selected step, held-out NLLs), the
 launch records (trainer command), and the SHA-256 of every file in the staging directory.  Nothing is typed in by hand, so
 the card cannot disagree with RESULTS.md.  A missing section stops the script unless --allow-incomplete is given.
 """
@@ -72,7 +72,7 @@ def main() -> None:
         sys.exit(f"[card] results/RESULTS.md lacks the section(s) {missing}; run scripts/make_results.py first or pass --allow-incomplete")
     if "pending" in parts["Headline table"] and not args.allow_incomplete:
         sys.exit("[card] the headline table still has pending cells (an arm of the published comparison has not been re-scored); finish the FP8 pass, run "
-                 "scripts/study/author_protocol.sh rescore and scripts/make_results.py, or pass --allow-incomplete")
+                 "scripts/study/strict_rescore.sh and scripts/make_results.py, or pass --allow-incomplete")
 
     adapters = []
     for T in (2, 3):
@@ -109,7 +109,7 @@ def main() -> None:
     md.append(
         f"Two small adapters that let `{BASE}` run its core layers (L12..27) two or three times per token. Each adapter was "
         f"trained **at one loop depth only** and is served at that depth: `loop_t2/` for `T=2`, `loop_t3/` for `T=3`. They are "
-        f"\"open-channel, Phase A\" adapters in the sense of the released `sliderforthewin/Looped-Qwen4-35B-A3B` recipe: the only "
+        f"\"open-channel, Phase A\" adapters (the vendored trainer's frozen-LoRA phase): the only "
         f"trained tensors are the 4-stream HyperConnection workspace entry and the cross-pass mixers at the sparse-attention "
         f"boundaries (mixer layers {mixers}); every LoRA matrix is exactly zero, so at `T=1` the adapter is the stock network. "
         f"Training data was self-distilled from the stock model (no teacher LLM), so any gain is attributable to the loop alone.\n"

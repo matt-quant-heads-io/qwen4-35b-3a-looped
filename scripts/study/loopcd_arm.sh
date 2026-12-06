@@ -1,8 +1,8 @@
 #!/bin/bash
-# LoopCD-Hidden arm of the adapter study (author's instruction of 2026-12-05 12:56 UTC: "test adding in one loopCD like
-# the pasted reference had to see what diff that makes on the results"): the trained loop_t<T> adapter served at its
-# own depth with inference-time LoopCD-Hidden at the reference's setting for that depth (third_party/loopedqwen/docs/
-# SCORECARD_QWEN4_35B.md §2 and scripts/vllm_eval_v4_six_arm.py: T=2 omega 0.20, T=3 omega 0.15, reference pass
+# LoopCD-Hidden arm of the adapter study (author's instruction of 2026-12-05 12:56 UTC: "test adding in one loopCD ...
+# to see what diff that makes on the results"): the trained loop_t<T> adapter served at its
+# own depth with inference-time LoopCD-Hidden at the vendored harness's setting for that depth (third_party/loopedqwen/
+# scripts/vllm_eval_v4_six_arm.py: T=2 omega 0.20, T=3 omega 0.15, reference pass
 # "first", the plugin's RMS matching on, omega for thinking generation only). Everything else -- adapter, prompts, seeds,
 # caps, sampling, graders -- is the main arms' protocol (bench/run_arm_sweep.sh), so the arm isolates the LoopCD effect
 # at a fixed depth and adapter. Arm tag loopcd_t<T> (not loop_t<T>_cd: the study's finishers match `--arm loop_t<T>`).
@@ -19,7 +19,7 @@ export BENCH=${BENCH:-/dev/shm/bench/adapter_study} LOGS=${LOGS:-/dev/shm/logs/a
 R=/dev/shm/runs/adapter_study
 WHAT=${1:?sweep|finish}; T=${2:?T=2 or T=3}
 [[ "$T" == 2 || "$T" == 3 ]] || { echo "T must be 2 or 3"; exit 3; }
-case "$T" in 2) OMEGA=0.20 ;; 3) OMEGA=0.15 ;; esac   # the reference's per-depth LoopCD weights (SCORECARD_QWEN4_35B.md §2)
+case "$T" in 2) OMEGA=0.20 ;; 3) OMEGA=0.15 ;; esac   # the vendored harness's per-depth LoopCD weights (vllm_eval_v4_six_arm.py)
 CK=$R/loop_t$T/ckpt_best_alesha_v3.safetensors
 [[ -f "$CK" ]] || { echo "adapter missing: $CK"; exit 3; }
 TAG=loopcd_t$T

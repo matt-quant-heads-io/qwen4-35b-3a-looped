@@ -1,5 +1,5 @@
 #!/bin/bash
-# Train ONE isolated loop arm with the released adapter's recorded recipe (third_party/loopedqwen/scripts/
+# Train ONE isolated loop arm with the recipe recorded in the vendored code (third_party/loopedqwen/scripts/
 # runpod_qwen4_35b_smart.py @ upstream 33bc0da -> loopedqwen_next/scripts/train_fp8_sft.py), one trained depth per
 # arm. Differences from the recorded command, identical for both arms: --train-passes T (one depth), --select-depth T
 # (ckpt_best and budget guard on the arm's own depth; local trainer patch), --freeze-lora-steps = --steps (LoRA frozen

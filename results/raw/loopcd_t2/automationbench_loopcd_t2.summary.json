@@ -1,0 +1,76 @@
+{
+ "suite": "automationbench_public",
+ "arm": "loopcd_t2",
+ "mode": "looped",
+ "passes": 2,
+ "ckpt": "/dev/shm/runs/adapter_study/loop_t2/ckpt_best_alesha_v3.safetensors",
+ "cd_omega": 0.2,
+ "cd_ref": "first",
+ "ple": "on",
+ "qsa_budget": null,
+ "max_model_len": 65536,
+ "n": 600,
+ "passed": 309,
+ "acc_pct": 51.5,
+ "avg_score_pct": 84.23,
+ "by_domain": {
+  "finance": {
+   "n": 100,
+   "passed": 60,
+   "acc_pct": 60.0
+  },
+  "hr": {
+   "n": 100,
+   "passed": 54,
+   "acc_pct": 54.0
+  },
+  "marketing": {
+   "n": 100,
+   "passed": 51,
+   "acc_pct": 51.0
+  },
+  "operations": {
+   "n": 100,
+   "passed": 59,
+   "acc_pct": 59.0
+  },
+  "sales": {
+   "n": 100,
+   "passed": 46,
+   "acc_pct": 46.0
+  },
+  "support": {
+   "n": 100,
+   "passed": 39,
+   "acc_pct": 39.0
+  }
+ },
+ "aborted": 0,
+ "tasks_with_errors": 0,
+ "tasks_with_empty_responses": 0,
+ "tasks_with_zero_output": 0,
+ "mean_tokens": 8905.2,
+ "total_output_tokens": 5343137,
+ "mean_steps": 15.11,
+ "hit_step_cap": 0,
+ "total_tool_calls": 17500,
+ "in_world_openai": "real OPENAI_API_KEY from .env for the in-world ChatGPT / Salesforce-LLM tools (upstream default); agent client uses a placeholder via --api-key-var AB_MODEL_API_KEY",
+ "in_world_openai_calls": 20,
+ "in_world_openai_key_errors": 0,
+ "reasoning_effort": "xhigh",
+ "max_steps": 50,
+ "toolset": "api",
+ "max_concurrent": 24,
+ "domains": [
+  "sales",
+  "marketing",
+  "operations",
+  "support",
+  "finance",
+  "hr"
+ ],
+ "duration_seconds": 25441.194880485535,
+ "harness": "UpstageShareSpace/AutomationBench @ 4a8e106 (benchmark_version 1.0.6)",
+ "protocol": "public Zapier set, 6 domains x 100 tasks, simulated in-process tool world, OpenAI chat-completions API with function calling; sampling = model generation_config (temp 1.0 / top_p 0.95 / top_k 20); NOT comparable with the AutomationBench-AA private variant on the published chart; the in-world ChatGPT / Salesforce-LLM tools are described by the in_world_openai field",
+ "export": "/dev/shm/bench/adapter_study/loopcd_t2/automationbench/automationbench_loopcd_t2.json"
+}

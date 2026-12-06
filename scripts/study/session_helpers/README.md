@@ -15,7 +15,7 @@ environment. Scratchpad scripts that merely edited documents or code (`edit_*.py
 `guard_ref.py`, `handfix_llm.py`, `retarget_llm.py`) are not included: their effect is the committed diff. Five scratchpad
 copies were byte-identical to tracked launchers (`build_rows_and_anchors.sh`, `finish_self_distill.sh`, `finish_training.sh`,
 `launch_self_distill.sh`, `train_arm.sh`) and three were earlier drafts of tracked files (`bench_loop_arms.sh`,
-`finish_bench.sh`, `tests/test_residual_refine_cpu.py`); the tracked versions are the ones that ran, so those are not duplicated here.
+`finish_bench.sh`, `tests/test_residual_refine_cpu.py`); the tracked versions are the ones that ran, so those are not duplicated here. Probes of artefacts outside the study's own arms are not included.
 
 | file | what it did (first comment line) |
 | --- | --- |
@@ -23,8 +23,6 @@ copies were byte-identical to tracked launchers (`build_rows_and_anchors.sh`, `f
 | `ablation_chain.sh` | Scratchpad helper (not in git). Runs the Rapid-MLX ablation (scripts/study/ablation_arm.sh) as GPUs free up, without |
 | `ablation_chain2.sh` | Scratchpad helper (not in git). Revision 2 of the Rapid-MLX ablation chain (2026-12-05 ~15:50 UTC). GPU 6 came free at 15:46 UTC |
 | `ablation_chain3.sh` | Scratchpad helper (not in git). Revision 3 of the Rapid-MLX ablation chain (2026-12-05 ~16:05 UTC; v2 smoke failed: top-k kernel k limit -> QSA arm redefined as abl_qs... |
-| `causality_controls.py` | Two controls inside the trainer's model: |
-| `causality_localize.py` | Localize the non-causal dependence seen in the trainer's live forward (parity probe, ref adapter): for one val |
 | `ds_effort_probe.py` | Probe which reasoning_effort values the pinned DeepSeek endpoint accepts and how much it reasons at each. |
 | `finish_stock_sweeps.sh` | Wait for the two stock-arm sweeps started under the old study paths (bench/run_arm_sweep.sh pids below) to |
 | `fla_causality_unit.py` | Unit test: is fla's chunk_gated_delta_rule causal on this GPU / triton? Perturb the suffix after position j of random |
@@ -41,13 +39,10 @@ copies were byte-identical to tracked launchers (`build_rows_and_anchors.sh`, `f
 | `or_stream_smoke.py` | Streaming smoke of scripts/openrouter_client.py after the splitlines (U+2028) fix (key on stdin). |
 | `pin_move_33bc0da.sh` | Move the vendored third_party/loopedqwen tree from upstream c9a1f1c to 33bc0da inside the WORKTREE, |
 | `probe_ab_step.py` | Scratchpad probe (not in git): one AutomationBench-like step against a running arm server, with the harness's sampling |
-| `ref_adapter_serve_check.py` | Serve the released 4-mixer adapter through bench/common.py's engine builder at T=3 and greedy-answer two prompts. |
-| `ref_adapter_serve_check.sh` | Serving sanity check of the moved plugin pin (upstream 33bc0da): load the RELEASED 4-mixer adapter |
 | `regrade_stock_deepseek.sh` | Scratchpad helper (not in git). Re-grade, with the pinned grader (scripts/openrouter_client.py: DeepSeek V4.1 Flash 1017 @ |
 | `relaunch_study.sh` | Launch the Qwen3.8-Max teacher (grader sandbox, key on stdin) and the study driver from the MAIN checkout. |
 | `restart_teacher_150.sh` | Restart the Kimi teacher with --workers 150 (user-approved), at a batch boundary: right after a |
 | `second_judge_loop_arms_when_ready.sh` | Scratchpad helper (not in git): once a loop arm's primary (DeepSeek) extraction summaries exist -- i.e. its gpqa+ref rows |
-| `show_parity_t2.py` | Print the T=2 and reference-adapter parity summary rows from /dev/shm/bench/parity. |
 | `smoke_ctrl_rl.sh` | Smoke: control-policy RL path (d=1 rollouts + Kimi judge, then 2 GSPO steps through forward_control_t1) on GPU 0. |
 | `smoke_extractor_refrows.sh` | Extractor smoke for the --kind aime / mmlu_pro code paths on 8 rows each of the stock reference-suite rows just |
 | `smoke_graders_qwen.sh` | Grader smokes on the retargeted code (installed in the main checkout): the HealthBench rubric grader (3 examples) and the final-answer |

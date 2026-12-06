@@ -1,0 +1,312 @@
+{
+ "utc": "2026-12-06T02:53:38Z",
+ "cap": 28672,
+ "arms": [
+  "stock_fp8",
+  "loop_t2_fp8",
+  "loop_t3_fp8",
+  "loopcd_t2_fp8",
+  "loopcd_t3_fp8",
+  "glm_t2_fp8"
+ ],
+ "bench": "/dev/shm/bench/adapter_study",
+ "lcb_file": "/dev/shm/data/public_benchmarks/test6.jsonl",
+ "rule": "an item counts only if passed and tokens <= cap and finish == stop (the strict rule: a fixed thinking budget, no credit for a cut-off answer)",
+ "caveat": "re-scoring applies the strict rule and the two fixed LiveCodeBench subsets to this study's outputs (temperature 1.0, this study's adapters and precision); it does not change the sampling, the precision or the adapter. The pass flag is the harness's own (execution / regex); the report's AIME and MMLU-Pro numbers are the LLM-read verdicts, which differ from the regex flag on a few MMLU-Pro items",
+ "suites": {
+  "aime_2024_official": {
+   "stock_fp8": {
+    "n": 30,
+    "passed": 28,
+    "acc_pct": 93.33,
+    "over_cap": 2,
+    "passed_over_cap": 0,
+    "length_truncated": 2,
+    "rescored_passed": 28,
+    "rescored_acc_pct": 93.33,
+    "mean_tokens": 10075.3,
+    "mean_tokens_capped": 7617.7
+   }
+  },
+  "aime_2025_official": {
+   "stock_fp8": {
+    "n": 30,
+    "passed": 29,
+    "acc_pct": 96.67,
+    "over_cap": 4,
+    "passed_over_cap": 3,
+    "length_truncated": 1,
+    "rescored_passed": 26,
+    "rescored_acc_pct": 86.67,
+    "mean_tokens": 13029.8,
+    "mean_tokens_capped": 10569.3
+   }
+  },
+  "livecodebench_v6_full": {
+   "stock_fp8": {
+    "n": 175,
+    "passed": 120,
+    "acc_pct": 68.57,
+    "over_cap": 51,
+    "passed_over_cap": 12,
+    "length_truncated": 31,
+    "rescored_passed": 108,
+    "rescored_acc_pct": 61.71,
+    "mean_tokens": 21453.8,
+    "mean_tokens_capped": 12745.0
+   }
+  },
+  "humaneval_plus_think": {
+   "stock_fp8": {
+    "n": 164,
+    "passed": 133,
+    "acc_pct": 81.1,
+    "over_cap": 0,
+    "passed_over_cap": 0,
+    "length_truncated": 0,
+    "rescored_passed": 133,
+    "rescored_acc_pct": 81.1,
+    "mean_tokens": 861.5,
+    "mean_tokens_capped": 861.5
+   }
+  },
+  "mbpp_plus_think": {
+   "stock_fp8": {
+    "n": 378,
+    "passed": 308,
+    "acc_pct": 81.48,
+    "over_cap": 1,
+    "passed_over_cap": 0,
+    "length_truncated": 1,
+    "rescored_passed": 308,
+    "rescored_acc_pct": 81.48,
+    "mean_tokens": 1006.2,
+    "mean_tokens_capped": 995.4
+   }
+  },
+  "humanevalfix_think": {
+   "stock_fp8": {
+    "n": 164,
+    "passed": 162,
+    "acc_pct": 98.78,
+    "over_cap": 0,
+    "passed_over_cap": 0,
+    "length_truncated": 0,
+    "rescored_passed": 162,
+    "rescored_acc_pct": 98.78,
+    "mean_tokens": 651.3,
+    "mean_tokens_capped": 651.3
+   }
+  },
+  "mmlu_pro_500": {
+   "stock_fp8": {
+    "n": 500,
+    "passed": 418,
+    "acc_pct": 83.6,
+    "over_cap": 6,
+    "passed_over_cap": 3,
+    "length_truncated": 6,
+    "rescored_passed": 415,
+    "rescored_acc_pct": 83.0,
+    "mean_tokens": 1929.8,
+    "mean_tokens_capped": 1880.6
+   }
+  },
+  "humaneval_plus_direct": {
+   "stock_fp8": {
+    "n": 164,
+    "passed": 131,
+    "acc_pct": 79.88,
+    "over_cap": 0,
+    "passed_over_cap": 0,
+    "length_truncated": 0,
+    "rescored_passed": 131,
+    "rescored_acc_pct": 79.88,
+    "mean_tokens": 205.0,
+    "mean_tokens_capped": 205.0
+   }
+  },
+  "mbpp_plus_direct": {
+   "stock_fp8": {
+    "n": 378,
+    "passed": 294,
+    "acc_pct": 77.78,
+    "over_cap": 0,
+    "passed_over_cap": 0,
+    "length_truncated": 3,
+    "rescored_passed": 293,
+    "rescored_acc_pct": 77.51,
+    "mean_tokens": 144.5,
+    "mean_tokens_capped": 144.5
+   }
+  }
+ },
+ "paired_vs_stock": {},
+ "lcb60": {
+  "label": "LiveCodeBench v6, stratified 60",
+  "n": 60,
+  "ids": [
+   "abc391_b",
+   "abc388_a",
+   "abc392_a",
+   "3708",
+   "3736",
+   "abc396_b",
+   "3811",
+   "abc400_b",
+   "abc389_b",
+   "3788",
+   "abc399_a",
+   "abc392_b",
+   "3753",
+   "abc398_a",
+   "abc393_a",
+   "abc390_f",
+   "abc387_f",
+   "abc396_e",
+   "3692",
+   "arc194_b",
+   "abc393_e",
+   "3697",
+   "3717",
+   "abc388_e",
+   "abc391_e",
+   "arc193_d",
+   "abc395_f",
+   "abc398_f",
+   "abc394_g",
+   "abc398_g",
+   "arc194_e",
+   "3696",
+   "abc398_d",
+   "abc397_g",
+   "abc394_f",
+   "3739",
+   "abc388_f",
+   "3781",
+   "abc391_g",
+   "abc400_g",
+   "abc397_f",
+   "abc390_e",
+   "abc397_b",
+   "3809",
+   "abc388_d",
+   "abc395_c",
+   "3771",
+   "3776",
+   "abc399_d",
+   "3714",
+   "arc195_a",
+   "3795",
+   "arc191_a",
+   "3677",
+   "abc396_c",
+   "abc400_c",
+   "abc388_c",
+   "abc391_d",
+   "abc399_c",
+   "3764"
+  ],
+  "difficulty": {
+   "easy": 15,
+   "medium": 18,
+   "hard": 27
+  },
+  "file_difficulty": {
+   "easy": 43,
+   "medium": 52,
+   "hard": 80
+  },
+  "file_n": 175,
+  "per_arm": {
+   "stock_fp8": {
+    "n": 60,
+    "passed": 41,
+    "acc_pct": 68.33,
+    "over_cap": 14,
+    "passed_over_cap": 3,
+    "length_truncated": 9,
+    "rescored_passed": 38,
+    "rescored_acc_pct": 63.33,
+    "mean_tokens": 19025.4,
+    "mean_tokens_capped": 11963.4,
+    "passes_by_difficulty": {
+     "easy": 14,
+     "medium": 13,
+     "hard": 14
+    }
+   }
+  },
+  "paired_vs_stock": {}
+ },
+ "hard33": {
+  "label": "LiveCodeBench v6, hard 33",
+  "n": 33,
+  "ids": [
+   "arc190_d",
+   "arc196_b",
+   "arc193_b",
+   "3674",
+   "3697",
+   "3714",
+   "3750",
+   "3751",
+   "3764",
+   "3770",
+   "3783",
+   "abc388_c",
+   "abc388_e",
+   "abc389_f",
+   "abc394_f",
+   "abc396_g",
+   "abc397_c",
+   "abc397_g",
+   "abc398_c",
+   "abc400_c",
+   "arc193_a",
+   "arc194_e",
+   "arc195_c",
+   "arc196_c",
+   "3701",
+   "abc389_g",
+   "abc390_g",
+   "abc392_g",
+   "abc394_g",
+   "abc397_f",
+   "arc192_e",
+   "arc194_b",
+   "abc388_f"
+  ],
+  "difficulty": {
+   "easy": 0,
+   "medium": 8,
+   "hard": 25
+  },
+  "file_difficulty": {
+   "easy": 43,
+   "medium": 52,
+   "hard": 80
+  },
+  "file_n": 175,
+  "per_arm": {
+   "stock_fp8": {
+    "n": 33,
+    "passed": 13,
+    "acc_pct": 39.39,
+    "over_cap": 19,
+    "passed_over_cap": 2,
+    "length_truncated": 14,
+    "rescored_passed": 11,
+    "rescored_acc_pct": 33.33,
+    "mean_tokens": 39646.7,
+    "mean_tokens_capped": 20039.6,
+    "passes_by_difficulty": {
+     "easy": 0,
+     "medium": 7,
+     "hard": 6
+    }
+   }
+  },
+  "paired_vs_stock": {}
+ }
+}

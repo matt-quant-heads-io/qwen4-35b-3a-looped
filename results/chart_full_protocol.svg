@@ -1,0 +1,203 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1060" height="1552" viewBox="0 0 1060 1552">
+  <defs>
+    <linearGradient id="bgGrad" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#090F1D"/><stop offset="55%" stop-color="#0E172B"/><stop offset="100%" stop-color="#091020"/>
+    </linearGradient>
+    <radialGradient id="topGlow" cx="18%" cy="0%" r="58%">
+      <stop offset="0%" stop-color="#38BDF8" stop-opacity="0.13"/><stop offset="100%" stop-color="#38BDF8" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="t2Grad" x1="0" y1="0" x2="1" y2="0"><stop offset="0%" stop-color="#0284C7"/><stop offset="100%" stop-color="#38BDF8"/></linearGradient>
+    <linearGradient id="t3Grad" x1="0" y1="0" x2="1" y2="0"><stop offset="0%" stop-color="#7C3AED"/><stop offset="100%" stop-color="#A78BFA"/></linearGradient>
+  </defs>
+  <rect width="1060" height="1552" fill="url(#bgGrad)"/>
+  <rect width="1060" height="1552" fill="url(#topGlow)"/>
+  <rect x="36" y="32" width="11" height="11" rx="3" fill="#38BDF8"/>
+  <text x="56" y="42" font-family="JetBrains Mono, SF Mono, Ubuntu Mono, DejaVu Sans Mono, Menlo, monospace" font-size="13" font-weight="700" letter-spacing="1.4" fill="#38BDF8">LOOPING RETROFIT ON FROZEN QWEN4-35B-A3B  ·  SELF-DISTILLED  ·  DEEPSEEK V4.1 FLASH GRADER</text>
+  <text x="36" y="80" font-family="Inter, SF Pro Display, Ubuntu Sans, Ubuntu, DejaVu Sans, Helvetica Neue, Arial, sans-serif" font-size="29" font-weight="800" fill="#F8FAFC" letter-spacing="-0.4">Open-channel loop adapter: stock vs 2 and 3 passes</text>
+  <text x="36" y="109" font-family="Inter, SF Pro Display, Ubuntu Sans, Ubuntu, DejaVu Sans, Helvetica Neue, Arial, sans-serif" font-size="16" font-weight="400" fill="#CBD5E1">Two isolated adapters (T=2, T=3): entry + 4 mixers, no LoRA; same self-distilled data, recipe, base and sampling.</text>
+  <line x1="36" y1="127" x2="1024" y2="127" stroke="#28395E" stroke-width="1"/>
+  <rect x="36" y="144" width="17" height="15" rx="4" fill="#475569" stroke="#94A3B8" stroke-width="1"/>
+<text x="60" y="157" font-family="Inter, SF Pro Display, Ubuntu Sans, Ubuntu, DejaVu Sans, Helvetica Neue, Arial, sans-serif" font-size="15" font-weight="600" fill="#F8FAFC">Stock Qwen4-35B-A3B (1x)</text>
+<rect x="268" y="144" width="17" height="15" rx="4" fill="url(#t2Grad)"/>
+<text x="292" y="157" font-family="Inter, SF Pro Display, Ubuntu Sans, Ubuntu, DejaVu Sans, Helvetica Neue, Arial, sans-serif" font-size="15" font-weight="600" fill="#F8FAFC">Looped (2 passes)</text>
+<rect x="456" y="144" width="17" height="15" rx="4" fill="url(#t3Grad)"/>
+<text x="480" y="157" font-family="Inter, SF Pro Display, Ubuntu Sans, Ubuntu, DejaVu Sans, Helvetica Neue, Arial, sans-serif" font-size="15" font-weight="600" fill="#F8FAFC">Looped (3 passes)</text>
+<rect x="36" y="178" width="988" height="1234" rx="14" fill="#111A2E" stroke="#28395E" stroke-width="1.2"/>
+<text x="58" y="212" text-anchor="start" font-family="JetBrains Mono, SF Mono, Ubuntu Mono, DejaVu Sans Mono, Menlo, monospace" font-size="12.5" font-weight="700" letter-spacing="1" fill="#38BDF8">BENCHMARK</text>
+<text x="284" y="212" text-anchor="start" font-family="JetBrains Mono, SF Mono, Ubuntu Mono, DejaVu Sans Mono, Menlo, monospace" font-size="12.5" font-weight="700" letter-spacing="1" fill="#38BDF8">ACCURACY (40%–100%)</text>
+<text x="700" y="212" text-anchor="start" font-family="JetBrains Mono, SF Mono, Ubuntu Mono, DejaVu Sans Mono, Menlo, monospace" font-size="12.5" font-weight="700" letter-spacing="1" fill="#34D399">AVG TOKENS</text>
+<text x="955" y="212" text-anchor="middle" font-family="JetBrains Mono, SF Mono, Ubuntu Mono, DejaVu Sans Mono, Menlo, monospace" font-size="12.5" font-weight="700" letter-spacing="1" fill="#F8FAFC">GAIN</text>
+<line x1="54" y1="226" x2="1006" y2="226" stroke="#28395E" stroke-width="1.2"/>
+<line x1="334.0" y1="228" x2="334.0" y2="1384" stroke="#1E2D4D" stroke-width="1" stroke-dasharray="3,4"/>
+<text x="334.0" y="1403" text-anchor="middle" font-family="JetBrains Mono, SF Mono, Ubuntu Mono, DejaVu Sans Mono, Menlo, monospace" font-size="12" fill="#CBD5E1">50%</text>
+<line x1="384.0" y1="228" x2="384.0" y2="1384" stroke="#1E2D4D" stroke-width="1" stroke-dasharray="3,4"/>
+<text x="384.0" y="1403" text-anchor="middle" font-family="JetBrains Mono, SF Mono, Ubuntu Mono, DejaVu Sans Mono, Menlo, monospace" font-size="12" fill="#CBD5E1">60%</text>
+<line x1="434.0" y1="228" x2="434.0" y2="1384" stroke="#1E2D4D" stroke-width="1" stroke-dasharray="3,4"/>
+<text x="434.0" y="1403" text-anchor="middle" font-family="JetBrains Mono, SF Mono, Ubuntu Mono, DejaVu Sans Mono, Menlo, monospace" font-size="12" fill="#CBD5E1">70%</text>
+<line x1="484.0" y1="228" x2="484.0" y2="1384" stroke="#1E2D4D" stroke-width="1" stroke-dasharray="3,4"/>
+<text x="484.0" y="1403" text-anchor="middle" font-family="JetBrains Mono, SF Mono, Ubuntu Mono, DejaVu Sans Mono, Menlo, monospace" font-size="12" fill="#CBD5E1">80%</text>
+<line x1="534.0" y1="228" x2="534.0" y2="1384" stroke="#1E2D4D" stroke-width="1" stroke-dasharray="3,4"/>
+<text x="534.0" y="1403" text-anchor="middle" font-family="JetBrains Mono, SF Mono, Ubuntu Mono, DejaVu Sans Mono, Menlo, monospace" font-size="12" fill="#CBD5E1">90%</text>
+<line x1="584.0" y1="228" x2="584.0" y2="1384" stroke="#1E2D4D" stroke-width="1" stroke-dasharray="3,4"/>
+<text x="584.0" y="1403" text-anchor="middle" font-family="JetBrains Mono, SF Mono, Ubuntu Mono, DejaVu Sans Mono, Menlo, monospace" font-size="12" fill="#CBD5E1">100%</text>
+<text x="58" y="266" font-family="Inter, SF Pro Display, Ubuntu Sans, Ubuntu, DejaVu Sans, Helvetica Neue, Arial, sans-serif" font-size="17" font-weight="700" fill="#F8FAFC">GPQA Diamond</text>
+<text x="58" y="287" font-family="Inter, SF Pro Display, Ubuntu Sans, Ubuntu, DejaVu Sans, Helvetica Neue, Arial, sans-serif" font-size="13.5" fill="#CBD5E1">PhD science · 198 items</text>
+<rect x="284" y="244" width="211.6" height="15" rx="4" fill="#475569"/>
+<text x="503.6" y="256" font-family="JetBrains Mono, SF Mono, Ubuntu Mono, DejaVu Sans Mono, Menlo, monospace" font-size="13.5" font-weight="600" fill="#E2E8F0">82.3%</text>
+<rect x="284" y="262" width="221.7" height="15" rx="4" fill="url(#t2Grad)"/>
+<text x="513.7" y="274" font-family="JetBrains Mono, SF Mono, Ubuntu Mono, DejaVu Sans Mono, Menlo, monospace" font-size="13.5" font-weight="700" fill="#38BDF8">84.3% (2p)</text>
+<rect x="284" y="280" width="226.7" height="15" rx="4" fill="url(#t3Grad)"/>
+<text x="518.8" y="292" font-family="JetBrains Mono, SF Mono, Ubuntu Mono, DejaVu Sans Mono, Menlo, monospace" font-size="13.5" font-weight="700" fill="#A78BFA">85.3% (3p)</text>
+<text x="700" y="266" font-family="JetBrains Mono, SF Mono, Ubuntu Mono, DejaVu Sans Mono, Menlo, monospace" font-size="13.5" font-weight="600" fill="#E2E8F0">6,635 → 6,462</text>
+<text x="700" y="285" font-family="JetBrains Mono, SF Mono, Ubuntu Mono, DejaVu Sans Mono, Menlo, monospace" font-size="13" font-weight="700" fill="#34D399">-3% tok (3p)</text>
+<rect x="906" y="254" width="98" height="36" rx="8" fill="#063E31" stroke="#34D399" stroke-opacity="0.7" stroke-width="1.3"/>
+<text x="955" y="277" text-anchor="middle" font-family="JetBrains Mono, SF Mono, Ubuntu Mono, DejaVu Sans Mono, Menlo, monospace" font-size="14" font-weight="700" fill="#34D399">+3.0 pts</text>
+<line x1="54" y1="326" x2="1006" y2="326" stroke="#1E2D4D" stroke-width="1"/>
+<text x="58" y="360" font-family="Inter, SF Pro Display, Ubuntu Sans, Ubuntu, DejaVu Sans, Helvetica Neue, Arial, sans-serif" font-size="17" font-weight="700" fill="#F8FAFC">HealthBench Professional</text>
+<text x="58" y="381" font-family="Inter, SF Pro Display, Ubuntu Sans, Ubuntu, DejaVu Sans, Helvetica Neue, Arial, sans-serif" font-size="13.5" fill="#CBD5E1">Health rubric† · 525 items</text>
+<rect x="284" y="338" width="106.6" height="15" rx="4" fill="#475569"/>
+<text x="398.6" y="350" font-family="JetBrains Mono, SF Mono, Ubuntu Mono, DejaVu Sans Mono, Menlo, monospace" font-size="13.5" font-weight="600" fill="#E2E8F0">61.3%</text>
+<rect x="284" y="356" width="106.9" height="15" rx="4" fill="url(#t2Grad)"/>
+<text x="398.9" y="368" font-family="JetBrains Mono, SF Mono, Ubuntu Mono, DejaVu Sans Mono, Menlo, monospace" font-size="13.5" font-weight="700" fill="#38BDF8">61.4% (2p)</text>
+<rect x="284" y="374" width="111.6" height="15" rx="4" fill="url(#t3Grad)"/>
+<text x="403.6" y="386" font-family="JetBrains Mono, SF Mono, Ubuntu Mono, DejaVu Sans Mono, Menlo, monospace" font-size="13.5" font-weight="700" fill="#A78BFA">62.3% (3p)</text>
+<text x="700" y="360" font-family="JetBrains Mono, SF Mono, Ubuntu Mono, DejaVu Sans Mono, Menlo, monospace" font-size="13.5" font-weight="600" fill="#E2E8F0">4,283 → 4,180</text>
+<text x="700" y="379" font-family="JetBrains Mono, SF Mono, Ubuntu Mono, DejaVu Sans Mono, Menlo, monospace" font-size="13" font-weight="700" fill="#34D399">-2% tok (3p)</text>
+<rect x="906" y="348" width="98" height="36" rx="8" fill="#063E31" stroke="#34D399" stroke-opacity="0.7" stroke-width="1.3"/>
+<text x="955" y="371" text-anchor="middle" font-family="JetBrains Mono, SF Mono, Ubuntu Mono, DejaVu Sans Mono, Menlo, monospace" font-size="14" font-weight="700" fill="#34D399">+1.0 pts</text>
+<line x1="54" y1="420" x2="1006" y2="420" stroke="#1E2D4D" stroke-width="1"/>
+<text x="58" y="454" font-family="Inter, SF Pro Display, Ubuntu Sans, Ubuntu, DejaVu Sans, Helvetica Neue, Arial, sans-serif" font-size="17" font-weight="700" fill="#F8FAFC">AutomationBench (public)</text>
+<text x="58" y="475" font-family="Inter, SF Pro Display, Ubuntu Sans, Ubuntu, DejaVu Sans, Helvetica Neue, Arial, sans-serif" font-size="13.5" fill="#CBD5E1">Agentic tools‡ · 600 items</text>
+<rect x="284" y="432" width="65.0" height="15" rx="4" fill="#475569"/>
+<text x="357.0" y="444" font-family="JetBrains Mono, SF Mono, Ubuntu Mono, DejaVu Sans Mono, Menlo, monospace" font-size="13.5" font-weight="600" fill="#E2E8F0">53.0%</text>
+<rect x="284" y="450" width="55.9" height="15" rx="4" fill="url(#t2Grad)"/>
+<text x="347.9" y="462" font-family="JetBrains Mono, SF Mono, Ubuntu Mono, DejaVu Sans Mono, Menlo, monospace" font-size="13.5" font-weight="700" fill="#38BDF8">51.2% (2p)</text>
+<rect x="284" y="468" width="52.5" height="15" rx="4" fill="url(#t3Grad)"/>
+<text x="344.5" y="480" font-family="JetBrains Mono, SF Mono, Ubuntu Mono, DejaVu Sans Mono, Menlo, monospace" font-size="13.5" font-weight="700" fill="#A78BFA">50.5% (3p)</text>
+<text x="700" y="454" font-family="JetBrains Mono, SF Mono, Ubuntu Mono, DejaVu Sans Mono, Menlo, monospace" font-size="13.5" font-weight="600" fill="#E2E8F0">9,079 → 9,038</text>
+<text x="700" y="473" font-family="JetBrains Mono, SF Mono, Ubuntu Mono, DejaVu Sans Mono, Menlo, monospace" font-size="13" font-weight="700" fill="#34D399">-0% tok (2p)</text>
+<rect x="906" y="442" width="98" height="36" rx="8" fill="#2C1424" stroke="#FB7185" stroke-opacity="0.7" stroke-width="1.3"/>
+<text x="955" y="465" text-anchor="middle" font-family="JetBrains Mono, SF Mono, Ubuntu Mono, DejaVu Sans Mono, Menlo, monospace" font-size="14" font-weight="700" fill="#FB7185">-1.8 pts</text>
+<line x1="54" y1="514" x2="1006" y2="514" stroke="#1E2D4D" stroke-width="1"/>
+<text x="58" y="548" font-family="Inter, SF Pro Display, Ubuntu Sans, Ubuntu, DejaVu Sans, Helvetica Neue, Arial, sans-serif" font-size="17" font-weight="700" fill="#F8FAFC">HumanEval+ (direct)</text>
+<text x="58" y="569" font-family="Inter, SF Pro Display, Ubuntu Sans, Ubuntu, DejaVu Sans, Helvetica Neue, Arial, sans-serif" font-size="13.5" fill="#CBD5E1">No-think code · 164 items</text>
+<rect x="284" y="526" width="193.3" height="15" rx="4" fill="#475569"/>
+<text x="485.3" y="538" font-family="JetBrains Mono, SF Mono, Ubuntu Mono, DejaVu Sans Mono, Menlo, monospace" font-size="13.5" font-weight="600" fill="#E2E8F0">78.7%</text>
+<rect x="284" y="544" width="190.2" height="15" rx="4" fill="url(#t2Grad)"/>
+<text x="482.2" y="556" font-family="JetBrains Mono, SF Mono, Ubuntu Mono, DejaVu Sans Mono, Menlo, monospace" font-size="13.5" font-weight="700" fill="#38BDF8">78.0% (2p)</text>
+<rect x="284" y="562" width="187.2" height="15" rx="4" fill="url(#t3Grad)"/>
+<text x="479.2" y="574" font-family="JetBrains Mono, SF Mono, Ubuntu Mono, DejaVu Sans Mono, Menlo, monospace" font-size="13.5" font-weight="700" fill="#A78BFA">77.4% (3p)</text>
+<text x="700" y="548" font-family="JetBrains Mono, SF Mono, Ubuntu Mono, DejaVu Sans Mono, Menlo, monospace" font-size="13.5" font-weight="600" fill="#E2E8F0">203 → 208</text>
+<text x="700" y="567" font-family="JetBrains Mono, SF Mono, Ubuntu Mono, DejaVu Sans Mono, Menlo, monospace" font-size="13" font-weight="700" fill="#38BDF8">+2% tok (2p)</text>
+<rect x="906" y="536" width="98" height="36" rx="8" fill="#2C1424" stroke="#FB7185" stroke-opacity="0.7" stroke-width="1.3"/>
+<text x="955" y="559" text-anchor="middle" font-family="JetBrains Mono, SF Mono, Ubuntu Mono, DejaVu Sans Mono, Menlo, monospace" font-size="14" font-weight="700" fill="#FB7185">-0.6 pts</text>
+<line x1="54" y1="608" x2="1006" y2="608" stroke="#1E2D4D" stroke-width="1"/>
+<text x="58" y="642" font-family="Inter, SF Pro Display, Ubuntu Sans, Ubuntu, DejaVu Sans, Helvetica Neue, Arial, sans-serif" font-size="17" font-weight="700" fill="#F8FAFC">MBPP+ (direct)</text>
+<text x="58" y="663" font-family="Inter, SF Pro Display, Ubuntu Sans, Ubuntu, DejaVu Sans, Helvetica Neue, Arial, sans-serif" font-size="13.5" fill="#CBD5E1">No-think code · 378 items</text>
+<rect x="284" y="620" width="188.9" height="15" rx="4" fill="#475569"/>
+<text x="480.9" y="632" font-family="JetBrains Mono, SF Mono, Ubuntu Mono, DejaVu Sans Mono, Menlo, monospace" font-size="13.5" font-weight="600" fill="#E2E8F0">77.8%</text>
+<rect x="284" y="638" width="183.6" height="15" rx="4" fill="url(#t2Grad)"/>
+<text x="475.6" y="650" font-family="JetBrains Mono, SF Mono, Ubuntu Mono, DejaVu Sans Mono, Menlo, monospace" font-size="13.5" font-weight="700" fill="#38BDF8">76.7% (2p)</text>
+<rect x="284" y="656" width="186.2" height="15" rx="4" fill="url(#t3Grad)"/>
+<text x="478.2" y="668" font-family="JetBrains Mono, SF Mono, Ubuntu Mono, DejaVu Sans Mono, Menlo, monospace" font-size="13.5" font-weight="700" fill="#A78BFA">77.2% (3p)</text>
+<text x="700" y="642" font-family="JetBrains Mono, SF Mono, Ubuntu Mono, DejaVu Sans Mono, Menlo, monospace" font-size="13.5" font-weight="600" fill="#E2E8F0">140 → 138</text>
+<text x="700" y="661" font-family="JetBrains Mono, SF Mono, Ubuntu Mono, DejaVu Sans Mono, Menlo, monospace" font-size="13" font-weight="700" fill="#34D399">-1% tok (3p)</text>
+<rect x="906" y="630" width="98" height="36" rx="8" fill="#2C1424" stroke="#FB7185" stroke-opacity="0.7" stroke-width="1.3"/>
+<text x="955" y="653" text-anchor="middle" font-family="JetBrains Mono, SF Mono, Ubuntu Mono, DejaVu Sans Mono, Menlo, monospace" font-size="14" font-weight="700" fill="#FB7185">-0.5 pts</text>
+<line x1="54" y1="702" x2="1006" y2="702" stroke="#1E2D4D" stroke-width="1"/>
+<text x="58" y="736" font-family="Inter, SF Pro Display, Ubuntu Sans, Ubuntu, DejaVu Sans, Helvetica Neue, Arial, sans-serif" font-size="17" font-weight="700" fill="#F8FAFC">HumanEval+ (think)</text>
+<text x="58" y="757" font-family="Inter, SF Pro Display, Ubuntu Sans, Ubuntu, DejaVu Sans, Helvetica Neue, Arial, sans-serif" font-size="13.5" fill="#CBD5E1">CoT code · 164 items</text>
+<rect x="284" y="714" width="193.3" height="15" rx="4" fill="#475569"/>
+<text x="485.3" y="726" font-family="JetBrains Mono, SF Mono, Ubuntu Mono, DejaVu Sans Mono, Menlo, monospace" font-size="13.5" font-weight="600" fill="#E2E8F0">78.7%</text>
+<rect x="284" y="732" width="193.3" height="15" rx="4" fill="url(#t2Grad)"/>
+<text x="485.3" y="744" font-family="JetBrains Mono, SF Mono, Ubuntu Mono, DejaVu Sans Mono, Menlo, monospace" font-size="13.5" font-weight="700" fill="#38BDF8">78.7% (2p)</text>
+<rect x="284" y="750" width="202.4" height="15" rx="4" fill="url(#t3Grad)"/>
+<text x="494.4" y="762" font-family="JetBrains Mono, SF Mono, Ubuntu Mono, DejaVu Sans Mono, Menlo, monospace" font-size="13.5" font-weight="700" fill="#A78BFA">80.5% (3p)</text>
+<text x="700" y="736" font-family="JetBrains Mono, SF Mono, Ubuntu Mono, DejaVu Sans Mono, Menlo, monospace" font-size="13.5" font-weight="600" fill="#E2E8F0">694 → 820</text>
+<text x="700" y="755" font-family="JetBrains Mono, SF Mono, Ubuntu Mono, DejaVu Sans Mono, Menlo, monospace" font-size="13" font-weight="700" fill="#38BDF8">+18% tok (3p)</text>
+<rect x="906" y="724" width="98" height="36" rx="8" fill="#063E31" stroke="#34D399" stroke-opacity="0.7" stroke-width="1.3"/>
+<text x="955" y="747" text-anchor="middle" font-family="JetBrains Mono, SF Mono, Ubuntu Mono, DejaVu Sans Mono, Menlo, monospace" font-size="14" font-weight="700" fill="#34D399">+1.8 pts</text>
+<line x1="54" y1="796" x2="1006" y2="796" stroke="#1E2D4D" stroke-width="1"/>
+<text x="58" y="830" font-family="Inter, SF Pro Display, Ubuntu Sans, Ubuntu, DejaVu Sans, Helvetica Neue, Arial, sans-serif" font-size="17" font-weight="700" fill="#F8FAFC">MBPP+ (think)</text>
+<text x="58" y="851" font-family="Inter, SF Pro Display, Ubuntu Sans, Ubuntu, DejaVu Sans, Helvetica Neue, Arial, sans-serif" font-size="13.5" fill="#CBD5E1">CoT code · 378 items</text>
+<rect x="284" y="808" width="210.1" height="15" rx="4" fill="#475569"/>
+<text x="502.1" y="820" font-family="JetBrains Mono, SF Mono, Ubuntu Mono, DejaVu Sans Mono, Menlo, monospace" font-size="13.5" font-weight="600" fill="#E2E8F0">82.0%</text>
+<rect x="284" y="826" width="204.8" height="15" rx="4" fill="url(#t2Grad)"/>
+<text x="496.8" y="838" font-family="JetBrains Mono, SF Mono, Ubuntu Mono, DejaVu Sans Mono, Menlo, monospace" font-size="13.5" font-weight="700" fill="#38BDF8">81.0% (2p)</text>
+<rect x="284" y="844" width="214.0" height="15" rx="4" fill="url(#t3Grad)"/>
+<text x="506.0" y="856" font-family="JetBrains Mono, SF Mono, Ubuntu Mono, DejaVu Sans Mono, Menlo, monospace" font-size="13.5" font-weight="700" fill="#A78BFA">82.8% (3p)</text>
+<text x="700" y="830" font-family="JetBrains Mono, SF Mono, Ubuntu Mono, DejaVu Sans Mono, Menlo, monospace" font-size="13.5" font-weight="600" fill="#E2E8F0">1,235 → 1,221</text>
+<text x="700" y="849" font-family="JetBrains Mono, SF Mono, Ubuntu Mono, DejaVu Sans Mono, Menlo, monospace" font-size="13" font-weight="700" fill="#34D399">-1% tok (3p)</text>
+<rect x="906" y="818" width="98" height="36" rx="8" fill="#063E31" stroke="#34D399" stroke-opacity="0.7" stroke-width="1.3"/>
+<text x="955" y="841" text-anchor="middle" font-family="JetBrains Mono, SF Mono, Ubuntu Mono, DejaVu Sans Mono, Menlo, monospace" font-size="14" font-weight="700" fill="#34D399">+0.8 pts</text>
+<line x1="54" y1="890" x2="1006" y2="890" stroke="#1E2D4D" stroke-width="1"/>
+<text x="58" y="924" font-family="Inter, SF Pro Display, Ubuntu Sans, Ubuntu, DejaVu Sans, Helvetica Neue, Arial, sans-serif" font-size="17" font-weight="700" fill="#F8FAFC">HumanEvalFix (think)</text>
+<text x="58" y="945" font-family="Inter, SF Pro Display, Ubuntu Sans, Ubuntu, DejaVu Sans, Helvetica Neue, Arial, sans-serif" font-size="13.5" fill="#CBD5E1">Bug repair · 164 items</text>
+<rect x="284" y="902" width="284.8" height="15" rx="4" fill="#475569"/>
+<text x="576.8" y="914" font-family="JetBrains Mono, SF Mono, Ubuntu Mono, DejaVu Sans Mono, Menlo, monospace" font-size="13.5" font-weight="600" fill="#E2E8F0">97.0%</text>
+<rect x="284" y="920" width="296.9" height="15" rx="4" fill="url(#t2Grad)"/>
+<text x="589.0" y="932" font-family="JetBrains Mono, SF Mono, Ubuntu Mono, DejaVu Sans Mono, Menlo, monospace" font-size="13.5" font-weight="700" fill="#38BDF8">99.4% (2p)</text>
+<rect x="284" y="938" width="287.8" height="15" rx="4" fill="url(#t3Grad)"/>
+<text x="579.8" y="950" font-family="JetBrains Mono, SF Mono, Ubuntu Mono, DejaVu Sans Mono, Menlo, monospace" font-size="13.5" font-weight="700" fill="#A78BFA">97.6% (3p)</text>
+<text x="700" y="924" font-family="JetBrains Mono, SF Mono, Ubuntu Mono, DejaVu Sans Mono, Menlo, monospace" font-size="13.5" font-weight="600" fill="#E2E8F0">551 → 641</text>
+<text x="700" y="943" font-family="JetBrains Mono, SF Mono, Ubuntu Mono, DejaVu Sans Mono, Menlo, monospace" font-size="13" font-weight="700" fill="#38BDF8">+16% tok (2p)</text>
+<rect x="906" y="912" width="98" height="36" rx="8" fill="#063E31" stroke="#34D399" stroke-opacity="0.7" stroke-width="1.3"/>
+<text x="955" y="935" text-anchor="middle" font-family="JetBrains Mono, SF Mono, Ubuntu Mono, DejaVu Sans Mono, Menlo, monospace" font-size="14" font-weight="700" fill="#34D399">+2.4 pts</text>
+<line x1="54" y1="984" x2="1006" y2="984" stroke="#1E2D4D" stroke-width="1"/>
+<text x="58" y="1018" font-family="Inter, SF Pro Display, Ubuntu Sans, Ubuntu, DejaVu Sans, Helvetica Neue, Arial, sans-serif" font-size="17" font-weight="700" fill="#F8FAFC">MMLU-Pro (500)</text>
+<text x="58" y="1039" font-family="Inter, SF Pro Display, Ubuntu Sans, Ubuntu, DejaVu Sans, Helvetica Neue, Arial, sans-serif" font-size="13.5" fill="#CBD5E1">Knowledge · 500 items</text>
+<rect x="284" y="996" width="206.0" height="15" rx="4" fill="#475569"/>
+<text x="498.0" y="1008" font-family="JetBrains Mono, SF Mono, Ubuntu Mono, DejaVu Sans Mono, Menlo, monospace" font-size="13.5" font-weight="600" fill="#E2E8F0">81.2%</text>
+<rect x="284" y="1014" width="209.0" height="15" rx="4" fill="url(#t2Grad)"/>
+<text x="501.0" y="1026" font-family="JetBrains Mono, SF Mono, Ubuntu Mono, DejaVu Sans Mono, Menlo, monospace" font-size="13.5" font-weight="700" fill="#38BDF8">81.8% (2p)</text>
+<rect x="284" y="1032" width="209.0" height="15" rx="4" fill="url(#t3Grad)"/>
+<text x="501.0" y="1044" font-family="JetBrains Mono, SF Mono, Ubuntu Mono, DejaVu Sans Mono, Menlo, monospace" font-size="13.5" font-weight="700" fill="#A78BFA">81.8% (3p)</text>
+<text x="700" y="1018" font-family="JetBrains Mono, SF Mono, Ubuntu Mono, DejaVu Sans Mono, Menlo, monospace" font-size="13.5" font-weight="600" fill="#E2E8F0">2,206 → 2,134</text>
+<text x="700" y="1037" font-family="JetBrains Mono, SF Mono, Ubuntu Mono, DejaVu Sans Mono, Menlo, monospace" font-size="13" font-weight="700" fill="#34D399">-3% tok (2p)</text>
+<rect x="906" y="1006" width="98" height="36" rx="8" fill="#063E31" stroke="#34D399" stroke-opacity="0.7" stroke-width="1.3"/>
+<text x="955" y="1029" text-anchor="middle" font-family="JetBrains Mono, SF Mono, Ubuntu Mono, DejaVu Sans Mono, Menlo, monospace" font-size="14" font-weight="700" fill="#34D399">+0.6 pts</text>
+<line x1="54" y1="1078" x2="1006" y2="1078" stroke="#1E2D4D" stroke-width="1"/>
+<text x="58" y="1112" font-family="Inter, SF Pro Display, Ubuntu Sans, Ubuntu, DejaVu Sans, Helvetica Neue, Arial, sans-serif" font-size="17" font-weight="700" fill="#F8FAFC">LiveCodeBench v6</text>
+<text x="58" y="1133" font-family="Inter, SF Pro Display, Ubuntu Sans, Ubuntu, DejaVu Sans, Helvetica Neue, Arial, sans-serif" font-size="13.5" fill="#CBD5E1">Competitive coding · 175 items</text>
+<rect x="284" y="1090" width="140.0" height="15" rx="4" fill="#475569"/>
+<text x="432.0" y="1102" font-family="JetBrains Mono, SF Mono, Ubuntu Mono, DejaVu Sans Mono, Menlo, monospace" font-size="13.5" font-weight="600" fill="#E2E8F0">68.0%</text>
+<rect x="284" y="1108" width="151.5" height="15" rx="4" fill="url(#t2Grad)"/>
+<text x="443.5" y="1120" font-family="JetBrains Mono, SF Mono, Ubuntu Mono, DejaVu Sans Mono, Menlo, monospace" font-size="13.5" font-weight="700" fill="#38BDF8">70.3% (2p)</text>
+<rect x="284" y="1126" width="122.8" height="15" rx="4" fill="url(#t3Grad)"/>
+<text x="414.8" y="1138" font-family="JetBrains Mono, SF Mono, Ubuntu Mono, DejaVu Sans Mono, Menlo, monospace" font-size="13.5" font-weight="700" fill="#A78BFA">64.6% (3p)</text>
+<text x="700" y="1112" font-family="JetBrains Mono, SF Mono, Ubuntu Mono, DejaVu Sans Mono, Menlo, monospace" font-size="13.5" font-weight="600" fill="#E2E8F0">21.5k → 21.1k</text>
+<text x="700" y="1131" font-family="JetBrains Mono, SF Mono, Ubuntu Mono, DejaVu Sans Mono, Menlo, monospace" font-size="13" font-weight="700" fill="#34D399">-2% tok (2p)</text>
+<rect x="906" y="1100" width="98" height="36" rx="8" fill="#063E31" stroke="#34D399" stroke-opacity="0.7" stroke-width="1.3"/>
+<text x="955" y="1123" text-anchor="middle" font-family="JetBrains Mono, SF Mono, Ubuntu Mono, DejaVu Sans Mono, Menlo, monospace" font-size="14" font-weight="700" fill="#34D399">+2.3 pts</text>
+<line x1="54" y1="1172" x2="1006" y2="1172" stroke="#1E2D4D" stroke-width="1"/>
+<text x="58" y="1206" font-family="Inter, SF Pro Display, Ubuntu Sans, Ubuntu, DejaVu Sans, Helvetica Neue, Arial, sans-serif" font-size="17" font-weight="700" fill="#F8FAFC">AIME 2024</text>
+<text x="58" y="1227" font-family="Inter, SF Pro Display, Ubuntu Sans, Ubuntu, DejaVu Sans, Helvetica Neue, Arial, sans-serif" font-size="13.5" fill="#CBD5E1">Math · 30 items</text>
+<rect x="284" y="1184" width="266.6" height="15" rx="4" fill="#475569"/>
+<text x="558.6" y="1196" font-family="JetBrains Mono, SF Mono, Ubuntu Mono, DejaVu Sans Mono, Menlo, monospace" font-size="13.5" font-weight="600" fill="#E2E8F0">93.3%</text>
+<rect x="284" y="1202" width="283.4" height="15" rx="4" fill="url(#t2Grad)"/>
+<text x="575.4" y="1214" font-family="JetBrains Mono, SF Mono, Ubuntu Mono, DejaVu Sans Mono, Menlo, monospace" font-size="13.5" font-weight="700" fill="#38BDF8">96.7% (2p)</text>
+<rect x="284" y="1220" width="266.6" height="15" rx="4" fill="url(#t3Grad)"/>
+<text x="558.6" y="1232" font-family="JetBrains Mono, SF Mono, Ubuntu Mono, DejaVu Sans Mono, Menlo, monospace" font-size="13.5" font-weight="700" fill="#A78BFA">93.3% (3p)</text>
+<text x="700" y="1206" font-family="JetBrains Mono, SF Mono, Ubuntu Mono, DejaVu Sans Mono, Menlo, monospace" font-size="13.5" font-weight="600" fill="#E2E8F0">10.1k → 8,975</text>
+<text x="700" y="1225" font-family="JetBrains Mono, SF Mono, Ubuntu Mono, DejaVu Sans Mono, Menlo, monospace" font-size="13" font-weight="700" fill="#34D399">-11% tok (2p)</text>
+<rect x="906" y="1194" width="98" height="36" rx="8" fill="#063E31" stroke="#34D399" stroke-opacity="0.7" stroke-width="1.3"/>
+<text x="955" y="1217" text-anchor="middle" font-family="JetBrains Mono, SF Mono, Ubuntu Mono, DejaVu Sans Mono, Menlo, monospace" font-size="14" font-weight="700" fill="#34D399">+3.3 pts</text>
+<line x1="54" y1="1266" x2="1006" y2="1266" stroke="#1E2D4D" stroke-width="1"/>
+<text x="58" y="1300" font-family="Inter, SF Pro Display, Ubuntu Sans, Ubuntu, DejaVu Sans, Helvetica Neue, Arial, sans-serif" font-size="17" font-weight="700" fill="#F8FAFC">AIME 2025</text>
+<text x="58" y="1321" font-family="Inter, SF Pro Display, Ubuntu Sans, Ubuntu, DejaVu Sans, Helvetica Neue, Arial, sans-serif" font-size="13.5" fill="#CBD5E1">Math · 30 items</text>
+<rect x="284" y="1278" width="283.4" height="15" rx="4" fill="#475569"/>
+<text x="575.4" y="1290" font-family="JetBrains Mono, SF Mono, Ubuntu Mono, DejaVu Sans Mono, Menlo, monospace" font-size="13.5" font-weight="600" fill="#E2E8F0">96.7%</text>
+<rect x="284" y="1296" width="250.0" height="15" rx="4" fill="url(#t2Grad)"/>
+<text x="542.0" y="1308" font-family="JetBrains Mono, SF Mono, Ubuntu Mono, DejaVu Sans Mono, Menlo, monospace" font-size="13.5" font-weight="700" fill="#38BDF8">90.0% (2p)</text>
+<rect x="284" y="1314" width="283.4" height="15" rx="4" fill="url(#t3Grad)"/>
+<text x="575.4" y="1326" font-family="JetBrains Mono, SF Mono, Ubuntu Mono, DejaVu Sans Mono, Menlo, monospace" font-size="13.5" font-weight="700" fill="#A78BFA">96.7% (3p)</text>
+<text x="700" y="1300" font-family="JetBrains Mono, SF Mono, Ubuntu Mono, DejaVu Sans Mono, Menlo, monospace" font-size="13.5" font-weight="600" fill="#E2E8F0">9,561 → 9,116</text>
+<text x="700" y="1319" font-family="JetBrains Mono, SF Mono, Ubuntu Mono, DejaVu Sans Mono, Menlo, monospace" font-size="13" font-weight="700" fill="#34D399">-5% tok (3p)</text>
+<rect x="906" y="1288" width="98" height="36" rx="8" fill="#063E31" stroke="#34D399" stroke-opacity="0.7" stroke-width="1.3"/>
+<text x="955" y="1311" text-anchor="middle" font-family="JetBrains Mono, SF Mono, Ubuntu Mono, DejaVu Sans Mono, Menlo, monospace" font-size="14" font-weight="700" fill="#34D399">ties</text>
+<rect x="36" y="1424" width="988" height="36" rx="8" fill="#16223B" stroke="#28395E" stroke-width="1"/>
+<text x="54" y="1447" font-family="Inter, SF Pro Display, Ubuntu Sans, Ubuntu, DejaVu Sans, Helvetica Neue, Arial, sans-serif" font-size="13.5" fill="#E2E8F0">Tokens = mean new tokens per item (stock → best looped arm); GPQA/MMLU-Pro/AIME answers read by the LLM grader; code by execution; LoopCD off (omega 0.0).</text>
+  <line x1="36" y1="1508" x2="1024" y2="1508" stroke="#28395E" stroke-width="1"/>
+  <text x="36" y="1533" font-family="Inter, SF Pro Display, Ubuntu Sans, Ubuntu, DejaVu Sans, Helvetica Neue, Arial, sans-serif" font-size="13" fill="#CBD5E1">† HealthBench: non-official grader (DeepSeek V4.1 Flash)  ·  ‡ AutomationBench: public Zapier set, not AutomationBench-AA</text>
+  <text x="1024" y="1533" text-anchor="end" font-family="JetBrains Mono, SF Mono, Ubuntu Mono, DejaVu Sans Mono, Menlo, monospace" font-size="12.5" font-weight="600" fill="#38BDF8">results/RESULTS.md  ·  commit 1f88d9c</text>
+</svg>

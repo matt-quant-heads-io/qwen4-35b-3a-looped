@@ -66,7 +66,7 @@ esac
 #   qsa_budget=dense|<N>              Rapid-MLX ablation: QSA indexer budget (dense = the engine's context length; N a multiple of 4)
 #   base=fp8                          FP8 serving pass: the arm is served from the official FP8 checkpoint (omit for the BF16 snapshot)
 #   kv=fp8                            FP8 KV cache (vLLM kv_cache_dtype fp8; bench/common.py build_engine) -- the gpqa/hb/ref steps only; AutomationBench
-#                                     serving does not take it (the author-protocol reproduction runs through bench/author_protocol.py)
+#                                     serving does not take it (only engines built directly with bench/common.py build_engine serve it)
 CD_OMEGA=0.0 CD_REF="" PLE=on QSA_BUDGET="" BASE=bf16 KV=auto SEEN_OPTS=""
 if [[ -n "${CD}" ]]; then
   IFS=',' read -ra OPTS <<< "${CD}"
@@ -237,7 +237,7 @@ for step in ${STEPS//,/ }; do
       fi
       ;;
     ab)
-      [[ "${KV}" == auto ]] || die "ab: kv=fp8 (FP8 KV cache) is not served by bench/automationbench.sh; the author-protocol reproduction runs through bench/author_protocol.py"
+      [[ "${KV}" == auto ]] || die "ab: kv=fp8 (FP8 KV cache) is not served by bench/automationbench.sh"
       out="${BENCH}/${TAG}/automationbench"
       if [[ -f "${out}/automationbench_${TAG}.summary.json" ]]; then log "ab: summary exists, skipping"; continue; fi
       if [[ -f "${out}/automationbench_${TAG}.json" ]]; then

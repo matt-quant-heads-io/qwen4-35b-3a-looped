@@ -1,5 +1,5 @@
 #!/bin/bash
-# Data step of the adapter study, the released adapter's recipe: self-distilled traces -> tokenized anchor rows
+# Data step of the adapter study, the recipe recorded in the vendored code: self-distilled traces -> tokenized anchor rows
 # (third_party/loopedqwen/scripts/build_qwen4_anchor_rows.py, defaults: 1,220 think + 380 direct rows, 48 val,
 # 280 ret, max 8192 tokens, seed 42) -> boundary-12 anchor store (loopedqwen_next/scripts/produce_fp8_anchors.py:
 # frozen prelude L0..11 incl. PLE run once per row, bf16 [L, 8192] entries, SHA-256 per entry). Both arms read the

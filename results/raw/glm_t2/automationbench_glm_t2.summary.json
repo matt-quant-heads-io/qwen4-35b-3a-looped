@@ -1,0 +1,76 @@
+{
+ "suite": "automationbench_public",
+ "arm": "glm_t2",
+ "mode": "looped",
+ "passes": 2,
+ "ckpt": "/dev/shm/runs/adapter_study/glm_t2/ckpt_best_alesha_v3.safetensors",
+ "cd_omega": 0.0,
+ "cd_ref": null,
+ "ple": "on",
+ "qsa_budget": null,
+ "max_model_len": 65536,
+ "n": 600,
+ "passed": 305,
+ "acc_pct": 50.83,
+ "avg_score_pct": 83.3,
+ "by_domain": {
+  "finance": {
+   "n": 100,
+   "passed": 57,
+   "acc_pct": 57.0
+  },
+  "hr": {
+   "n": 100,
+   "passed": 55,
+   "acc_pct": 55.0
+  },
+  "marketing": {
+   "n": 100,
+   "passed": 54,
+   "acc_pct": 54.0
+  },
+  "operations": {
+   "n": 100,
+   "passed": 60,
+   "acc_pct": 60.0
+  },
+  "sales": {
+   "n": 100,
+   "passed": 39,
+   "acc_pct": 39.0
+  },
+  "support": {
+   "n": 100,
+   "passed": 40,
+   "acc_pct": 40.0
+  }
+ },
+ "aborted": 2,
+ "tasks_with_errors": 0,
+ "tasks_with_empty_responses": 0,
+ "tasks_with_zero_output": 0,
+ "mean_tokens": 9831.4,
+ "total_output_tokens": 5898852,
+ "mean_steps": 14.83,
+ "hit_step_cap": 0,
+ "total_tool_calls": 17571,
+ "in_world_openai": "real OPENAI_API_KEY from .env for the in-world ChatGPT / Salesforce-LLM tools (upstream default); agent client uses a placeholder via --api-key-var AB_MODEL_API_KEY",
+ "in_world_openai_calls": 18,
+ "in_world_openai_key_errors": 0,
+ "reasoning_effort": "xhigh",
+ "max_steps": 50,
+ "toolset": "api",
+ "max_concurrent": 24,
+ "domains": [
+  "sales",
+  "marketing",
+  "operations",
+  "support",
+  "finance",
+  "hr"
+ ],
+ "duration_seconds": 24716.5035469532,
+ "harness": "UpstageShareSpace/AutomationBench @ 4a8e106 (benchmark_version 1.0.6)",
+ "protocol": "public Zapier set, 6 domains x 100 tasks, simulated in-process tool world, OpenAI chat-completions API with function calling; sampling = model generation_config (temp 1.0 / top_p 0.95 / top_k 20); NOT comparable with the AutomationBench-AA private variant on the published chart; the in-world ChatGPT / Salesforce-LLM tools are described by the in_world_openai field",
+ "export": "/dev/shm/bench/adapter_study/glm_t2/automationbench/automationbench_glm_t2.json"
+}

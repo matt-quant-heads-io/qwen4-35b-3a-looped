@@ -1,6 +1,6 @@
 #!/bin/bash
 # Wait for every self-distillation shard to exit, then concatenate the shards in order into the SFT trace file the
-# article's row builder expects, and append the counts to the manifest. Prints one report and exits (used as a
+# vendored row builder expects, and append the counts to the manifest. Prints one report and exits (used as a
 # background job that notifies on exit). Exit 1 if any shard failed or produced no file.
 set -uo pipefail
 OUT=/dev/shm/data/self_distill; L=/dev/shm/logs/adapter_study

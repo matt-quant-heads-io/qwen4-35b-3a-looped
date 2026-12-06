@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
-"""Build the distillation inputs that the reference pipeline downloaded from its private staging
-repository (`sliderforthewin/loopedqwen-v3-staging`, which no longer exists), using the vendored
+"""Build the distillation inputs that the upstream pipeline downloaded from a private staging
+repository (which no longer exists), using the vendored
 builders unchanged.
 
 Two stages, run as different users:

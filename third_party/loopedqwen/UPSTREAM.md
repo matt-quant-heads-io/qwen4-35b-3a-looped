@@ -14,12 +14,12 @@
   `scripts/runpod_qwen4_35b_smart.py`, `tests/test_qwen4_35b_loop.py`,
   `vllm_looped_qwen38/vllm_looped_qwen38/__init__.py`,
   `vllm_looped_qwen38/vllm_looped_qwen38/modeling_looped_qwen4_exp.py`.
-- Second move, `c9a1f1c` -> `33bc0da` (2026-12-05): upstream published the released Looped-Qwen4-35B-A3B
-  adapter's scorecard (`docs/SCORECARD_QWEN4_35B.md`, mirrored in `runs/qwen4_35b_v41/`) and taught the vLLM
+- Second move, `c9a1f1c` -> `33bc0da` (2026-12-05): upstream added its Qwen4-35B scorecard document
+  (`docs/SCORECARD_QWEN4_35B.md`, mirrored in `runs/qwen4_35b_v41/`) and taught the vLLM
   plugin to serve adapters whose cross-pass mixers sit only on the four QSA boundary layers (`layers.py`
   `has_mixer_slot`, deferred Hyper-Connection combine in `modeling_looped_qwen4_exp.py`); it also added
-  `scripts/build_qwen4_anchor_rows.py` (the rows builder the released adapter was trained from) and recorded
-  that adapter's exact training command in `scripts/runpod_qwen4_35b_smart.py`. The 24 files upstream changed
+  `scripts/build_qwen4_anchor_rows.py` (the rows builder of its Qwen4-35B recipe) and recorded that recipe's
+  exact training command in `scripts/runpod_qwen4_35b_smart.py`. The 24 files upstream changed
   between the two commits were taken verbatim, except the two that also carry local patches
   (`vllm_looped_qwen38/vllm_looped_qwen38/__init__.py` and `modeling_looped_qwen4_exp.py`), which were 3-way
   merged (`git merge-file`, base `c9a1f1c`). The one conflict hunk (`__init__.py`) was resolved by taking
@@ -33,8 +33,6 @@
   override and gets 24) is identical on the pristine 33bc0da tree with this vLLM build, and the 40-layer
   geometry this study serves resolves to core 12..28 with 8 coda layers.
 - License: MIT (see `LICENSE` in this directory, copied unchanged from upstream)
-- Model card / weights for the Qwen3.8-27B reference adapter this code produced:
-  https://huggingface.co/sliderforthewin/Looped-Qwen3.8-27B
 
 ## What is vendored
 

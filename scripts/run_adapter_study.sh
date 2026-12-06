@@ -14,10 +14,11 @@
 #   train    the T=2 and T=3 arms concurrently (scripts/study/train_arm.sh, one GPU each, identical flags except the depth);
 #            finish_training.sh waits; gate per arm = ckpt_best + sidecar, finite losses, 240 steps, no budget-guard abort,
 #            held-out NLL at the arm's own depth below the base model at the selected step.
-#   parity   scripts/study/parity.sh for ref (the released adapter), loop_t2 and loop_t3, one after the other on one GPU.
+#   parity   scripts/study/parity.sh for loop_t2 and loop_t3, one after the other on one GPU.
 #   bench    the stock sweeps (gpqa,ref | hb,ab on two GPUs) unless present, the loop arms through bench_loop_arms.sh (two
 #            GPUs per arm, the same split), then finish_bench.sh (llmgrade per arm, hbgrade once).
-#   results  scripts/study/author_protocol.sh rescore (the published headline table's cells), scripts/fill_protocol.py --write and scripts/make_results.py.
+#   results  scripts/study/strict_rescore.sh (the published headline table's cells), scripts/fill_protocol.py --write, scripts/make_results.py and
+#            scripts/study/launch_kit.py (results/launch: the launch artefacts drawn from the same data).
 #   publish  scripts/study/publish_hf.sh: adapters + results + model card to the Hugging Face repo (NOT part of all;
 #            DRY_RUN=1 stages and lists without uploading).
 #   all      distill data smoke train parity bench results          status   print what exists
@@ -152,12 +153,12 @@ parity_complete() { [[ -f "$P/summary_$1.json" ]]; }
 phase_parity() {
   data_complete || die "parity: the anchor store is missing"
   local a
-  for a in ref loop_t2 loop_t3; do
+  for a in loop_t2 loop_t3; do
     if parity_complete "$a"; then log "parity: $a present; skipping"; continue; fi
-    [[ "$a" == ref ]] || arm_complete "${a#loop_t}" || die "parity: $a is not trained yet"
+    arm_complete "${a#loop_t}" || die "parity: $a is not trained yet"
     ( cd "$ROOT" && GPU=$PARITY_GPU ADAPTER=$a scripts/study/parity.sh ) >> "$L/parity_$a.driver.log" 2>&1 || die "parity: $a failed (see $L/parity_$a.driver.log)"
     parity_complete "$a" || die "parity: summary for $a missing"
-    log "parity: $a done: $(grep -E '^\| (stock|ref_t3|loop_t[23]) ' "$L/parity_$a.driver.log" | cut -c1-200 | tr '\n' ';')"
+    log "parity: $a done: $(grep -E '^\| (stock|loop_t[23]) ' "$L/parity_$a.driver.log" | cut -c1-200 | tr '\n' ';')"
   done
 }
 
@@ -196,7 +197,7 @@ phase_bench() {
 
 # ------------------------------------------------------------------------------------------------------------ results
 phase_results() {
-  ( cd "$ROOT" && scripts/study/author_protocol.sh rescore && "$PY" scripts/fill_protocol.py --write && "$PY" scripts/make_results.py ) || die "results: failed"
+  ( cd "$ROOT" && scripts/study/strict_rescore.sh && "$PY" scripts/fill_protocol.py --write && "$PY" scripts/make_results.py && "$PY" scripts/study/launch_kit.py ) || die "results: failed"
   log "results: written to $ROOT/results"
 }
 
@@ -219,7 +220,7 @@ phase_status() {
     echo "loop_t$T: $(arm_complete "$T" && echo "complete ($(jq1 "$R/loop_t$T/ckpt_best_alesha_v3.json" 'print("ckpt_best step", m.get("step"), {k: round(v, 5) for k, v in (m.get("val") or {}).items()})'))" \
       || echo "$( no_proc "train_fp8_sft.py.*adapter_study/loop_t$T( |$)" && echo missing || echo "running: $(grep -E '"step": [0-9]+' "$L/train_loop_t$T.log" 2>/dev/null | tail -n 1 | cut -c1-120)")")"
   done
-  for a in ref loop_t2 loop_t3; do echo "parity $a: $(parity_complete "$a" && echo complete || echo missing)"; done
+  for a in loop_t2 loop_t3; do echo "parity $a: $(parity_complete "$a" && echo complete || echo missing)"; done
   for a in stock loop_t2 loop_t3; do echo "bench $a: generation $(gen_complete "$a" && echo complete || echo incomplete); graded $(graded_complete "$a" && echo complete || echo incomplete)"; done
 }
 

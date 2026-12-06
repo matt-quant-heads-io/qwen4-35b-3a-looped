@@ -134,18 +134,6 @@ def main() -> None:
         vals["SMOKE_DATE"] = time.strftime("%Y-%m-%d %H:%M UTC", time.gmtime(f.stat().st_mtime))
         vals["SMOKE_RESULT"] = ("two steps, step-0 and per-step validation, checkpoints written; no error" if ok else "see the smoke log")
 
-    sc = LOGS / "ref_adapter_serve_check.log"
-    if sc.is_file():
-        txt = sc.read_text(errors="replace")
-        ans = re.findall(r"\[serve-check\] Q: (.*?) \| A: (\".*?\") \| tokens (\d+)", txt)
-        load = re.search(r"Loaded \S+ adapters from \S+ \((T=\d+, [^)]*)\)", txt)
-        side = rj(Path("/dev/shm/hf/ref_adapter/ckpt_best_alesha_v3.json")) or {}
-        lc = side.get("loop_config") or {}
-        if ans:
-            vals["REF_SERVE_CHECK"] = ("greedy answers " + "; ".join(f"{q!r} → {a}" for q, a, _ in ans)
-                                       + (f"; plugin load line `{load.group(1)}`" if load else "")
-                                       + (f"; sidecar mixer_layers {lc.get('mixer_layers')}, mixer_source {lc.get('mixer_source')}" if lc else ""))
-
     sums = [rj(p) for p in sorted(PARITY.glob("summary_loop_t*.json"))]
     sums = [s for s in sums if s]
     if sums:
