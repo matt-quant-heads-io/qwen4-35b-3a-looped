@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Build results/RESULTS.md, results/chart.png (the published headline table as a chart), results/chart_full_protocol.png (this study's own
+"""Build results/RESULTS.md, results/chart.png (the published comparison as a chart), results/chart_full_protocol.png (this study's own
 protocol, 12 benchmarks x 3 arms) and results/raw/ for the open-channel loop-depth study (stock vs T=2 vs T=3).
 
     /opt/vllm/bin/python scripts/make_results.py [--bench /dev/shm/bench/adapter_study] [--runs /dev/shm/runs/adapter_study]
@@ -18,11 +18,13 @@ The LoopCD arms (the trained adapters with inference-time LoopCD-Hidden on) and 
 adapter of a different recurrence) are reported in sections of their own; the chart and the full-protocol table carry the three
 main arms.
 
-Charts: results/chart.png draws the published headline table (one panel per row, ten bars each: per precision family the stock
-model measured here, then the T=2 / T=3 adapters plain and with LoopCD); results/chart_full_protocol.png is the scorecard of
-this study's own protocol (one row per benchmark: stock / 2-pass / 3-pass bars, average tokens and a gain pill).  Both are built
-as SVG and rasterised with rsvg-convert (apt-get install -y librsvg2-bin).  `--demo-layout` renders chart_demo.{svg,png} and
-chart_demo_published.{svg,png} from synthetic numbers (never chart.png, never RESULTS.md).
+Charts (the look of the Qwen team's release charts: grouped vertical bars, the value above every bar, the looped arms in warm
+gradients, stock flat grey): results/chart.png draws the published comparison on BF16 -- the 6-suite macro, then each suite: looped
+2 passes, looped 3 passes, stock, with the difference to stock above each looped bar; results/chart_fp8.png is the same for the FP8
+family once its stock / 2x / 3x cells are measured; results/chart_full_protocol.png is this study's own protocol (12 benchmarks x
+3 arms, two rows).  All are built as SVG and rasterised with rsvg-convert (apt-get install -y librsvg2-bin; the Figtree font installed
+for fontconfig).  `--demo-layout` renders chart_demo.{svg,png} and chart_demo_published.{svg,png} from synthetic numbers (never
+chart.png, never RESULTS.md).
 """
 from __future__ import annotations
 
@@ -1683,7 +1685,8 @@ def hub_headline_markdown(data: Dict[str, Any]) -> str:
              "(HumanEval+ direct: greedy, no thinking); the generation cap was 65,536 new tokens on LiveCodeBench and AIME and 32,768 on HumanEvalFix, and "
              f"the strict rule is applied afterwards to the recorded token counts. One problem is worth {one} points. The 6-suite macro is the unweighted "
              "mean of the six rows. Under this study's own scoring rule (its larger caps, AIME read by an LLM grader) the same outputs give the full-protocol "
-             "table below. The chart `chart.png` draws exactly this table (one panel per row, each family's stock as its dashed reference line). Full "
+             "table below. The chart `chart.png` draws this table's BF16 columns (looped 2 passes, looped 3 passes and stock side by side per suite, the "
+             "difference to stock above each looped bar); `chart_fp8.png` does the same for the FP8 columns once they are measured. Full "
              "protocol: `results/PROTOCOL_adapter_study.md`; the re-scoring JSONs are under `results/raw/strict_rescore/`.")
     return table + "\n\n" + notes + "\n"
 
@@ -1695,54 +1698,41 @@ def hub_headline_table(bench: Path) -> Tuple[str, List[str], List[Path]]:
 
 
 SVG_W = 1060
-# Visual theme: the Nof1 design system ("paper, ink, and two tones of accent"), alpha-chat values -- its sand neutral scale for
-# grounds, ink and chart furniture, its serif (Signifier) for all copy and figures, JetBrains Mono for axis ticks only, the alpha-chat
-# primary green for the 2-pass series and the complementary orange for the 3-pass series, nof1-up / nof1-down for signed differences.
-# Token values are copied from the system's tokens.json; `light` is the primary theme, `dark` its dark set (set_theme()).
-NOF1_THEMES = {
-    "light": dict(bg="#fdfdfc", card="#fdfdfc", surface="#f1f0ef", ring="rgba(33, 32, 28, 0.08)", border="#dad9d6", grid="#dad9d6",
-                  axis="#bcbbb5", zero="#82827c", fg="#21201c", fg2="#21201c", muted="#63635e", stock="#8d8d86", stock_edge="#63635e",
-                  t2="#3d6652", t2_text="#3d6652", t2_tint="#5a9e78", t3="#f26a2e", t3_text="#a94613", t3_tint="#ffb88d",
-                  up="#2a7e3b", down="#ce2c31"),
-    "dark": dict(bg="#111110", card="#222221", surface="#191918", ring="rgba(238, 238, 236, 0.08)", border="#3b3a37", grid="#3b3a37",
-                 axis="#62605b", zero="#7c7b74", fg="#eeeeec", fg2="#eeeeec", muted="#b5b3ad", stock="#6f6d66", stock_edge="#b5b3ad",
-                 t2="#3d6652", t2_text="#5a9e78", t2_tint="#5a9e78", t3="#c56a39", t3_text="#f5a57e", t3_tint="#4c2b1a",
-                 up="#71d083", down="#ff9592"),
-}
-THEME = "light"
-BG = BG_PANEL = BG_PANEL_ALT = BORDER = RING = GRIDC = AXISC = ZEROC = TXT = LIGHT = SUB = ""
-C_STOCK_BAR = C_STOCK_EDGE = C_T2 = C_T2_TXT = C_T2_TINT = C_T3 = C_T3_TXT = C_T3_TINT = C_GREEN = C_CORAL = ""
-# The PNGs are rendered by rsvg-convert, which takes its fonts from fontconfig: install the design system's Signifier VF and JetBrains
-# Mono as TTF under ~/.local/share/fonts/ (its woff2 files are not loaded by this librsvg; convert with fontTools) or the serif falls
-# back to the system's. Single-quoted stacks: they sit inside double-quoted SVG attributes.
-FONT_SANS = "'Signifier VF', Signifier, Georgia, 'Times New Roman', serif"      # the system's one family, copy and figures alike
-FONT_MONO = "'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace"    # axis tick labels only (chart-tick)
-W_DISPLAY, W_REGULAR, W_MEDIUM, W_SEMI = 450, 400, 460, 540                       # the system's variable-font weights
+# ---- chart style: the look of the Qwen team's release charts (the QwQ-32B and Qwen2.5-Max posts) -- white ground, the legend in a
+# thin boxed strip at the top, grouped vertical bars with the value printed above each bar, the model under test in a warm red-orange
+# top-to-bottom gradient with its value in the same tone, the comparison bars flat, a 0-100 axis in a thin frame, the benchmark
+# names in bold under the groups with a grey sub-label.  The colours were sampled from those charts; no logo or wordmark is drawn
+# (the style is borrowed, not the brand).  Here the two looped arms are the models under test (2 passes red-orange, 3 passes
+# amber) and the stock model is the flat grey comparison bar; above each looped bar its difference to stock is printed in
+# green / red, which is what the chart is for.
+QS = dict(bg="#ffffff", frame="#d4d4d4", ink="#111111", axis="#878787", sub="#9a9a9a", stock="#d3d3d3", stock_text="#333333",
+          t2_top="#de2d04", t2_mid="#e78659", t2_bot="#fae8d2", t2_text="#cb3208",
+          t3_top="#e39b1c", t3_mid="#efc36b", t3_bot="#fbf0d6", t3_text="#b0750a",
+          up="#2a8a3c", down="#d13b2b", flat="#8a8a8a", zebra="#f7f7f7", band="#f2f2f2")
+# The PNGs are rendered by rsvg-convert, which takes its fonts from fontconfig: Figtree (OFL; an Avenir-like geometric sans close to
+# those charts' lettering) is installed under ~/.local/share/fonts/ on the rendering machine; without it the stack falls through to
+# Ubuntu Sans / DejaVu Sans. Single-quoted stack: it sits inside double-quoted SVG attributes.
+FONT_SANS = "'Figtree', 'Ubuntu Sans', 'DejaVu Sans', Arial, sans-serif"
 
 
-def set_theme(name: str) -> None:
-    """Bind the module's colour names to one of the Nof1 themes (light is the primary)."""
-    global THEME, BG, BG_PANEL, BG_PANEL_ALT, BORDER, RING, GRIDC, AXISC, ZEROC, TXT, LIGHT, SUB
-    global C_STOCK_BAR, C_STOCK_EDGE, C_T2, C_T2_TXT, C_T2_TINT, C_T3, C_T3_TXT, C_T3_TINT, C_GREEN, C_CORAL
-    t = NOF1_THEMES[name]
-    THEME = name
-    BG, BG_PANEL, BG_PANEL_ALT, BORDER, RING, GRIDC, AXISC, ZEROC = t["bg"], t["card"], t["surface"], t["border"], t["ring"], t["grid"], t["axis"], t["zero"]
-    TXT, LIGHT, SUB = t["fg"], t["fg2"], t["muted"]
-    C_STOCK_BAR, C_STOCK_EDGE, C_T2, C_T2_TXT, C_T2_TINT = t["stock"], t["stock_edge"], t["t2"], t["t2_text"], t["t2_tint"]
-    C_T3, C_T3_TXT, C_T3_TINT, C_GREEN, C_CORAL = t["t3"], t["t3_text"], t["t3_tint"], t["up"], t["down"]
-
-
-set_theme(THEME)
+def _grad(gid: str, top: str, mid: str, bot: str) -> str:
+    return (f'<linearGradient id="{gid}" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="{top}"/>'
+            f'<stop offset="0.45" stop-color="{mid}"/><stop offset="1" stop-color="{bot}"/></linearGradient>')
 
 
 def svg_defs() -> str:
-    """Shared <defs>: hatch patterns for the FP8 family (the series tone over the card ground); no gradients."""
-    return (f'<pattern id="t2Hatch" patternUnits="userSpaceOnUse" width="6" height="6"><rect width="6" height="6" fill="{BG_PANEL}"/>'
-            f'<path d="M-1 7 L7 -1 M-1 1 L1 -1 M5 7 L7 5" stroke="{C_T2}" stroke-width="1.6"/></pattern>\n'
-            f'    <pattern id="t3Hatch" patternUnits="userSpaceOnUse" width="6" height="6"><rect width="6" height="6" fill="{BG_PANEL}"/>'
-            f'<path d="M-1 7 L7 -1 M-1 1 L1 -1 M5 7 L7 5" stroke="{C_T3}" stroke-width="1.6"/></pattern>\n'
-            f'    <pattern id="stockHatch" patternUnits="userSpaceOnUse" width="6" height="6"><rect width="6" height="6" fill="{BG_PANEL}"/>'
-            f'<path d="M-1 7 L7 -1 M-1 1 L1 -1 M5 7 L7 5" stroke="{C_STOCK_BAR}" stroke-width="1.5"/></pattern>')
+    """Shared <defs>: the two hero gradients (top-to-bottom, saturated to pale, as in the reference charts)."""
+    return _grad("gradT2", QS["t2_top"], QS["t2_mid"], QS["t2_bot"]) + "\n    " + _grad("gradT3", QS["t3_top"], QS["t3_mid"], QS["t3_bot"])
+
+
+def hero_series(t2_key: str, t3_key: str, stock_key: str, *, t2_label: str = "Looped 2 passes", t3_label: str = "Looped 3 passes",
+                stock_label: str = "Stock Qwen4-35B-A3B") -> List[Dict[str, Any]]:
+    """The three series of every chart, in drawing order: the two looped arms (hero bars) then the stock comparison bar."""
+    return [dict(key=t2_key, label=t2_label, fill="url(#gradT2)", swatch=QS["t2_top"], text=QS["t2_text"], hero=True),
+            dict(key=t3_key, label=t3_label, fill="url(#gradT3)", swatch=QS["t3_top"], text=QS["t3_text"], hero=True),
+            dict(key=stock_key, label=stock_label, fill=QS["stock"], swatch=QS["stock"], text=QS["stock_text"], hero=False)]
+
+
 CATEGORY = {
     "gpqa_diamond": "PhD science", "healthbench_professional": "Health rubric†", "automationbench_public": "Agentic tools‡",
     "humaneval_plus_direct": "No-think code", "mbpp_plus_direct": "No-think code", "humaneval_plus_think": "CoT code",
@@ -1763,292 +1753,191 @@ def _fmt_tok(v: Optional[float]) -> str:
     return f"{v / 1000:.1f}k" if v >= 10000 else f"{v:,.0f}"
 
 
-def build_scorecard_svg(rows: List[Tuple[str, str, str]], summaries: Dict[Tuple[str, str], dict], *, title: str, subtitle: str,
-                        kicker: str, footer_left: str, footer_right: str, note: str) -> str:
+def grouped_bars_svg(groups: List[Dict[str, Any]], series: List[Dict[str, Any]], *, title: str = "", subtitle: str = "",
+                     per_row: Optional[int] = None, width: int = SVG_W, height: Optional[int] = None, deltas_vs: Optional[str] = None,
+                     notes: Tuple[str, ...] = (), footer_left: str = "", footer_right: str = "", y_max: float = 100.0,
+                     plot_h: int = 360, title_size: int = 22, label_size: float = 15) -> str:
+    """Grouped vertical bars in the release-chart style.  groups: [{"label", "sub", "values": {series key: pct or None}}]; series:
+    hero_series()'s dicts in drawing order (left to right within a group).  deltas_vs names the series the others are compared
+    with: their signed difference is printed above their value.  per_row splits the groups into stacked panels, each with its own
+    frame and axis.  height forces the SVG height (the plot shrinks to fit); otherwise the height follows the content."""
+    m = 36
+    chunks = [groups] if not per_row else [groups[i:i + per_row] for i in range(0, len(groups), per_row)]
+    n_rows = len(chunks)
+    note_lines = [l for n_ in notes for l in textwrap.wrap(n_, 170 if width <= SVG_W else 195, break_on_hyphens=False)]
+    parts: List[str] = []
+    top = 0
+    if title:
+        parts.append(f'<text x="{m}" y="{title_size + 16}" font-family="{FONT_SANS}" font-size="{title_size}" font-weight="700" fill="{QS["ink"]}">{_esc(title)}</text>')
+        top = title_size + 26
+        if subtitle:
+            parts.append(f'<text x="{m}" y="{top + 16}" font-family="{FONT_SANS}" font-size="13" fill="{QS["sub"]}">{_esc(subtitle)}</text>')
+            top += 24
+    ly = top + 14                                              # the boxed legend strip
+    parts.append(f'<rect x="{m}" y="{ly}" width="{width - 2 * m}" height="32" rx="4" fill="{QS["bg"]}" stroke="{QS["frame"]}" stroke-width="1"/>')
+    x = m + 16.0
+    for s in series:
+        parts.append(f'<rect x="{x:.1f}" y="{ly + 10}" width="26" height="12" rx="1" fill="{s["swatch"]}"/>')
+        parts.append(f'<text x="{x + 34:.1f}" y="{ly + 21}" font-family="{FONT_SANS}" font-size="14" font-weight="600" fill="{QS["ink"]}">{_esc(s["label"])}</text>')
+        x += 34 + 7.4 * len(s["label"]) + 36
+    top = ly + 32
+    panel_extra = 44 + 58                                      # room above the frame for the labels of tall bars + the group labels below
+    notes_h = 17 * len(note_lines) + (14 if note_lines else 0)
+    footer_h = 36 if (footer_left or footer_right) else 16
+    if height is not None:
+        plot_h = int((height - top - n_rows * panel_extra - notes_h - footer_h) / n_rows)
+        if plot_h < 120:
+            raise ValueError(f"height {height} leaves {plot_h} px for each plot")
+    H = height if height is not None else top + n_rows * (panel_extra + plot_h) + notes_h + footer_h
+    plot_l, plot_r = m + 46, width - m - 10
+    plot_w = plot_r - plot_l
+    n_s = len(series)
+    cursor = top
+    for chunk in chunks:
+        pt = cursor + 44
+        pb = pt + plot_h
+        parts.append(f'<rect x="{plot_l}" y="{pt}" width="{plot_w}" height="{plot_h}" fill="none" stroke="{QS["frame"]}" stroke-width="1"/>')
+        for t in (0, 20, 40, 60, 80, 100):
+            yy = pb - t / 100.0 * plot_h
+            parts.append(f'<line x1="{plot_l - 5}" y1="{yy:.1f}" x2="{plot_l}" y2="{yy:.1f}" stroke="{QS["frame"]}" stroke-width="1"/>')
+            parts.append(f'<text x="{plot_l - 10}" y="{yy + 4.5:.1f}" text-anchor="end" font-family="{FONT_SANS}" font-size="12.5" fill="{QS["axis"]}">{t * y_max / 100:g}</text>')
+        gw = plot_w / (per_row or len(chunk))
+        bw = min(44.0, gw * 0.72 / n_s)
+        gap = 3.0
+        for i, g in enumerate(chunk):
+            cx = plot_l + gw * (i + 0.5)
+            x0 = cx - (n_s * bw + (n_s - 1) * gap) / 2
+            base_v = g["values"].get(deltas_vs) if deltas_vs else None
+            for j, s in enumerate(series):
+                bx = x0 + j * (bw + gap)
+                v = g["values"].get(s["key"])
+                if v is None:
+                    parts.append(f'<text class="missing" x="{bx + bw / 2:.1f}" y="{pb - 6}" text-anchor="middle" font-family="{FONT_SANS}" font-size="11" fill="{QS["sub"]}">—</text>')
+                    continue
+                h = max(1.0, v / y_max * plot_h)
+                by = pb - h
+                parts.append(f'<rect class="bar" x="{bx:.1f}" y="{by:.1f}" width="{bw:.1f}" height="{h:.1f}" fill="{s["fill"]}"/>')
+                parts.append(f'<text class="value" x="{bx + bw / 2:.1f}" y="{by - 7:.1f}" text-anchor="middle" font-family="{FONT_SANS}" '
+                             f'font-size="{13 if s["hero"] else 12}" font-weight="{700 if s["hero"] else 400}" fill="{s["text"]}">{v:.1f}</text>')
+                if deltas_vs and s["key"] != deltas_vs and base_v is not None:
+                    d = v - base_v
+                    col = QS["up"] if d >= 0.05 else (QS["down"] if d <= -0.05 else QS["flat"])
+                    parts.append(f'<text class="delta" x="{bx + bw / 2:.1f}" y="{by - 22:.1f}" text-anchor="middle" font-family="{FONT_SANS}" '
+                                 f'font-size="11" font-weight="600" fill="{col}">{d:+.1f}</text>')
+            parts.append(f'<text x="{cx:.1f}" y="{pb + 26}" text-anchor="middle" font-family="{FONT_SANS}" font-size="{label_size}" font-weight="700" fill="{QS["ink"]}">{_esc(g["label"])}</text>')
+            if g.get("sub"):
+                parts.append(f'<text x="{cx:.1f}" y="{pb + 44}" text-anchor="middle" font-family="{FONT_SANS}" font-size="12" fill="{QS["sub"]}">{_esc(g["sub"])}</text>')
+        cursor = pb + 58
+    y = cursor + 10
+    for nl in note_lines:
+        y += 17
+        parts.append(f'<text x="{m + 2}" y="{y}" font-family="{FONT_SANS}" font-size="11.5" fill="{QS["sub"]}">{_esc(nl)}</text>')
+    if footer_left:
+        parts.append(f'<text x="{m + 2}" y="{H - 14}" font-family="{FONT_SANS}" font-size="11.5" fill="{QS["sub"]}">{_esc(footer_left)}</text>')
+    if footer_right:
+        parts.append(f'<text x="{width - m - 2}" y="{H - 14}" text-anchor="end" font-family="{FONT_SANS}" font-size="11.5" fill="{QS["sub"]}">{_esc(footer_right)}</text>')
+    body = "\n  ".join(parts)
+    return f"""<svg xmlns="http://www.w3.org/2000/svg" width="{width}" height="{H}" viewBox="0 0 {width} {H}">
+  <defs>
+    {svg_defs()}
+  </defs>
+  <rect width="{width}" height="{H}" fill="{QS["bg"]}"/>
+  {body}
+</svg>
+"""
+
+
+def svg_to_png(svg: str, out_svg: Path, out_png: Path, zoom: float = 2.0) -> None:
+    out_svg.write_text(svg, encoding="utf-8")
+    if shutil.which("rsvg-convert") is None:
+        raise SystemExit("rsvg-convert not found (apt-get install -y librsvg2-bin); the SVG was written but no PNG")
+    subprocess.run(["rsvg-convert", "-z", str(zoom), str(out_svg), "-o", str(out_png)], check=True)
+
+
+# ----------------------------------------------------------------------------- the full-protocol chart (12 benchmarks x 3 arms)
+
+PROTOCOL_GROUP_LABELS = {   # full-protocol row label -> the shorter group label under the bars (six groups share a row)
+    "HealthBench Professional †": "HealthBench Pro", "AutomationBench (public) ‡": "AutomationBench", "HumanEval+ (direct)": "HumanEval+ direct",
+    "MBPP+ (direct)": "MBPP+ direct", "HumanEval+ (think)": "HumanEval+ think", "MBPP+ (think)": "MBPP+ think", "HumanEvalFix (think)": "HumanEvalFix think",
+    "MMLU-Pro (500)": "MMLU-Pro",
+}
+
+
+def protocol_groups(rows: List[Tuple[str, str, str]], summaries: Dict[Tuple[str, str], dict]) -> List[Dict[str, Any]]:
     arms = [a for a, _ in ARMS]
-    data = []
+    groups = []
     for suite, label, _note in rows:
+        label = PROTOCOL_GROUP_LABELS.get(label, label)
         vals = {a: score_of(summaries.get((suite, a))) for a in arms}
-        toks = {a: (summaries.get((suite, a)) or {}).get("mean_tokens") for a in arms}
         ns = {s.get("n") for a in arms if (s := summaries.get((suite, a))) is not None}
         n = EXPECTED_N.get(suite) or (next(iter(ns)) if ns else None)
         incomplete = any(not s.get("_complete", True) for a in arms if (s := summaries.get((suite, a))) is not None)
         regex_only = suite in LLM_READ_SUITES and any(s.get("_llm") is None for a in arms if (s := summaries.get((suite, a))) is not None)
-        data.append({"suite": suite, "label": label, "n": n, "vals": vals, "toks": toks, "incomplete": incomplete, "regex_only": regex_only})
-
-    present = [v for d in data for v in d["vals"].values() if v is not None]
-    vmin = 0.0 if not present else float(max(0, min(90, 10 * ((min(present) - 3) // 10))))
-    vmax = 100.0
-    row_h = 94
-    px, py, pw = 36, 178, SVG_W - 72
-    hy = py + 34
-    ph = 34 + 16 + 46 + row_h * len(data) + 10
-    note_lines = textwrap.wrap(note, 150, break_on_hyphens=False) or [""]
-    nb_h = 36 + 18 * (len(note_lines) - 1)        # the note bar grows with its wrapped lines
-    H = py + ph + nb_h + 44 + 60
-    col_bench, bar_x, bar_w, col_tok, col_delta = 58, 284, 300, 700, 906
-
-    def w_for(v: float) -> float:
-        return max(10.0, (v - vmin) / (vmax - vmin) * bar_w)
-
-    parts: List[str] = []
-    legend = [(36, C_STOCK_BAR, TXT, "Stock Qwen4-35B-A3B (1x)"), (300, C_T2, TXT, "Looped (2 passes)"),
-              (500, C_T3, TXT, "Looped (3 passes)")]
-    ly = 156
-    for lx, fill, tc, lab in legend:
-        stroke = f' stroke="{C_STOCK_EDGE}" stroke-width="1"' if fill == C_STOCK_BAR else ""
-        parts.append(f'<rect x="{lx}" y="{ly - 12}" width="17" height="15" rx="4" fill="{fill}"{stroke}/>')
-        parts.append(f'<text x="{lx + 24}" y="{ly + 1}" font-family="{FONT_SANS}" font-size="15" font-weight="{W_MEDIUM}" fill="{tc}">{_esc(lab)}</text>')
-    parts.append(f'<rect x="{px}" y="{py}" width="{pw}" height="{ph}" rx="11" fill="{BG_PANEL}" stroke="{RING}" stroke-width="1"/>')
-    for x, lab, col, anchor in ((col_bench, "Benchmark", SUB, "start"), (bar_x, f"Accuracy ({vmin:.0f}–100 %)", SUB, "start"),
-                                (col_tok, "Avg tokens", SUB, "start"), (col_delta + 49, "Gain", SUB, "middle")):
-        parts.append(f'<text x="{x}" y="{hy}" text-anchor="{anchor}" font-family="{FONT_SANS}" font-size="13" font-weight="{W_MEDIUM}" fill="{col}">{_esc(lab)}</text>')
-    parts.append(f'<line x1="{px + 18}" y1="{hy + 14}" x2="{px + pw - 18}" y2="{hy + 14}" stroke="{BORDER}" stroke-width="1.2"/>')
-    tick = int(vmin) + 10
-    while tick <= 100:
-        gx = bar_x + w_for(tick) if tick > vmin else bar_x
-        parts.append(f'<line x1="{gx:.1f}" y1="{hy + 16}" x2="{gx:.1f}" y2="{py + ph - 28}" stroke="{GRIDC}" stroke-width="1" stroke-dasharray="3,4"/>')
-        parts.append(f'<text x="{gx:.1f}" y="{py + ph - 9}" text-anchor="middle" font-family="{FONT_MONO}" font-size="12" fill="{SUB}">{tick}%</text>')
-        tick += 10
-
-    for idx, d in enumerate(data):
-        ry = hy + 46 + idx * row_h
-        if idx > 0:
-            parts.append(f'<line x1="{px + 18}" y1="{ry - 26}" x2="{px + pw - 18}" y2="{ry - 26}" stroke="{GRIDC}" stroke-width="1"/>')
-        cat = CATEGORY.get(d["suite"], "")
-        cat_line = f"{cat} · {d['n']} items" if d["n"] else cat
-        if d["incomplete"]:
-            cat_line += " · ⚠ partial run"
-        if d["regex_only"]:
-            cat_line += " · ⚠ regex score (LLM grade pending)"
-        warn = d["incomplete"] or d["regex_only"]
-        parts.append(f'<text x="{col_bench}" y="{ry + 8}" font-family="{FONT_SANS}" font-size="17" font-weight="{W_SEMI}" fill="{TXT}">{_esc(d["label"].replace(" †", "").replace(" ‡", ""))}</text>')
-        parts.append(f'<text x="{col_bench}" y="{ry + 29}" font-family="{FONT_SANS}" font-size="13.5" fill="{C_CORAL if warn else SUB}">{_esc(cat_line)}</text>')
-        v = d["vals"]
-        bars = [("stock", C_STOCK_BAR, LIGHT, "", ry - 14), ("loop_t2", C_T2, C_T2_TXT, " (2p)", ry + 4), ("loop_t3", C_T3, C_T3_TXT, " (3p)", ry + 22)]
-        for arm, fill, tcol, tag, by in bars:
-            val = v.get(arm)
-            if val is None:
-                parts.append(f'<text x="{bar_x}" y="{by + 12}" font-family="{FONT_SANS}" font-size="13" fill="{SUB}">— {tag.strip() or "stock"} pending</text>')
-                continue
-            wv = w_for(val)
-            parts.append(f'<rect x="{bar_x}" y="{by}" width="{wv:.1f}" height="15" rx="4" fill="{fill}"/>')
-            parts.append(f'<text x="{bar_x + wv + 8:.1f}" y="{by + 12}" font-family="{FONT_SANS}" font-size="13.5" font-weight="{W_SEMI if arm != "stock" else W_MEDIUM}" fill="{tcol}">{val:.1f}%{tag}</text>')
-        looped = [(a, v[a]) for a in ("loop_t2", "loop_t3") if v.get(a) is not None]
-        best = max(looped, key=lambda t: (t[1], t[0] == "loop_t2")) if looped else None
-        st, sv = d["toks"].get("stock"), v.get("stock")
-        if best and st is not None and d["toks"].get(best[0]) is not None:
-            lt = d["toks"][best[0]]
-            tag = "2p" if best[0] == "loop_t2" else "3p"
-            parts.append(f'<text x="{col_tok}" y="{ry + 8}" font-family="{FONT_SANS}" font-size="13.5" font-weight="{W_MEDIUM}" fill="{LIGHT}">{_esc(_fmt_tok(st))} → {_esc(_fmt_tok(lt))}</text>')
-            pct = (lt - st) / st * 100.0 if st else 0.0
-            parts.append(f'<text x="{col_tok}" y="{ry + 27}" font-family="{FONT_SANS}" font-size="13" font-weight="{W_SEMI}" fill="{C_GREEN if pct <= 0 else SUB}">{pct:+.0f}% tok ({tag})</text>')
-        elif st is not None:
-            parts.append(f'<text x="{col_tok}" y="{ry + 8}" font-family="{FONT_SANS}" font-size="13.5" font-weight="{W_MEDIUM}" fill="{LIGHT}">{_esc(_fmt_tok(st))} tok</text>')
-            parts.append(f'<text x="{col_tok}" y="{ry + 27}" font-family="{FONT_SANS}" font-size="12.5" fill="{SUB}">looped pending</text>')
-        else:
-            parts.append(f'<text x="{col_tok}" y="{ry + 18}" font-family="{FONT_SANS}" font-size="15" fill="{SUB}">—</text>')
-        if best and sv is not None:
-            delta = best[1] - sv
-            pos = delta >= 0
-            p_fg = C_GREEN if pos else C_CORAL
-            label = f"{delta:+.1f} pts" if abs(delta) >= 0.05 else "ties"
-            parts.append(f'<rect x="{col_delta}" y="{ry - 4}" width="98" height="36" rx="8" fill="{BG_PANEL_ALT}" stroke="{RING}" stroke-width="1"/>')
-            parts.append(f'<text x="{col_delta + 49}" y="{ry + 19}" text-anchor="middle" font-family="{FONT_SANS}" font-size="14" font-weight="{W_SEMI}" fill="{p_fg}">{_esc(label)}</text>')
-        else:
-            parts.append(f'<rect x="{col_delta}" y="{ry - 4}" width="98" height="36" rx="8" fill="{BG_PANEL_ALT}" stroke="{RING}" stroke-width="1"/>')
-            parts.append(f'<text x="{col_delta + 49}" y="{ry + 19}" text-anchor="middle" font-family="{FONT_SANS}" font-size="13" fill="{SUB}">pending</text>')
-
-    ny = py + ph + 12
-    parts.append(f'<rect x="36" y="{ny}" width="{pw}" height="{nb_h}" rx="8" fill="{BG_PANEL_ALT}"/>')
-    for k, nl in enumerate(note_lines):
-        parts.append(f'<text x="54" y="{ny + 23 + 18 * k}" font-family="{FONT_SANS}" font-size="13" fill="{SUB}">{_esc(nl)}</text>')
-    body = "\n".join(parts)
-    return f"""<svg xmlns="http://www.w3.org/2000/svg" width="{SVG_W}" height="{H}" viewBox="0 0 {SVG_W} {H}">
-  <defs>
-    {svg_defs()}
-  </defs>
-  <rect width="{SVG_W}" height="{H}" fill="{BG}"/>
-  <text x="36" y="42" font-family="{FONT_SANS}" font-size="13" font-weight="{W_REGULAR}" letter-spacing="0.01em" fill="{SUB}">{_esc(kicker)}</text>
-  <text x="36" y="82" font-family="{FONT_SANS}" font-size="31" font-weight="{W_DISPLAY}" fill="{TXT}" letter-spacing="-0.01em">{_esc(title)}</text>
-  <text x="36" y="109" font-family="{FONT_SANS}" font-size="15" font-weight="{W_REGULAR}" fill="{SUB}">{_esc(subtitle)}</text>
-  <line x1="36" y1="127" x2="{SVG_W - 36}" y2="127" stroke="{BORDER}" stroke-width="1"/>
-  {body}
-  <line x1="36" y1="{H - 44}" x2="{SVG_W - 36}" y2="{H - 44}" stroke="{BORDER}" stroke-width="1"/>
-  <text x="36" y="{H - 19}" font-family="{FONT_SANS}" font-size="12.5" fill="{SUB}">{_esc(footer_left)}</text>
-  <text x="{SVG_W - 36}" y="{H - 19}" text-anchor="end" font-family="{FONT_SANS}" font-size="12.5" font-weight="{W_MEDIUM}" fill="{SUB}">{_esc(footer_right)}</text>
-</svg>
-"""
+        sub = CATEGORY.get(suite, "") + (f" · {n} items" if n else "") + (" ⚠ partial" if incomplete else "") + (" ⚠ regex only" if regex_only else "")
+        groups.append({"label": label, "sub": sub.strip(" ·"), "values": vals})
+    return groups
 
 
 def render_chart(rows: List[Tuple[str, str, str]], summaries: Dict[Tuple[str, str], dict], out_svg: Path, out_png: Path, *, demo: bool = False) -> None:
-    svg = build_scorecard_svg(
-        rows, summaries,
-        kicker=f"Looping retrofit on frozen Qwen4-35B-A3B · self-distilled · {JUDGE_SHORT} grader" + (" · demo layout, synthetic numbers" if demo else ""),
-        title="Open-channel loop adapter: stock vs 2 and 3 passes" + (" (demo)" if demo else ""),
-        subtitle="Two isolated adapters (T=2, T=3): entry + 4 mixers, no LoRA; same self-distilled data, recipe, base and sampling.",
-        footer_left=f"† HealthBench: non-official grader ({JUDGE_SHORT}) · ‡ AutomationBench: public Zapier set, not AutomationBench-AA",
+    svg = grouped_bars_svg(
+        protocol_groups(rows, summaries), hero_series("loop_t2", "loop_t3", "stock", stock_label="Stock Qwen4-35B-A3B (1 pass)"), per_row=6, plot_h=300,
+        deltas_vs="stock", label_size=13.5,
+        title="Full protocol: 12 benchmarks, stock vs 2 and 3 passes" + (" (demo layout, synthetic numbers)" if demo else ""),
+        subtitle=f"This study's own protocol on BF16 · {JUDGE_SHORT} reads the GPQA / MMLU-Pro / AIME answers, code is run · LoopCD off (omega 0.0) · one run per cell",
+        notes=(f"† HealthBench: non-official grader ({JUDGE_SHORT}) · ‡ AutomationBench: public Zapier set, not AutomationBench-AA · two isolated adapters (T=2, T=3): "
+               "entry + 4 mixers, no LoRA; same self-distilled data, recipe, base and sampling · above each looped bar: its difference to stock in points.",),
+        footer_left="Looped Qwen4-35B-A3B · open-channel loop adapters · huggingface.co/Msip/Looped-Qwen4-35B-A3B",
         footer_right=f"results/RESULTS.md · commit {git_rev()}",
-        note="Tokens = mean new tokens per item (stock → best looped arm); GPQA/MMLU-Pro/AIME answers read by the LLM grader; code by execution; LoopCD off (omega 0.0).",
     )
-    out_svg.write_text(svg, encoding="utf-8")
-    if shutil.which("rsvg-convert") is None:
-        raise SystemExit("rsvg-convert not found (apt-get install -y librsvg2-bin); the SVG was written but no PNG")
-    subprocess.run(["rsvg-convert", "-z", "2", str(out_svg), "-o", str(out_png)], check=True)
+    svg_to_png(svg, out_svg, out_png)
 
 
-# ----------------------------------------------------------------------------- report
+# ----------------------------------------------------------------------------- the published comparison (the Hub card's chart)
 
-HUB_ARM_STYLE = {   # column -> (hue family, hatched = FP8 checkpoint, dashed outline = LoopCD)
-    "loop_t2": ("t2", False, False), "loop_t3": ("t3", False, False), "loopcd_t2": ("t2", False, True), "loopcd_t3": ("t3", False, True),
-    "loop_t2_fp8": ("t2", True, False), "loop_t3_fp8": ("t3", True, False), "loopcd_t2_fp8": ("t2", True, True), "loopcd_t3_fp8": ("t3", True, True),
+HUB_FAMILIES = {"bf16": ("BF16", "stock", "loop_t2", "loop_t3"), "fp8": ("FP8", "stock_fp8", "loop_t2_fp8", "loop_t3_fp8")}
+HUB_GROUP_LABELS = {   # published-table row label -> (group label, sub-label) under the bars
+    "LiveCodeBench v6, stratified 60": ("LiveCodeBench", "v6, stratified 60"), "LiveCodeBench v6, hard 33": ("LiveCodeBench", "v6, hard 33"),
+    "AIME 2024 (30)": ("AIME 2024", "30 problems"), "AIME 2025 (30)": ("AIME 2025", "30 problems"),
+    "HumanEval+ direct (164)": ("HumanEval+", "direct · 164"), "HumanEvalFix think (164)": ("HumanEvalFix", "think · 164"),
 }
 
 
-def build_hub_chart_svg(data: Dict[str, Any], *, title: str, subtitle: str, kicker: str, footer_left: str, footer_right: str, note: Tuple[str, ...]) -> str:
-    """The published headline table as a chart: one panel per row (the 6-suite macro first, full width, then the six suites in two
-    columns), ten horizontal bars per panel in the table's column order -- per precision family the stock model measured here (gray;
-    also the family's dashed reference line), then the T=2 / T=3 adapters plain and with LoopCD; the FP8 family is hatched.  Each
-    bar carries its value and its difference to its family's stock; a cell not yet measured reads `pending`.  Per-panel x-range."""
-    cols = list(data["cols"])
-    panels = [{"label": "6-suite macro average", "sub": "unweighted mean of the six rows below", "pct": data["macro"]}]
+def hub_chart_families(data: Dict[str, Any]) -> List[str]:
+    """The precision families whose stock / 2x / 3x cells are all measured (a chart is drawn only for those)."""
+    return [f for f, (_lab, *arms) in HUB_FAMILIES.items() if all(data["macro"].get(a) is not None for a in arms)]
+
+
+def hub_chart_groups(data: Dict[str, Any], stock: str, t2: str, t3: str) -> List[Dict[str, Any]]:
+    """The 6-suite macro first, then each published row, with the three arms' values."""
+    pick = lambda pct: {a: pct.get(a) for a in (t2, t3, stock)}   # noqa: E731
+    groups = [{"label": "6-suite macro", "sub": "unweighted mean", "values": pick(data["macro"])}]
     for r in data["rows"]:
-        panels.append({"label": r["label"], "sub": f"{r['n']} problems", "pct": r["pct"]})
-    row_h, bar_h, fam_gap = 18, 11, 8
-    n_bars = len(cols)
-    bars_h = row_h * n_bars + fam_gap
-    panel_h = 54 + bars_h + 22
-    px, py = 36, 188
-    pw = SVG_W - 72
-    gap = 14
-    col_w = (pw - gap) / 2
-    label_w, val_w = 128, 118
-    note_lines = [l for s_ in note for l in textwrap.wrap(s_, 150)]
-    nh = 10 + 15 * len(note_lines)
-    H = py + panel_h + gap + 3 * (panel_h + gap) + 12 + nh + 62
-    fills = {"t2": C_T2, "t3": C_T3, "t2h": "url(#t2Hatch)", "t3h": "url(#t3Hatch)"}
-    tcol = {"t2": C_T2_TXT, "t3": C_T3_TXT}
-    bcol = {"t2": C_T2, "t3": C_T3}
-    parts: List[str] = []
-
-    def row_y(y0: float, i: int) -> float:
-        return y0 + i * row_h + (fam_gap if cols[i][2] == "fp8" else 0)
-
-    def panel(x: float, y: float, w: float, pn: Dict[str, Any]) -> None:
-        vals = [v for v in pn["pct"].values() if v is not None]
-        vmin = float(max(0, min(90, 10 * ((min(vals) - 4) // 10)))) if vals else 0.0
-        bar_x = x + 16 + label_w
-        bar_w = w - 16 - label_w - val_w - 14
-        wf = lambda v: max(6.0, (v - vmin) / (100.0 - vmin) * bar_w)
-        parts.append(f'<rect x="{x:.1f}" y="{y:.1f}" width="{w:.1f}" height="{panel_h}" rx="12" fill="{BG_PANEL}" stroke="{BORDER}" stroke-width="1.2"/>')
-        parts.append(f'<text x="{x + 16:.1f}" y="{y + 24:.1f}" font-family="{FONT_SANS}" font-size="16" font-weight="{W_SEMI}" fill="{TXT}">{_esc(pn["label"])}</text>')
-        parts.append(f'<text x="{x + 16:.1f}" y="{y + 42:.1f}" font-family="{FONT_SANS}" font-size="12.5" fill="{SUB}">{_esc(pn["sub"])} · x-axis {vmin:.0f}–100 %</text>')
-        y0 = y + 54
-        tick = int(vmin)
-        step = 10 if (100 - vmin) <= 50 else 20
-        while tick <= 100:
-            gx = bar_x + ((tick - vmin) / (100.0 - vmin) * bar_w)
-            parts.append(f'<line x1="{gx:.1f}" y1="{y0 - 2}" x2="{gx:.1f}" y2="{y0 + bars_h + 2}" stroke="{GRIDC}" stroke-width="1" stroke-dasharray="3,4"/>')
-            parts.append(f'<text x="{gx:.1f}" y="{y0 + bars_h + 15}" text-anchor="middle" font-family="{FONT_MONO}" font-size="10.5" fill="{SUB}">{tick}</text>')
-            tick += step
-        # the two families' reference lines (each spanning its own rows)
-        for fam_stock, fam in (("stock", "bf16"), ("stock_fp8", "fp8")):
-            v = pn["pct"].get(fam_stock)
-            idx = [i for i, c in enumerate(cols) if c[2] == fam]
-            if v is None or not idx:
-                continue
-            bx = bar_x + wf(v)
-            parts.append(f'<line x1="{bx:.1f}" y1="{row_y(y0, idx[0]) - 1:.1f}" x2="{bx:.1f}" y2="{row_y(y0, idx[-1]) + row_h + 1:.1f}" stroke="{ZEROC}" stroke-width="1.4" stroke-dasharray="5,3"/>')
-        def label_bg(lx: float, by: float, nchar: int) -> None:
-            parts.append(f'<rect x="{lx - 3:.1f}" y="{by - 1.5:.1f}" width="{nchar * 7.3 + 6:.1f}" height="{bar_h + 3}" rx="2" fill="{BG_PANEL}"/>')
-
-        for i, (arm, clab, fam, base) in enumerate(cols):
-            by = row_y(y0, i) + (row_h - bar_h) / 2
-            parts.append(f'<text x="{bar_x - 10:.1f}" y="{by + 9.5:.1f}" text-anchor="end" font-family="{FONT_SANS}" font-size="12" font-weight="{W_MEDIUM}" fill="{LIGHT}">{_esc(clab)}</text>')
-            v = pn["pct"].get(arm)
-            if v is None:
-                label_bg(bar_x, by, 7)
-                parts.append(f'<text x="{bar_x:.1f}" y="{by + 9.5:.1f}" font-family="{FONT_SANS}" font-size="11.5" fill="{SUB}">pending</text>')
-                continue
-            if base is None:   # the family's stock
-                fill = "url(#stockHatch)" if fam == "fp8" else C_STOCK_BAR
-                parts.append(f'<rect x="{bar_x:.1f}" y="{by:.1f}" width="{wf(v):.1f}" height="{bar_h}" rx="3" fill="{fill}" stroke="{C_STOCK_EDGE}" stroke-width="1"/>')
-                label_bg(bar_x + wf(v) + 7, by, len(f"{v:.1f}%"))
-                parts.append(f'<text x="{bar_x + wf(v) + 7:.1f}" y="{by + 9.5:.1f}" font-family="{FONT_SANS}" font-size="12" font-weight="{W_MEDIUM}" fill="{LIGHT}">{v:.1f}%</text>')
-                continue
-            hue, hatched, cd = HUB_ARM_STYLE[arm]
-            fill = fills[hue + ("h" if hatched else "")]
-            stroke = f' stroke="{bcol[hue]}" stroke-width="1.2" stroke-dasharray="3,2"' if cd else ""
-            parts.append(f'<rect x="{bar_x:.1f}" y="{by:.1f}" width="{wf(v):.1f}" height="{bar_h}" rx="3" fill="{fill}"{stroke}/>')
-            bv = pn["pct"].get(base)
-            if bv is None:
-                label_bg(bar_x + wf(v) + 7, by, len(f"{v:.1f}%"))
-                parts.append(f'<text x="{bar_x + wf(v) + 7:.1f}" y="{by + 9.5:.1f}" font-family="{FONT_SANS}" font-size="12" font-weight="{W_SEMI}" fill="{tcol[hue]}">{v:.1f}%</text>')
-                continue
-            dlt = v - bv
-            dcol = C_GREEN if dlt >= 0.05 else (C_CORAL if dlt <= -0.05 else SUB)
-            label_bg(bar_x + wf(v) + 7, by, len(f"{v:.1f}%") + 1 + len(f"{dlt:+.1f}"))
-            parts.append(f'<text x="{bar_x + wf(v) + 7:.1f}" y="{by + 9.5:.1f}" font-family="{FONT_SANS}" font-size="12" font-weight="{W_SEMI}" fill="{tcol[hue]}">{v:.1f}%'
-                         f'<tspan dx="6" font-weight="{W_MEDIUM}" fill="{dcol}">{dlt:+.1f}</tspan></text>')
-
-    panel(px, py, pw, panels[0])
-    for j, pn in enumerate(panels[1:]):
-        r, c = divmod(j, 2)
-        panel(px + c * (col_w + gap), py + panel_h + gap + r * (panel_h + gap), col_w, pn)
-    ly = 164
-    sw = [(36, C_STOCK_BAR, "stock (dashed line)", f' stroke="{C_STOCK_EDGE}" stroke-width="1"'), (206, C_T2, "2 passes", ""),
-          (298, C_T3, "3 passes", ""), (390, "url(#t2Hatch)", "FP8 checkpoint (hatched)", ""),
-          (598, BG_PANEL_ALT, "+ LoopCD (dashed outline)", f' stroke="{C_T2}" stroke-width="1.2" stroke-dasharray="3,2"'),
-          (812, BG_PANEL_ALT, "value, Δ vs stock", "")]
-    for lx, fill, lab, extra in sw:
-        if lab.startswith("value"):
-            parts.append(f'<text x="{lx}" y="{ly}" font-family="{FONT_SANS}" font-size="12" font-weight="{W_MEDIUM}" fill="{C_T2_TXT}">65.0%<tspan dx="6" fill="{C_GREEN}">+5.0</tspan></text>')
-            parts.append(f'<text x="{lx + 84}" y="{ly}" font-family="{FONT_SANS}" font-size="13" font-weight="{W_MEDIUM}" fill="{TXT}">{_esc(lab)}</text>')
-            continue
-        parts.append(f'<rect x="{lx}" y="{ly - 11}" width="17" height="13" rx="3" fill="{fill}"{extra}/>')
-        parts.append(f'<text x="{lx + 23}" y="{ly}" font-family="{FONT_SANS}" font-size="13" font-weight="{W_MEDIUM}" fill="{TXT}">{_esc(lab)}</text>')
-    ny = H - 62 - nh
-    parts.append(f'<rect x="36" y="{ny}" width="{pw}" height="{nh}" rx="8" fill="{BG_PANEL_ALT}" stroke="{BORDER}" stroke-width="1"/>')
-    for k, l in enumerate(note_lines):
-        parts.append(f'<text x="54" y="{ny + 15 + 15 * k}" font-family="{FONT_SANS}" font-size="12" fill="{LIGHT}">{_esc(l)}</text>')
-    body = "\n".join(parts)
-    sub_svg = "\n  ".join(f'<text x="36" y="{104 + 18 * k}" font-family="{FONT_SANS}" font-size="15" font-weight="400" fill="{SUB}">{_esc(l)}</text>'
-                         for k, l in enumerate(textwrap.wrap(subtitle, 125)[:2]))
-    return f"""<svg xmlns="http://www.w3.org/2000/svg" width="{SVG_W}" height="{H}" viewBox="0 0 {SVG_W} {H}">
-  <defs>
-    {svg_defs()}
-  </defs>
-  <rect width="{SVG_W}" height="{H}" fill="{BG}"/>
-  <text x="36" y="42" font-family="{FONT_SANS}" font-size="13" font-weight="{W_REGULAR}" letter-spacing="0.01em" fill="{SUB}">{_esc(kicker)}</text>
-  <text x="36" y="82" font-family="{FONT_SANS}" font-size="31" font-weight="{W_DISPLAY}" fill="{TXT}" letter-spacing="-0.01em">{_esc(title)}</text>
-  {sub_svg}
-  <line x1="36" y1="136" x2="{SVG_W - 36}" y2="136" stroke="{BORDER}" stroke-width="1"/>
-  {body}
-  <line x1="36" y1="{H - 44}" x2="{SVG_W - 36}" y2="{H - 44}" stroke="{BORDER}" stroke-width="1"/>
-  <text x="36" y="{H - 19}" font-family="{FONT_SANS}" font-size="13" fill="{SUB}">{_esc(footer_left)}</text>
-  <text x="{SVG_W - 36}" y="{H - 19}" text-anchor="end" font-family="{FONT_SANS}" font-size="12.5" font-weight="{W_MEDIUM}" fill="{SUB}">{_esc(footer_right)}</text>
-</svg>
-"""
+        lab, sub = HUB_GROUP_LABELS.get(r["label"], (r["label"], ""))
+        groups.append({"label": lab, "sub": sub, "values": pick(r["pct"])})
+    return groups
 
 
-def render_hub_chart(data: Dict[str, Any], out_svg: Path, out_png: Path, *, demo: bool = False) -> None:
+def build_hub_chart_svg(data: Dict[str, Any], family: str = "bf16", *, title: str, subtitle: str, footer_left: str, footer_right: str,
+                        notes: Tuple[str, ...]) -> str:
+    flab, stock, t2, t3 = HUB_FAMILIES[family]
+    return grouped_bars_svg(hub_chart_groups(data, stock, t2, t3), hero_series(t2, t3, stock, stock_label=f"Stock Qwen4-35B-A3B ({flab})"),
+                            deltas_vs=stock, title=title, subtitle=subtitle, notes=notes, footer_left=footer_left, footer_right=footer_right)
+
+
+def render_hub_chart(data: Dict[str, Any], out_svg: Path, out_png: Path, *, demo: bool = False, family: str = "bf16") -> None:
+    flab = HUB_FAMILIES[family][0]
     svg = build_hub_chart_svg(
-        data,
-        kicker="Published comparison · strict scoring · one run per cell, every cell measured here" + (" · demo layout, synthetic numbers" if demo else ""),
-        title="Loop adapters for Qwen4-35B-A3B vs the stock model" + (" (demo)" if demo else ""),
-        subtitle=f"Six public suites; every bar is this study's own run, scored under the strict rule (correct, stopped by itself, at most "
-                 f"{data['cap']:,} new tokens). Each family is compared with its own stock.",
+        data, family,
+        title="Looped Qwen4-35B-A3B vs the stock model" + (" (demo layout, synthetic numbers)" if demo else ""),
+        subtitle=f"Six public suites, strict scoring (correct, stopped by itself, at most {data['cap']:,} new tokens) · one run per cell, every cell measured here · {flab} serving",
+        notes=("Looped = this study's open-channel adapters (one per depth) on the unchanged stock weights, the core layers run 2 or 3 times per token; "
+               "stock = the unmodified model measured the same way. Above each looped bar: its difference to stock in points.",
+               "Sampling for every cell: temperature 1.0 / top_p 0.95 / top_k 20, seed 42 + item, effort xhigh (HumanEval+ direct greedy); caps 65,536 (LCB, AIME) / "
+               "32,768 (HumanEvalFix) before the strict rule. One problem = 1.7 (stratified 60), 3.0 (hard 33), 3.3 (AIME), 0.6 (HumanEval+ / HumanEvalFix) points; a one-problem move is noise."),
         footer_left="Looped Qwen4-35B-A3B · open-channel loop adapters · huggingface.co/Msip/Looped-Qwen4-35B-A3B",
         footer_right=f"results/RESULTS.md · commit {git_rev()}",
-        note=("BF16 = this study's adapters on the BF16 base; FP8 = the same adapters on the official FP8 checkpoint, nothing retrained; + LoopCD = inference-time LoopCD-Hidden (ω 0.20 at 2x, 0.15 at 3x).",
-              "Sampling for every cell: temperature 1.0 / top_p 0.95 / top_k 20, seed 42 + item, effort xhigh (HumanEval+ direct greedy); caps 65,536 (LCB, AIME) / 32,768 (HumanEvalFix) before the strict rule.",
-              "Value labels: score, then the difference to the family's stock in points. One problem = 1.7 (stratified 60), 3.0 (hard 33), 3.3 (AIME), 0.6 (HumanEval+ / HumanEvalFix) points."),
     )
-    out_svg.write_text(svg, encoding="utf-8")
-    if shutil.which("rsvg-convert") is None:
-        raise SystemExit("rsvg-convert not found (apt-get install -y librsvg2-bin); the SVG was written but no PNG")
-    subprocess.run(["rsvg-convert", "-z", "2", str(out_svg), "-o", str(out_png)], check=True)
-
+    svg_to_png(svg, out_svg, out_png)
 
 def hub_demo_data(rng) -> Dict[str, Any]:
     """Synthetic data in hub_table_data()'s shape for --demo-layout (never for the real chart)."""
@@ -2095,10 +1984,7 @@ def main() -> None:
     ap.add_argument("--out", default=str(ROOT / "results"))
     ap.add_argument("--handoff", default=str(ROOT / "resume_from_here.md"), help="Handoff document whose §5.5 is quoted verbatim")
     ap.add_argument("--demo-layout", action="store_true", help="Render chart_demo.{svg,png} with SYNTHETIC numbers to check the layout (never for results)")
-    ap.add_argument("--theme", choices=tuple(NOF1_THEMES), default="light",
-                    help="design-system colour set; `dark` renders chart_dark.{svg,png} and chart_full_protocol_dark.{svg,png} only (RESULTS.md and the published chart.png are the light theme's)")
     args = ap.parse_args()
-    set_theme(args.theme)
 
     bench, runs, data, logs, parity, out = Path(args.bench), Path(args.runs), Path(args.data), Path(args.logs), Path(args.parity), Path(args.out)
     out.mkdir(parents=True, exist_ok=True)
@@ -2152,11 +2038,6 @@ def main() -> None:
         render_chart(all_rows, demo, out / "chart_demo.svg", out / "chart_demo.png", demo=True)
         render_hub_chart(hub_demo_data(rng), out / "chart_demo_published.svg", out / "chart_demo_published.png", demo=True)
         print(f"[results] demo layouts written to {out / 'chart_demo.png'} and {out / 'chart_demo_published.png'} (synthetic numbers; no RESULTS.md, chart.png untouched)")
-        return
-    if args.theme == "dark":   # the dark set of the two charts, beside the light ones; nothing else is written
-        render_chart(all_rows, summaries, out / "chart_full_protocol_dark.svg", out / "chart_full_protocol_dark.png")
-        render_hub_chart(hub_data, out / "chart_dark.svg", out / "chart_dark.png")
-        print(f"[results] dark set written to {out / 'chart_dark.png'} and {out / 'chart_full_protocol_dark.png'} (RESULTS.md, chart.png untouched)")
         return
 
     # ---- raw copies (summaries, LLM grade summaries, training logs, judge summaries, manifests, parity)
@@ -2249,7 +2130,12 @@ def main() -> None:
                 shutil.copy2(extra, raw / "parity" / extra.name)
 
     render_chart(all_rows, summaries, out / "chart_full_protocol.svg", out / "chart_full_protocol.png")   # this study's own protocol, 12 benchmarks x 3 arms
-    render_hub_chart(hub_data, out / "chart.svg", out / "chart.png")                                         # the published table (the Hub card's chart)
+    render_hub_chart(hub_data, out / "chart.svg", out / "chart.png")                                         # the published comparison on BF16 (the Hub card's chart)
+    if "fp8" in hub_chart_families(hub_data):                                                                # its FP8 twin, once that family's stock / 2x / 3x cells are measured
+        render_hub_chart(hub_data, out / "chart_fp8.svg", out / "chart_fp8.png", family="fp8")
+    else:
+        for stale in ("chart_fp8.svg", "chart_fp8.png"):
+            (out / stale).unlink(missing_ok=True)
 
     # ---- markdown
     now = dt.datetime.now(dt.timezone.utc).strftime("%Y-%m-%d %H:%M UTC")

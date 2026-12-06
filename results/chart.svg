@@ -1,380 +1,105 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="1060" height="1474" viewBox="0 0 1060 1474">
+<svg xmlns="http://www.w3.org/2000/svg" width="1060" height="698" viewBox="0 0 1060 698">
   <defs>
-    <pattern id="t2Hatch" patternUnits="userSpaceOnUse" width="6" height="6"><rect width="6" height="6" fill="#fdfdfc"/><path d="M-1 7 L7 -1 M-1 1 L1 -1 M5 7 L7 5" stroke="#3d6652" stroke-width="1.6"/></pattern>
-    <pattern id="t3Hatch" patternUnits="userSpaceOnUse" width="6" height="6"><rect width="6" height="6" fill="#fdfdfc"/><path d="M-1 7 L7 -1 M-1 1 L1 -1 M5 7 L7 5" stroke="#f26a2e" stroke-width="1.6"/></pattern>
-    <pattern id="stockHatch" patternUnits="userSpaceOnUse" width="6" height="6"><rect width="6" height="6" fill="#fdfdfc"/><path d="M-1 7 L7 -1 M-1 1 L1 -1 M5 7 L7 5" stroke="#8d8d86" stroke-width="1.5"/></pattern>
+    <linearGradient id="gradT2" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#de2d04"/><stop offset="0.45" stop-color="#e78659"/><stop offset="1" stop-color="#fae8d2"/></linearGradient>
+    <linearGradient id="gradT3" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#e39b1c"/><stop offset="0.45" stop-color="#efc36b"/><stop offset="1" stop-color="#fbf0d6"/></linearGradient>
   </defs>
-  <rect width="1060" height="1474" fill="#fdfdfc"/>
-  <text x="36" y="42" font-family="'Signifier VF', Signifier, Georgia, 'Times New Roman', serif" font-size="13" font-weight="400" letter-spacing="0.01em" fill="#63635e">Published comparison · strict scoring · one run per cell, every cell measured here</text>
-  <text x="36" y="82" font-family="'Signifier VF', Signifier, Georgia, 'Times New Roman', serif" font-size="31" font-weight="450" fill="#21201c" letter-spacing="-0.01em">Loop adapters for Qwen4-35B-A3B vs the stock model</text>
-  <text x="36" y="104" font-family="'Signifier VF', Signifier, Georgia, 'Times New Roman', serif" font-size="15" font-weight="400" fill="#63635e">Six public suites; every bar is this study&#x27;s own run, scored under the strict rule (correct, stopped by itself, at most</text>
-  <text x="36" y="122" font-family="'Signifier VF', Signifier, Georgia, 'Times New Roman', serif" font-size="15" font-weight="400" fill="#63635e">28,672 new tokens). Each family is compared with its own stock.</text>
-  <line x1="36" y1="136" x2="1024" y2="136" stroke="#dad9d6" stroke-width="1"/>
-  <rect x="36.0" y="188.0" width="988.0" height="264" rx="12" fill="#fdfdfc" stroke="#dad9d6" stroke-width="1.2"/>
-<text x="52.0" y="212.0" font-family="'Signifier VF', Signifier, Georgia, 'Times New Roman', serif" font-size="16" font-weight="540" fill="#21201c">6-suite macro average</text>
-<text x="52.0" y="230.0" font-family="'Signifier VF', Signifier, Georgia, 'Times New Roman', serif" font-size="12.5" fill="#63635e">unweighted mean of the six rows below · x-axis 60–100 %</text>
-<line x1="180.0" y1="240" x2="180.0" y2="432" stroke="#dad9d6" stroke-width="1" stroke-dasharray="3,4"/>
-<text x="180.0" y="445" text-anchor="middle" font-family="'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace" font-size="10.5" fill="#63635e">60</text>
-<line x1="358.0" y1="240" x2="358.0" y2="432" stroke="#dad9d6" stroke-width="1" stroke-dasharray="3,4"/>
-<text x="358.0" y="445" text-anchor="middle" font-family="'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace" font-size="10.5" fill="#63635e">70</text>
-<line x1="536.0" y1="240" x2="536.0" y2="432" stroke="#dad9d6" stroke-width="1" stroke-dasharray="3,4"/>
-<text x="536.0" y="445" text-anchor="middle" font-family="'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace" font-size="10.5" fill="#63635e">80</text>
-<line x1="714.0" y1="240" x2="714.0" y2="432" stroke="#dad9d6" stroke-width="1" stroke-dasharray="3,4"/>
-<text x="714.0" y="445" text-anchor="middle" font-family="'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace" font-size="10.5" fill="#63635e">90</text>
-<line x1="892.0" y1="240" x2="892.0" y2="432" stroke="#dad9d6" stroke-width="1" stroke-dasharray="3,4"/>
-<text x="892.0" y="445" text-anchor="middle" font-family="'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace" font-size="10.5" fill="#63635e">100</text>
-<line x1="473.5" y1="241.0" x2="473.5" y2="333.0" stroke="#82827c" stroke-width="1.4" stroke-dasharray="5,3"/>
-<line x1="462.8" y1="339.0" x2="462.8" y2="431.0" stroke="#82827c" stroke-width="1.4" stroke-dasharray="5,3"/>
-<text x="170.0" y="255.0" text-anchor="end" font-family="'Signifier VF', Signifier, Georgia, 'Times New Roman', serif" font-size="12" font-weight="460" fill="#21201c">stock BF16</text>
-<rect x="180.0" y="245.5" width="293.5" height="11" rx="3" fill="#8d8d86" stroke="#63635e" stroke-width="1"/>
-<rect x="477.5" y="244.0" width="42.5" height="14" rx="2" fill="#fdfdfc"/>
-<text x="480.5" y="255.0" font-family="'Signifier VF', Signifier, Georgia, 'Times New Roman', serif" font-size="12" font-weight="460" fill="#21201c">76.5%</text>
-<text x="170.0" y="273.0" text-anchor="end" font-family="'Signifier VF', Signifier, Georgia, 'Times New Roman', serif" font-size="12" font-weight="460" fill="#21201c">BF16 2x</text>
-<rect x="180.0" y="263.5" width="301.2" height="11" rx="3" fill="#3d6652"/>
-<rect x="485.2" y="262.0" width="79.0" height="14" rx="2" fill="#fdfdfc"/>
-<text x="488.2" y="273.0" font-family="'Signifier VF', Signifier, Georgia, 'Times New Roman', serif" font-size="12" font-weight="540" fill="#3d6652">76.9%<tspan dx="6" font-weight="460" fill="#2a7e3b">+0.4</tspan></text>
-<text x="170.0" y="291.0" text-anchor="end" font-family="'Signifier VF', Signifier, Georgia, 'Times New Roman', serif" font-size="12" font-weight="460" fill="#21201c">BF16 3x</text>
-<rect x="180.0" y="281.5" width="290.8" height="11" rx="3" fill="#f26a2e"/>
-<rect x="474.8" y="280.0" width="79.0" height="14" rx="2" fill="#fdfdfc"/>
-<text x="477.8" y="291.0" font-family="'Signifier VF', Signifier, Georgia, 'Times New Roman', serif" font-size="12" font-weight="540" fill="#a94613">76.3%<tspan dx="6" font-weight="460" fill="#ce2c31">-0.2</tspan></text>
-<text x="170.0" y="309.0" text-anchor="end" font-family="'Signifier VF', Signifier, Georgia, 'Times New Roman', serif" font-size="12" font-weight="460" fill="#21201c">BF16 2x + LoopCD</text>
-<rect x="180.0" y="299.5" width="245.4" height="11" rx="3" fill="#3d6652" stroke="#3d6652" stroke-width="1.2" stroke-dasharray="3,2"/>
-<rect x="429.4" y="298.0" width="79.0" height="14" rx="2" fill="#fdfdfc"/>
-<text x="432.4" y="309.0" font-family="'Signifier VF', Signifier, Georgia, 'Times New Roman', serif" font-size="12" font-weight="540" fill="#3d6652">73.8%<tspan dx="6" font-weight="460" fill="#ce2c31">-2.7</tspan></text>
-<text x="170.0" y="327.0" text-anchor="end" font-family="'Signifier VF', Signifier, Georgia, 'Times New Roman', serif" font-size="12" font-weight="460" fill="#21201c">BF16 3x + LoopCD</text>
-<rect x="180.0" y="317.5" width="238.2" height="11" rx="3" fill="#f26a2e" stroke="#f26a2e" stroke-width="1.2" stroke-dasharray="3,2"/>
-<rect x="422.2" y="316.0" width="79.0" height="14" rx="2" fill="#fdfdfc"/>
-<text x="425.2" y="327.0" font-family="'Signifier VF', Signifier, Georgia, 'Times New Roman', serif" font-size="12" font-weight="540" fill="#a94613">73.4%<tspan dx="6" font-weight="460" fill="#ce2c31">-3.1</tspan></text>
-<text x="170.0" y="353.0" text-anchor="end" font-family="'Signifier VF', Signifier, Georgia, 'Times New Roman', serif" font-size="12" font-weight="460" fill="#21201c">stock FP8</text>
-<rect x="180.0" y="343.5" width="282.8" height="11" rx="3" fill="url(#stockHatch)" stroke="#63635e" stroke-width="1"/>
-<rect x="466.8" y="342.0" width="42.5" height="14" rx="2" fill="#fdfdfc"/>
-<text x="469.8" y="353.0" font-family="'Signifier VF', Signifier, Georgia, 'Times New Roman', serif" font-size="12" font-weight="460" fill="#21201c">75.9%</text>
-<text x="170.0" y="371.0" text-anchor="end" font-family="'Signifier VF', Signifier, Georgia, 'Times New Roman', serif" font-size="12" font-weight="460" fill="#21201c">FP8 2x</text>
-<rect x="177.0" y="360.0" width="57.1" height="14" rx="2" fill="#fdfdfc"/>
-<text x="180.0" y="371.0" font-family="'Signifier VF', Signifier, Georgia, 'Times New Roman', serif" font-size="11.5" fill="#63635e">pending</text>
-<text x="170.0" y="389.0" text-anchor="end" font-family="'Signifier VF', Signifier, Georgia, 'Times New Roman', serif" font-size="12" font-weight="460" fill="#21201c">FP8 3x</text>
-<rect x="177.0" y="378.0" width="57.1" height="14" rx="2" fill="#fdfdfc"/>
-<text x="180.0" y="389.0" font-family="'Signifier VF', Signifier, Georgia, 'Times New Roman', serif" font-size="11.5" fill="#63635e">pending</text>
-<text x="170.0" y="407.0" text-anchor="end" font-family="'Signifier VF', Signifier, Georgia, 'Times New Roman', serif" font-size="12" font-weight="460" fill="#21201c">FP8 2x + LoopCD</text>
-<rect x="177.0" y="396.0" width="57.1" height="14" rx="2" fill="#fdfdfc"/>
-<text x="180.0" y="407.0" font-family="'Signifier VF', Signifier, Georgia, 'Times New Roman', serif" font-size="11.5" fill="#63635e">pending</text>
-<text x="170.0" y="425.0" text-anchor="end" font-family="'Signifier VF', Signifier, Georgia, 'Times New Roman', serif" font-size="12" font-weight="460" fill="#21201c">FP8 3x + LoopCD</text>
-<rect x="177.0" y="414.0" width="57.1" height="14" rx="2" fill="#fdfdfc"/>
-<text x="180.0" y="425.0" font-family="'Signifier VF', Signifier, Georgia, 'Times New Roman', serif" font-size="11.5" fill="#63635e">pending</text>
-<rect x="36.0" y="466.0" width="487.0" height="264" rx="12" fill="#fdfdfc" stroke="#dad9d6" stroke-width="1.2"/>
-<text x="52.0" y="490.0" font-family="'Signifier VF', Signifier, Georgia, 'Times New Roman', serif" font-size="16" font-weight="540" fill="#21201c">LiveCodeBench v6, stratified 60</text>
-<text x="52.0" y="508.0" font-family="'Signifier VF', Signifier, Georgia, 'Times New Roman', serif" font-size="12.5" fill="#63635e">60 problems · x-axis 50–100 %</text>
-<line x1="180.0" y1="518" x2="180.0" y2="710" stroke="#dad9d6" stroke-width="1" stroke-dasharray="3,4"/>
-<text x="180.0" y="723" text-anchor="middle" font-family="'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace" font-size="10.5" fill="#63635e">50</text>
-<line x1="222.2" y1="518" x2="222.2" y2="710" stroke="#dad9d6" stroke-width="1" stroke-dasharray="3,4"/>
-<text x="222.2" y="723" text-anchor="middle" font-family="'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace" font-size="10.5" fill="#63635e">60</text>
-<line x1="264.4" y1="518" x2="264.4" y2="710" stroke="#dad9d6" stroke-width="1" stroke-dasharray="3,4"/>
-<text x="264.4" y="723" text-anchor="middle" font-family="'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace" font-size="10.5" fill="#63635e">70</text>
-<line x1="306.6" y1="518" x2="306.6" y2="710" stroke="#dad9d6" stroke-width="1" stroke-dasharray="3,4"/>
-<text x="306.6" y="723" text-anchor="middle" font-family="'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace" font-size="10.5" fill="#63635e">80</text>
-<line x1="348.8" y1="518" x2="348.8" y2="710" stroke="#dad9d6" stroke-width="1" stroke-dasharray="3,4"/>
-<text x="348.8" y="723" text-anchor="middle" font-family="'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace" font-size="10.5" fill="#63635e">90</text>
-<line x1="391.0" y1="518" x2="391.0" y2="710" stroke="#dad9d6" stroke-width="1" stroke-dasharray="3,4"/>
-<text x="391.0" y="723" text-anchor="middle" font-family="'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace" font-size="10.5" fill="#63635e">100</text>
-<line x1="222.2" y1="519.0" x2="222.2" y2="611.0" stroke="#82827c" stroke-width="1.4" stroke-dasharray="5,3"/>
-<line x1="236.3" y1="617.0" x2="236.3" y2="709.0" stroke="#82827c" stroke-width="1.4" stroke-dasharray="5,3"/>
-<text x="170.0" y="533.0" text-anchor="end" font-family="'Signifier VF', Signifier, Georgia, 'Times New Roman', serif" font-size="12" font-weight="460" fill="#21201c">stock BF16</text>
-<rect x="180.0" y="523.5" width="42.2" height="11" rx="3" fill="#8d8d86" stroke="#63635e" stroke-width="1"/>
-<rect x="226.2" y="522.0" width="42.5" height="14" rx="2" fill="#fdfdfc"/>
-<text x="229.2" y="533.0" font-family="'Signifier VF', Signifier, Georgia, 'Times New Roman', serif" font-size="12" font-weight="460" fill="#21201c">60.0%</text>
-<text x="170.0" y="551.0" text-anchor="end" font-family="'Signifier VF', Signifier, Georgia, 'Times New Roman', serif" font-size="12" font-weight="460" fill="#21201c">BF16 2x</text>
-<rect x="180.0" y="541.5" width="63.3" height="11" rx="3" fill="#3d6652"/>
-<rect x="247.3" y="540.0" width="79.0" height="14" rx="2" fill="#fdfdfc"/>
-<text x="250.3" y="551.0" font-family="'Signifier VF', Signifier, Georgia, 'Times New Roman', serif" font-size="12" font-weight="540" fill="#3d6652">65.0%<tspan dx="6" font-weight="460" fill="#2a7e3b">+5.0</tspan></text>
-<text x="170.0" y="569.0" text-anchor="end" font-family="'Signifier VF', Signifier, Georgia, 'Times New Roman', serif" font-size="12" font-weight="460" fill="#21201c">BF16 3x</text>
-<rect x="180.0" y="559.5" width="42.2" height="11" rx="3" fill="#f26a2e"/>
-<rect x="226.2" y="558.0" width="79.0" height="14" rx="2" fill="#fdfdfc"/>
-<text x="229.2" y="569.0" font-family="'Signifier VF', Signifier, Georgia, 'Times New Roman', serif" font-size="12" font-weight="540" fill="#a94613">60.0%<tspan dx="6" font-weight="460" fill="#63635e">+0.0</tspan></text>
-<text x="170.0" y="587.0" text-anchor="end" font-family="'Signifier VF', Signifier, Georgia, 'Times New Roman', serif" font-size="12" font-weight="460" fill="#21201c">BF16 2x + LoopCD</text>
-<rect x="180.0" y="577.5" width="35.2" height="11" rx="3" fill="#3d6652" stroke="#3d6652" stroke-width="1.2" stroke-dasharray="3,2"/>
-<rect x="219.2" y="576.0" width="79.0" height="14" rx="2" fill="#fdfdfc"/>
-<text x="222.2" y="587.0" font-family="'Signifier VF', Signifier, Georgia, 'Times New Roman', serif" font-size="12" font-weight="540" fill="#3d6652">58.3%<tspan dx="6" font-weight="460" fill="#ce2c31">-1.7</tspan></text>
-<text x="170.0" y="605.0" text-anchor="end" font-family="'Signifier VF', Signifier, Georgia, 'Times New Roman', serif" font-size="12" font-weight="460" fill="#21201c">BF16 3x + LoopCD</text>
-<rect x="180.0" y="595.5" width="35.2" height="11" rx="3" fill="#f26a2e" stroke="#f26a2e" stroke-width="1.2" stroke-dasharray="3,2"/>
-<rect x="219.2" y="594.0" width="79.0" height="14" rx="2" fill="#fdfdfc"/>
-<text x="222.2" y="605.0" font-family="'Signifier VF', Signifier, Georgia, 'Times New Roman', serif" font-size="12" font-weight="540" fill="#a94613">58.3%<tspan dx="6" font-weight="460" fill="#ce2c31">-1.7</tspan></text>
-<text x="170.0" y="631.0" text-anchor="end" font-family="'Signifier VF', Signifier, Georgia, 'Times New Roman', serif" font-size="12" font-weight="460" fill="#21201c">stock FP8</text>
-<rect x="180.0" y="621.5" width="56.3" height="11" rx="3" fill="url(#stockHatch)" stroke="#63635e" stroke-width="1"/>
-<rect x="240.3" y="620.0" width="42.5" height="14" rx="2" fill="#fdfdfc"/>
-<text x="243.3" y="631.0" font-family="'Signifier VF', Signifier, Georgia, 'Times New Roman', serif" font-size="12" font-weight="460" fill="#21201c">63.3%</text>
-<text x="170.0" y="649.0" text-anchor="end" font-family="'Signifier VF', Signifier, Georgia, 'Times New Roman', serif" font-size="12" font-weight="460" fill="#21201c">FP8 2x</text>
-<rect x="177.0" y="638.0" width="57.1" height="14" rx="2" fill="#fdfdfc"/>
-<text x="180.0" y="649.0" font-family="'Signifier VF', Signifier, Georgia, 'Times New Roman', serif" font-size="11.5" fill="#63635e">pending</text>
-<text x="170.0" y="667.0" text-anchor="end" font-family="'Signifier VF', Signifier, Georgia, 'Times New Roman', serif" font-size="12" font-weight="460" fill="#21201c">FP8 3x</text>
-<rect x="177.0" y="656.0" width="57.1" height="14" rx="2" fill="#fdfdfc"/>
-<text x="180.0" y="667.0" font-family="'Signifier VF', Signifier, Georgia, 'Times New Roman', serif" font-size="11.5" fill="#63635e">pending</text>
-<text x="170.0" y="685.0" text-anchor="end" font-family="'Signifier VF', Signifier, Georgia, 'Times New Roman', serif" font-size="12" font-weight="460" fill="#21201c">FP8 2x + LoopCD</text>
-<rect x="177.0" y="674.0" width="57.1" height="14" rx="2" fill="#fdfdfc"/>
-<text x="180.0" y="685.0" font-family="'Signifier VF', Signifier, Georgia, 'Times New Roman', serif" font-size="11.5" fill="#63635e">pending</text>
-<text x="170.0" y="703.0" text-anchor="end" font-family="'Signifier VF', Signifier, Georgia, 'Times New Roman', serif" font-size="12" font-weight="460" fill="#21201c">FP8 3x + LoopCD</text>
-<rect x="177.0" y="692.0" width="57.1" height="14" rx="2" fill="#fdfdfc"/>
-<text x="180.0" y="703.0" font-family="'Signifier VF', Signifier, Georgia, 'Times New Roman', serif" font-size="11.5" fill="#63635e">pending</text>
-<rect x="537.0" y="466.0" width="487.0" height="264" rx="12" fill="#fdfdfc" stroke="#dad9d6" stroke-width="1.2"/>
-<text x="553.0" y="490.0" font-family="'Signifier VF', Signifier, Georgia, 'Times New Roman', serif" font-size="16" font-weight="540" fill="#21201c">LiveCodeBench v6, hard 33</text>
-<text x="553.0" y="508.0" font-family="'Signifier VF', Signifier, Georgia, 'Times New Roman', serif" font-size="12.5" fill="#63635e">33 problems · x-axis 20–100 %</text>
-<line x1="681.0" y1="518" x2="681.0" y2="710" stroke="#dad9d6" stroke-width="1" stroke-dasharray="3,4"/>
-<text x="681.0" y="723" text-anchor="middle" font-family="'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace" font-size="10.5" fill="#63635e">20</text>
-<line x1="733.8" y1="518" x2="733.8" y2="710" stroke="#dad9d6" stroke-width="1" stroke-dasharray="3,4"/>
-<text x="733.8" y="723" text-anchor="middle" font-family="'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace" font-size="10.5" fill="#63635e">40</text>
-<line x1="786.5" y1="518" x2="786.5" y2="710" stroke="#dad9d6" stroke-width="1" stroke-dasharray="3,4"/>
-<text x="786.5" y="723" text-anchor="middle" font-family="'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace" font-size="10.5" fill="#63635e">60</text>
-<line x1="839.2" y1="518" x2="839.2" y2="710" stroke="#dad9d6" stroke-width="1" stroke-dasharray="3,4"/>
-<text x="839.2" y="723" text-anchor="middle" font-family="'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace" font-size="10.5" fill="#63635e">80</text>
-<line x1="892.0" y1="518" x2="892.0" y2="710" stroke="#dad9d6" stroke-width="1" stroke-dasharray="3,4"/>
-<text x="892.0" y="723" text-anchor="middle" font-family="'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace" font-size="10.5" fill="#63635e">100</text>
-<line x1="716.2" y1="519.0" x2="716.2" y2="611.0" stroke="#82827c" stroke-width="1.4" stroke-dasharray="5,3"/>
-<line x1="716.2" y1="617.0" x2="716.2" y2="709.0" stroke="#82827c" stroke-width="1.4" stroke-dasharray="5,3"/>
-<text x="671.0" y="533.0" text-anchor="end" font-family="'Signifier VF', Signifier, Georgia, 'Times New Roman', serif" font-size="12" font-weight="460" fill="#21201c">stock BF16</text>
-<rect x="681.0" y="523.5" width="35.2" height="11" rx="3" fill="#8d8d86" stroke="#63635e" stroke-width="1"/>
-<rect x="720.2" y="522.0" width="42.5" height="14" rx="2" fill="#fdfdfc"/>
-<text x="723.2" y="533.0" font-family="'Signifier VF', Signifier, Georgia, 'Times New Roman', serif" font-size="12" font-weight="460" fill="#21201c">33.3%</text>
-<text x="671.0" y="551.0" text-anchor="end" font-family="'Signifier VF', Signifier, Georgia, 'Times New Roman', serif" font-size="12" font-weight="460" fill="#21201c">BF16 2x</text>
-<rect x="681.0" y="541.5" width="59.1" height="11" rx="3" fill="#3d6652"/>
-<rect x="744.1" y="540.0" width="79.0" height="14" rx="2" fill="#fdfdfc"/>
-<text x="747.1" y="551.0" font-family="'Signifier VF', Signifier, Georgia, 'Times New Roman', serif" font-size="12" font-weight="540" fill="#3d6652">42.4%<tspan dx="6" font-weight="460" fill="#2a7e3b">+9.1</tspan></text>
-<text x="671.0" y="569.0" text-anchor="end" font-family="'Signifier VF', Signifier, Georgia, 'Times New Roman', serif" font-size="12" font-weight="460" fill="#21201c">BF16 3x</text>
-<rect x="681.0" y="559.5" width="43.2" height="11" rx="3" fill="#f26a2e"/>
-<rect x="728.2" y="558.0" width="79.0" height="14" rx="2" fill="#fdfdfc"/>
-<text x="731.2" y="569.0" font-family="'Signifier VF', Signifier, Georgia, 'Times New Roman', serif" font-size="12" font-weight="540" fill="#a94613">36.4%<tspan dx="6" font-weight="460" fill="#2a7e3b">+3.0</tspan></text>
-<text x="671.0" y="587.0" text-anchor="end" font-family="'Signifier VF', Signifier, Georgia, 'Times New Roman', serif" font-size="12" font-weight="460" fill="#21201c">BF16 2x + LoopCD</text>
-<rect x="681.0" y="577.5" width="35.2" height="11" rx="3" fill="#3d6652" stroke="#3d6652" stroke-width="1.2" stroke-dasharray="3,2"/>
-<rect x="720.2" y="576.0" width="79.0" height="14" rx="2" fill="#fdfdfc"/>
-<text x="723.2" y="587.0" font-family="'Signifier VF', Signifier, Georgia, 'Times New Roman', serif" font-size="12" font-weight="540" fill="#3d6652">33.3%<tspan dx="6" font-weight="460" fill="#63635e">+0.0</tspan></text>
-<text x="671.0" y="605.0" text-anchor="end" font-family="'Signifier VF', Signifier, Georgia, 'Times New Roman', serif" font-size="12" font-weight="460" fill="#21201c">BF16 3x + LoopCD</text>
-<rect x="681.0" y="595.5" width="27.2" height="11" rx="3" fill="#f26a2e" stroke="#f26a2e" stroke-width="1.2" stroke-dasharray="3,2"/>
-<rect x="712.2" y="594.0" width="79.0" height="14" rx="2" fill="#fdfdfc"/>
-<text x="715.2" y="605.0" font-family="'Signifier VF', Signifier, Georgia, 'Times New Roman', serif" font-size="12" font-weight="540" fill="#a94613">30.3%<tspan dx="6" font-weight="460" fill="#ce2c31">-3.0</tspan></text>
-<text x="671.0" y="631.0" text-anchor="end" font-family="'Signifier VF', Signifier, Georgia, 'Times New Roman', serif" font-size="12" font-weight="460" fill="#21201c">stock FP8</text>
-<rect x="681.0" y="621.5" width="35.2" height="11" rx="3" fill="url(#stockHatch)" stroke="#63635e" stroke-width="1"/>
-<rect x="720.2" y="620.0" width="42.5" height="14" rx="2" fill="#fdfdfc"/>
-<text x="723.2" y="631.0" font-family="'Signifier VF', Signifier, Georgia, 'Times New Roman', serif" font-size="12" font-weight="460" fill="#21201c">33.3%</text>
-<text x="671.0" y="649.0" text-anchor="end" font-family="'Signifier VF', Signifier, Georgia, 'Times New Roman', serif" font-size="12" font-weight="460" fill="#21201c">FP8 2x</text>
-<rect x="678.0" y="638.0" width="57.1" height="14" rx="2" fill="#fdfdfc"/>
-<text x="681.0" y="649.0" font-family="'Signifier VF', Signifier, Georgia, 'Times New Roman', serif" font-size="11.5" fill="#63635e">pending</text>
-<text x="671.0" y="667.0" text-anchor="end" font-family="'Signifier VF', Signifier, Georgia, 'Times New Roman', serif" font-size="12" font-weight="460" fill="#21201c">FP8 3x</text>
-<rect x="678.0" y="656.0" width="57.1" height="14" rx="2" fill="#fdfdfc"/>
-<text x="681.0" y="667.0" font-family="'Signifier VF', Signifier, Georgia, 'Times New Roman', serif" font-size="11.5" fill="#63635e">pending</text>
-<text x="671.0" y="685.0" text-anchor="end" font-family="'Signifier VF', Signifier, Georgia, 'Times New Roman', serif" font-size="12" font-weight="460" fill="#21201c">FP8 2x + LoopCD</text>
-<rect x="678.0" y="674.0" width="57.1" height="14" rx="2" fill="#fdfdfc"/>
-<text x="681.0" y="685.0" font-family="'Signifier VF', Signifier, Georgia, 'Times New Roman', serif" font-size="11.5" fill="#63635e">pending</text>
-<text x="671.0" y="703.0" text-anchor="end" font-family="'Signifier VF', Signifier, Georgia, 'Times New Roman', serif" font-size="12" font-weight="460" fill="#21201c">FP8 3x + LoopCD</text>
-<rect x="678.0" y="692.0" width="57.1" height="14" rx="2" fill="#fdfdfc"/>
-<text x="681.0" y="703.0" font-family="'Signifier VF', Signifier, Georgia, 'Times New Roman', serif" font-size="11.5" fill="#63635e">pending</text>
-<rect x="36.0" y="744.0" width="487.0" height="264" rx="12" fill="#fdfdfc" stroke="#dad9d6" stroke-width="1.2"/>
-<text x="52.0" y="768.0" font-family="'Signifier VF', Signifier, Georgia, 'Times New Roman', serif" font-size="16" font-weight="540" fill="#21201c">AIME 2024 (30)</text>
-<text x="52.0" y="786.0" font-family="'Signifier VF', Signifier, Georgia, 'Times New Roman', serif" font-size="12.5" fill="#63635e">30 problems · x-axis 80–100 %</text>
-<line x1="180.0" y1="796" x2="180.0" y2="988" stroke="#dad9d6" stroke-width="1" stroke-dasharray="3,4"/>
-<text x="180.0" y="1001" text-anchor="middle" font-family="'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace" font-size="10.5" fill="#63635e">80</text>
-<line x1="285.5" y1="796" x2="285.5" y2="988" stroke="#dad9d6" stroke-width="1" stroke-dasharray="3,4"/>
-<text x="285.5" y="1001" text-anchor="middle" font-family="'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace" font-size="10.5" fill="#63635e">90</text>
-<line x1="391.0" y1="796" x2="391.0" y2="988" stroke="#dad9d6" stroke-width="1" stroke-dasharray="3,4"/>
-<text x="391.0" y="1001" text-anchor="middle" font-family="'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace" font-size="10.5" fill="#63635e">100</text>
-<line x1="320.7" y1="797.0" x2="320.7" y2="889.0" stroke="#82827c" stroke-width="1.4" stroke-dasharray="5,3"/>
-<line x1="320.7" y1="895.0" x2="320.7" y2="987.0" stroke="#82827c" stroke-width="1.4" stroke-dasharray="5,3"/>
-<text x="170.0" y="811.0" text-anchor="end" font-family="'Signifier VF', Signifier, Georgia, 'Times New Roman', serif" font-size="12" font-weight="460" fill="#21201c">stock BF16</text>
-<rect x="180.0" y="801.5" width="140.7" height="11" rx="3" fill="#8d8d86" stroke="#63635e" stroke-width="1"/>
-<rect x="324.7" y="800.0" width="42.5" height="14" rx="2" fill="#fdfdfc"/>
-<text x="327.7" y="811.0" font-family="'Signifier VF', Signifier, Georgia, 'Times New Roman', serif" font-size="12" font-weight="460" fill="#21201c">93.3%</text>
-<text x="170.0" y="829.0" text-anchor="end" font-family="'Signifier VF', Signifier, Georgia, 'Times New Roman', serif" font-size="12" font-weight="460" fill="#21201c">BF16 2x</text>
-<rect x="180.0" y="819.5" width="140.7" height="11" rx="3" fill="#3d6652"/>
-<rect x="324.7" y="818.0" width="79.0" height="14" rx="2" fill="#fdfdfc"/>
-<text x="327.7" y="829.0" font-family="'Signifier VF', Signifier, Georgia, 'Times New Roman', serif" font-size="12" font-weight="540" fill="#3d6652">93.3%<tspan dx="6" font-weight="460" fill="#63635e">+0.0</tspan></text>
-<text x="170.0" y="847.0" text-anchor="end" font-family="'Signifier VF', Signifier, Georgia, 'Times New Roman', serif" font-size="12" font-weight="460" fill="#21201c">BF16 3x</text>
-<rect x="180.0" y="837.5" width="140.7" height="11" rx="3" fill="#f26a2e"/>
-<rect x="324.7" y="836.0" width="79.0" height="14" rx="2" fill="#fdfdfc"/>
-<text x="327.7" y="847.0" font-family="'Signifier VF', Signifier, Georgia, 'Times New Roman', serif" font-size="12" font-weight="540" fill="#a94613">93.3%<tspan dx="6" font-weight="460" fill="#63635e">+0.0</tspan></text>
-<text x="170.0" y="865.0" text-anchor="end" font-family="'Signifier VF', Signifier, Georgia, 'Times New Roman', serif" font-size="12" font-weight="460" fill="#21201c">BF16 2x + LoopCD</text>
-<rect x="180.0" y="855.5" width="140.7" height="11" rx="3" fill="#3d6652" stroke="#3d6652" stroke-width="1.2" stroke-dasharray="3,2"/>
-<rect x="324.7" y="854.0" width="79.0" height="14" rx="2" fill="#fdfdfc"/>
-<text x="327.7" y="865.0" font-family="'Signifier VF', Signifier, Georgia, 'Times New Roman', serif" font-size="12" font-weight="540" fill="#3d6652">93.3%<tspan dx="6" font-weight="460" fill="#63635e">+0.0</tspan></text>
-<text x="170.0" y="883.0" text-anchor="end" font-family="'Signifier VF', Signifier, Georgia, 'Times New Roman', serif" font-size="12" font-weight="460" fill="#21201c">BF16 3x + LoopCD</text>
-<rect x="180.0" y="873.5" width="140.7" height="11" rx="3" fill="#f26a2e" stroke="#f26a2e" stroke-width="1.2" stroke-dasharray="3,2"/>
-<rect x="324.7" y="872.0" width="79.0" height="14" rx="2" fill="#fdfdfc"/>
-<text x="327.7" y="883.0" font-family="'Signifier VF', Signifier, Georgia, 'Times New Roman', serif" font-size="12" font-weight="540" fill="#a94613">93.3%<tspan dx="6" font-weight="460" fill="#63635e">+0.0</tspan></text>
-<text x="170.0" y="909.0" text-anchor="end" font-family="'Signifier VF', Signifier, Georgia, 'Times New Roman', serif" font-size="12" font-weight="460" fill="#21201c">stock FP8</text>
-<rect x="180.0" y="899.5" width="140.7" height="11" rx="3" fill="url(#stockHatch)" stroke="#63635e" stroke-width="1"/>
-<rect x="324.7" y="898.0" width="42.5" height="14" rx="2" fill="#fdfdfc"/>
-<text x="327.7" y="909.0" font-family="'Signifier VF', Signifier, Georgia, 'Times New Roman', serif" font-size="12" font-weight="460" fill="#21201c">93.3%</text>
-<text x="170.0" y="927.0" text-anchor="end" font-family="'Signifier VF', Signifier, Georgia, 'Times New Roman', serif" font-size="12" font-weight="460" fill="#21201c">FP8 2x</text>
-<rect x="177.0" y="916.0" width="57.1" height="14" rx="2" fill="#fdfdfc"/>
-<text x="180.0" y="927.0" font-family="'Signifier VF', Signifier, Georgia, 'Times New Roman', serif" font-size="11.5" fill="#63635e">pending</text>
-<text x="170.0" y="945.0" text-anchor="end" font-family="'Signifier VF', Signifier, Georgia, 'Times New Roman', serif" font-size="12" font-weight="460" fill="#21201c">FP8 3x</text>
-<rect x="177.0" y="934.0" width="57.1" height="14" rx="2" fill="#fdfdfc"/>
-<text x="180.0" y="945.0" font-family="'Signifier VF', Signifier, Georgia, 'Times New Roman', serif" font-size="11.5" fill="#63635e">pending</text>
-<text x="170.0" y="963.0" text-anchor="end" font-family="'Signifier VF', Signifier, Georgia, 'Times New Roman', serif" font-size="12" font-weight="460" fill="#21201c">FP8 2x + LoopCD</text>
-<rect x="177.0" y="952.0" width="57.1" height="14" rx="2" fill="#fdfdfc"/>
-<text x="180.0" y="963.0" font-family="'Signifier VF', Signifier, Georgia, 'Times New Roman', serif" font-size="11.5" fill="#63635e">pending</text>
-<text x="170.0" y="981.0" text-anchor="end" font-family="'Signifier VF', Signifier, Georgia, 'Times New Roman', serif" font-size="12" font-weight="460" fill="#21201c">FP8 3x + LoopCD</text>
-<rect x="177.0" y="970.0" width="57.1" height="14" rx="2" fill="#fdfdfc"/>
-<text x="180.0" y="981.0" font-family="'Signifier VF', Signifier, Georgia, 'Times New Roman', serif" font-size="11.5" fill="#63635e">pending</text>
-<rect x="537.0" y="744.0" width="487.0" height="264" rx="12" fill="#fdfdfc" stroke="#dad9d6" stroke-width="1.2"/>
-<text x="553.0" y="768.0" font-family="'Signifier VF', Signifier, Georgia, 'Times New Roman', serif" font-size="16" font-weight="540" fill="#21201c">AIME 2025 (30)</text>
-<text x="553.0" y="786.0" font-family="'Signifier VF', Signifier, Georgia, 'Times New Roman', serif" font-size="12.5" fill="#63635e">30 problems · x-axis 70–100 %</text>
-<line x1="681.0" y1="796" x2="681.0" y2="988" stroke="#dad9d6" stroke-width="1" stroke-dasharray="3,4"/>
-<text x="681.0" y="1001" text-anchor="middle" font-family="'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace" font-size="10.5" fill="#63635e">70</text>
-<line x1="751.3" y1="796" x2="751.3" y2="988" stroke="#dad9d6" stroke-width="1" stroke-dasharray="3,4"/>
-<text x="751.3" y="1001" text-anchor="middle" font-family="'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace" font-size="10.5" fill="#63635e">80</text>
-<line x1="821.7" y1="796" x2="821.7" y2="988" stroke="#dad9d6" stroke-width="1" stroke-dasharray="3,4"/>
-<text x="821.7" y="1001" text-anchor="middle" font-family="'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace" font-size="10.5" fill="#63635e">90</text>
-<line x1="892.0" y1="796" x2="892.0" y2="988" stroke="#dad9d6" stroke-width="1" stroke-dasharray="3,4"/>
-<text x="892.0" y="1001" text-anchor="middle" font-family="'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace" font-size="10.5" fill="#63635e">100</text>
-<line x1="868.6" y1="797.0" x2="868.6" y2="889.0" stroke="#82827c" stroke-width="1.4" stroke-dasharray="5,3"/>
-<line x1="798.2" y1="895.0" x2="798.2" y2="987.0" stroke="#82827c" stroke-width="1.4" stroke-dasharray="5,3"/>
-<text x="671.0" y="811.0" text-anchor="end" font-family="'Signifier VF', Signifier, Georgia, 'Times New Roman', serif" font-size="12" font-weight="460" fill="#21201c">stock BF16</text>
-<rect x="681.0" y="801.5" width="187.6" height="11" rx="3" fill="#8d8d86" stroke="#63635e" stroke-width="1"/>
-<rect x="872.6" y="800.0" width="42.5" height="14" rx="2" fill="#fdfdfc"/>
-<text x="875.6" y="811.0" font-family="'Signifier VF', Signifier, Georgia, 'Times New Roman', serif" font-size="12" font-weight="460" fill="#21201c">96.7%</text>
-<text x="671.0" y="829.0" text-anchor="end" font-family="'Signifier VF', Signifier, Georgia, 'Times New Roman', serif" font-size="12" font-weight="460" fill="#21201c">BF16 2x</text>
-<rect x="681.0" y="819.5" width="93.8" height="11" rx="3" fill="#3d6652"/>
-<rect x="778.8" y="818.0" width="86.3" height="14" rx="2" fill="#fdfdfc"/>
-<text x="781.8" y="829.0" font-family="'Signifier VF', Signifier, Georgia, 'Times New Roman', serif" font-size="12" font-weight="540" fill="#3d6652">83.3%<tspan dx="6" font-weight="460" fill="#ce2c31">-13.3</tspan></text>
-<text x="671.0" y="847.0" text-anchor="end" font-family="'Signifier VF', Signifier, Georgia, 'Times New Roman', serif" font-size="12" font-weight="460" fill="#21201c">BF16 3x</text>
-<rect x="681.0" y="837.5" width="164.1" height="11" rx="3" fill="#f26a2e"/>
-<rect x="849.1" y="836.0" width="79.0" height="14" rx="2" fill="#fdfdfc"/>
-<text x="852.1" y="847.0" font-family="'Signifier VF', Signifier, Georgia, 'Times New Roman', serif" font-size="12" font-weight="540" fill="#a94613">93.3%<tspan dx="6" font-weight="460" fill="#ce2c31">-3.3</tspan></text>
-<text x="671.0" y="865.0" text-anchor="end" font-family="'Signifier VF', Signifier, Georgia, 'Times New Roman', serif" font-size="12" font-weight="460" fill="#21201c">BF16 2x + LoopCD</text>
-<rect x="681.0" y="855.5" width="93.8" height="11" rx="3" fill="#3d6652" stroke="#3d6652" stroke-width="1.2" stroke-dasharray="3,2"/>
-<rect x="778.8" y="854.0" width="86.3" height="14" rx="2" fill="#fdfdfc"/>
-<text x="781.8" y="865.0" font-family="'Signifier VF', Signifier, Georgia, 'Times New Roman', serif" font-size="12" font-weight="540" fill="#3d6652">83.3%<tspan dx="6" font-weight="460" fill="#ce2c31">-13.3</tspan></text>
-<text x="671.0" y="883.0" text-anchor="end" font-family="'Signifier VF', Signifier, Georgia, 'Times New Roman', serif" font-size="12" font-weight="460" fill="#21201c">BF16 3x + LoopCD</text>
-<rect x="681.0" y="873.5" width="93.8" height="11" rx="3" fill="#f26a2e" stroke="#f26a2e" stroke-width="1.2" stroke-dasharray="3,2"/>
-<rect x="778.8" y="872.0" width="86.3" height="14" rx="2" fill="#fdfdfc"/>
-<text x="781.8" y="883.0" font-family="'Signifier VF', Signifier, Georgia, 'Times New Roman', serif" font-size="12" font-weight="540" fill="#a94613">83.3%<tspan dx="6" font-weight="460" fill="#ce2c31">-13.3</tspan></text>
-<text x="671.0" y="909.0" text-anchor="end" font-family="'Signifier VF', Signifier, Georgia, 'Times New Roman', serif" font-size="12" font-weight="460" fill="#21201c">stock FP8</text>
-<rect x="681.0" y="899.5" width="117.2" height="11" rx="3" fill="url(#stockHatch)" stroke="#63635e" stroke-width="1"/>
-<rect x="802.2" y="898.0" width="42.5" height="14" rx="2" fill="#fdfdfc"/>
-<text x="805.2" y="909.0" font-family="'Signifier VF', Signifier, Georgia, 'Times New Roman', serif" font-size="12" font-weight="460" fill="#21201c">86.7%</text>
-<text x="671.0" y="927.0" text-anchor="end" font-family="'Signifier VF', Signifier, Georgia, 'Times New Roman', serif" font-size="12" font-weight="460" fill="#21201c">FP8 2x</text>
-<rect x="678.0" y="916.0" width="57.1" height="14" rx="2" fill="#fdfdfc"/>
-<text x="681.0" y="927.0" font-family="'Signifier VF', Signifier, Georgia, 'Times New Roman', serif" font-size="11.5" fill="#63635e">pending</text>
-<text x="671.0" y="945.0" text-anchor="end" font-family="'Signifier VF', Signifier, Georgia, 'Times New Roman', serif" font-size="12" font-weight="460" fill="#21201c">FP8 3x</text>
-<rect x="678.0" y="934.0" width="57.1" height="14" rx="2" fill="#fdfdfc"/>
-<text x="681.0" y="945.0" font-family="'Signifier VF', Signifier, Georgia, 'Times New Roman', serif" font-size="11.5" fill="#63635e">pending</text>
-<text x="671.0" y="963.0" text-anchor="end" font-family="'Signifier VF', Signifier, Georgia, 'Times New Roman', serif" font-size="12" font-weight="460" fill="#21201c">FP8 2x + LoopCD</text>
-<rect x="678.0" y="952.0" width="57.1" height="14" rx="2" fill="#fdfdfc"/>
-<text x="681.0" y="963.0" font-family="'Signifier VF', Signifier, Georgia, 'Times New Roman', serif" font-size="11.5" fill="#63635e">pending</text>
-<text x="671.0" y="981.0" text-anchor="end" font-family="'Signifier VF', Signifier, Georgia, 'Times New Roman', serif" font-size="12" font-weight="460" fill="#21201c">FP8 3x + LoopCD</text>
-<rect x="678.0" y="970.0" width="57.1" height="14" rx="2" fill="#fdfdfc"/>
-<text x="681.0" y="981.0" font-family="'Signifier VF', Signifier, Georgia, 'Times New Roman', serif" font-size="11.5" fill="#63635e">pending</text>
-<rect x="36.0" y="1022.0" width="487.0" height="264" rx="12" fill="#fdfdfc" stroke="#dad9d6" stroke-width="1.2"/>
-<text x="52.0" y="1046.0" font-family="'Signifier VF', Signifier, Georgia, 'Times New Roman', serif" font-size="16" font-weight="540" fill="#21201c">HumanEval+ direct (164)</text>
-<text x="52.0" y="1064.0" font-family="'Signifier VF', Signifier, Georgia, 'Times New Roman', serif" font-size="12.5" fill="#63635e">164 problems · x-axis 70–100 %</text>
-<line x1="180.0" y1="1074" x2="180.0" y2="1266" stroke="#dad9d6" stroke-width="1" stroke-dasharray="3,4"/>
-<text x="180.0" y="1279" text-anchor="middle" font-family="'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace" font-size="10.5" fill="#63635e">70</text>
-<line x1="250.3" y1="1074" x2="250.3" y2="1266" stroke="#dad9d6" stroke-width="1" stroke-dasharray="3,4"/>
-<text x="250.3" y="1279" text-anchor="middle" font-family="'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace" font-size="10.5" fill="#63635e">80</text>
-<line x1="320.7" y1="1074" x2="320.7" y2="1266" stroke="#dad9d6" stroke-width="1" stroke-dasharray="3,4"/>
-<text x="320.7" y="1279" text-anchor="middle" font-family="'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace" font-size="10.5" fill="#63635e">90</text>
-<line x1="391.0" y1="1074" x2="391.0" y2="1266" stroke="#dad9d6" stroke-width="1" stroke-dasharray="3,4"/>
-<text x="391.0" y="1279" text-anchor="middle" font-family="'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace" font-size="10.5" fill="#63635e">100</text>
-<line x1="240.9" y1="1075.0" x2="240.9" y2="1167.0" stroke="#82827c" stroke-width="1.4" stroke-dasharray="5,3"/>
-<line x1="249.5" y1="1173.0" x2="249.5" y2="1265.0" stroke="#82827c" stroke-width="1.4" stroke-dasharray="5,3"/>
-<text x="170.0" y="1089.0" text-anchor="end" font-family="'Signifier VF', Signifier, Georgia, 'Times New Roman', serif" font-size="12" font-weight="460" fill="#21201c">stock BF16</text>
-<rect x="180.0" y="1079.5" width="60.9" height="11" rx="3" fill="#8d8d86" stroke="#63635e" stroke-width="1"/>
-<rect x="244.9" y="1078.0" width="42.5" height="14" rx="2" fill="#fdfdfc"/>
-<text x="247.9" y="1089.0" font-family="'Signifier VF', Signifier, Georgia, 'Times New Roman', serif" font-size="12" font-weight="460" fill="#21201c">78.7%</text>
-<text x="170.0" y="1107.0" text-anchor="end" font-family="'Signifier VF', Signifier, Georgia, 'Times New Roman', serif" font-size="12" font-weight="460" fill="#21201c">BF16 2x</text>
-<rect x="180.0" y="1097.5" width="56.6" height="11" rx="3" fill="#3d6652"/>
-<rect x="240.6" y="1096.0" width="79.0" height="14" rx="2" fill="#fdfdfc"/>
-<text x="243.6" y="1107.0" font-family="'Signifier VF', Signifier, Georgia, 'Times New Roman', serif" font-size="12" font-weight="540" fill="#3d6652">78.0%<tspan dx="6" font-weight="460" fill="#ce2c31">-0.6</tspan></text>
-<text x="170.0" y="1125.0" text-anchor="end" font-family="'Signifier VF', Signifier, Georgia, 'Times New Roman', serif" font-size="12" font-weight="460" fill="#21201c">BF16 3x</text>
-<rect x="180.0" y="1115.5" width="52.3" height="11" rx="3" fill="#f26a2e"/>
-<rect x="236.3" y="1114.0" width="79.0" height="14" rx="2" fill="#fdfdfc"/>
-<text x="239.3" y="1125.0" font-family="'Signifier VF', Signifier, Georgia, 'Times New Roman', serif" font-size="12" font-weight="540" fill="#a94613">77.4%<tspan dx="6" font-weight="460" fill="#ce2c31">-1.2</tspan></text>
-<text x="170.0" y="1143.0" text-anchor="end" font-family="'Signifier VF', Signifier, Georgia, 'Times New Roman', serif" font-size="12" font-weight="460" fill="#21201c">BF16 2x + LoopCD</text>
-<rect x="180.0" y="1133.5" width="56.6" height="11" rx="3" fill="#3d6652" stroke="#3d6652" stroke-width="1.2" stroke-dasharray="3,2"/>
-<rect x="240.6" y="1132.0" width="79.0" height="14" rx="2" fill="#fdfdfc"/>
-<text x="243.6" y="1143.0" font-family="'Signifier VF', Signifier, Georgia, 'Times New Roman', serif" font-size="12" font-weight="540" fill="#3d6652">78.0%<tspan dx="6" font-weight="460" fill="#ce2c31">-0.6</tspan></text>
-<text x="170.0" y="1161.0" text-anchor="end" font-family="'Signifier VF', Signifier, Georgia, 'Times New Roman', serif" font-size="12" font-weight="460" fill="#21201c">BF16 3x + LoopCD</text>
-<rect x="180.0" y="1151.5" width="52.3" height="11" rx="3" fill="#f26a2e" stroke="#f26a2e" stroke-width="1.2" stroke-dasharray="3,2"/>
-<rect x="236.3" y="1150.0" width="79.0" height="14" rx="2" fill="#fdfdfc"/>
-<text x="239.3" y="1161.0" font-family="'Signifier VF', Signifier, Georgia, 'Times New Roman', serif" font-size="12" font-weight="540" fill="#a94613">77.4%<tspan dx="6" font-weight="460" fill="#ce2c31">-1.2</tspan></text>
-<text x="170.0" y="1187.0" text-anchor="end" font-family="'Signifier VF', Signifier, Georgia, 'Times New Roman', serif" font-size="12" font-weight="460" fill="#21201c">stock FP8</text>
-<rect x="180.0" y="1177.5" width="69.5" height="11" rx="3" fill="url(#stockHatch)" stroke="#63635e" stroke-width="1"/>
-<rect x="253.5" y="1176.0" width="42.5" height="14" rx="2" fill="#fdfdfc"/>
-<text x="256.5" y="1187.0" font-family="'Signifier VF', Signifier, Georgia, 'Times New Roman', serif" font-size="12" font-weight="460" fill="#21201c">79.9%</text>
-<text x="170.0" y="1205.0" text-anchor="end" font-family="'Signifier VF', Signifier, Georgia, 'Times New Roman', serif" font-size="12" font-weight="460" fill="#21201c">FP8 2x</text>
-<rect x="177.0" y="1194.0" width="57.1" height="14" rx="2" fill="#fdfdfc"/>
-<text x="180.0" y="1205.0" font-family="'Signifier VF', Signifier, Georgia, 'Times New Roman', serif" font-size="11.5" fill="#63635e">pending</text>
-<text x="170.0" y="1223.0" text-anchor="end" font-family="'Signifier VF', Signifier, Georgia, 'Times New Roman', serif" font-size="12" font-weight="460" fill="#21201c">FP8 3x</text>
-<rect x="177.0" y="1212.0" width="57.1" height="14" rx="2" fill="#fdfdfc"/>
-<text x="180.0" y="1223.0" font-family="'Signifier VF', Signifier, Georgia, 'Times New Roman', serif" font-size="11.5" fill="#63635e">pending</text>
-<text x="170.0" y="1241.0" text-anchor="end" font-family="'Signifier VF', Signifier, Georgia, 'Times New Roman', serif" font-size="12" font-weight="460" fill="#21201c">FP8 2x + LoopCD</text>
-<rect x="177.0" y="1230.0" width="57.1" height="14" rx="2" fill="#fdfdfc"/>
-<text x="180.0" y="1241.0" font-family="'Signifier VF', Signifier, Georgia, 'Times New Roman', serif" font-size="11.5" fill="#63635e">pending</text>
-<text x="170.0" y="1259.0" text-anchor="end" font-family="'Signifier VF', Signifier, Georgia, 'Times New Roman', serif" font-size="12" font-weight="460" fill="#21201c">FP8 3x + LoopCD</text>
-<rect x="177.0" y="1248.0" width="57.1" height="14" rx="2" fill="#fdfdfc"/>
-<text x="180.0" y="1259.0" font-family="'Signifier VF', Signifier, Georgia, 'Times New Roman', serif" font-size="11.5" fill="#63635e">pending</text>
-<rect x="537.0" y="1022.0" width="487.0" height="264" rx="12" fill="#fdfdfc" stroke="#dad9d6" stroke-width="1.2"/>
-<text x="553.0" y="1046.0" font-family="'Signifier VF', Signifier, Georgia, 'Times New Roman', serif" font-size="16" font-weight="540" fill="#21201c">HumanEvalFix think (164)</text>
-<text x="553.0" y="1064.0" font-family="'Signifier VF', Signifier, Georgia, 'Times New Roman', serif" font-size="12.5" fill="#63635e">164 problems · x-axis 90–100 %</text>
-<line x1="681.0" y1="1074" x2="681.0" y2="1266" stroke="#dad9d6" stroke-width="1" stroke-dasharray="3,4"/>
-<text x="681.0" y="1279" text-anchor="middle" font-family="'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace" font-size="10.5" fill="#63635e">90</text>
-<line x1="892.0" y1="1074" x2="892.0" y2="1266" stroke="#dad9d6" stroke-width="1" stroke-dasharray="3,4"/>
-<text x="892.0" y="1279" text-anchor="middle" font-family="'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace" font-size="10.5" fill="#63635e">100</text>
-<line x1="827.7" y1="1075.0" x2="827.7" y2="1167.0" stroke="#82827c" stroke-width="1.4" stroke-dasharray="5,3"/>
-<line x1="866.3" y1="1173.0" x2="866.3" y2="1265.0" stroke="#82827c" stroke-width="1.4" stroke-dasharray="5,3"/>
-<text x="671.0" y="1089.0" text-anchor="end" font-family="'Signifier VF', Signifier, Georgia, 'Times New Roman', serif" font-size="12" font-weight="460" fill="#21201c">stock BF16</text>
-<rect x="681.0" y="1079.5" width="146.7" height="11" rx="3" fill="#8d8d86" stroke="#63635e" stroke-width="1"/>
-<rect x="831.7" y="1078.0" width="42.5" height="14" rx="2" fill="#fdfdfc"/>
-<text x="834.7" y="1089.0" font-family="'Signifier VF', Signifier, Georgia, 'Times New Roman', serif" font-size="12" font-weight="460" fill="#21201c">97.0%</text>
-<text x="671.0" y="1107.0" text-anchor="end" font-family="'Signifier VF', Signifier, Georgia, 'Times New Roman', serif" font-size="12" font-weight="460" fill="#21201c">BF16 2x</text>
-<rect x="681.0" y="1097.5" width="198.1" height="11" rx="3" fill="#3d6652"/>
-<rect x="883.1" y="1096.0" width="79.0" height="14" rx="2" fill="#fdfdfc"/>
-<text x="886.1" y="1107.0" font-family="'Signifier VF', Signifier, Georgia, 'Times New Roman', serif" font-size="12" font-weight="540" fill="#3d6652">99.4%<tspan dx="6" font-weight="460" fill="#2a7e3b">+2.4</tspan></text>
-<text x="671.0" y="1125.0" text-anchor="end" font-family="'Signifier VF', Signifier, Georgia, 'Times New Roman', serif" font-size="12" font-weight="460" fill="#21201c">BF16 3x</text>
-<rect x="681.0" y="1115.5" width="159.5" height="11" rx="3" fill="#f26a2e"/>
-<rect x="844.5" y="1114.0" width="79.0" height="14" rx="2" fill="#fdfdfc"/>
-<text x="847.5" y="1125.0" font-family="'Signifier VF', Signifier, Georgia, 'Times New Roman', serif" font-size="12" font-weight="540" fill="#a94613">97.6%<tspan dx="6" font-weight="460" fill="#2a7e3b">+0.6</tspan></text>
-<text x="671.0" y="1143.0" text-anchor="end" font-family="'Signifier VF', Signifier, Georgia, 'Times New Roman', serif" font-size="12" font-weight="460" fill="#21201c">BF16 2x + LoopCD</text>
-<rect x="681.0" y="1133.5" width="133.8" height="11" rx="3" fill="#3d6652" stroke="#3d6652" stroke-width="1.2" stroke-dasharray="3,2"/>
-<rect x="818.8" y="1132.0" width="79.0" height="14" rx="2" fill="#fdfdfc"/>
-<text x="821.8" y="1143.0" font-family="'Signifier VF', Signifier, Georgia, 'Times New Roman', serif" font-size="12" font-weight="540" fill="#3d6652">96.3%<tspan dx="6" font-weight="460" fill="#ce2c31">-0.6</tspan></text>
-<text x="671.0" y="1161.0" text-anchor="end" font-family="'Signifier VF', Signifier, Georgia, 'Times New Roman', serif" font-size="12" font-weight="460" fill="#21201c">BF16 3x + LoopCD</text>
-<rect x="681.0" y="1151.5" width="159.5" height="11" rx="3" fill="#f26a2e" stroke="#f26a2e" stroke-width="1.2" stroke-dasharray="3,2"/>
-<rect x="844.5" y="1150.0" width="79.0" height="14" rx="2" fill="#fdfdfc"/>
-<text x="847.5" y="1161.0" font-family="'Signifier VF', Signifier, Georgia, 'Times New Roman', serif" font-size="12" font-weight="540" fill="#a94613">97.6%<tspan dx="6" font-weight="460" fill="#2a7e3b">+0.6</tspan></text>
-<text x="671.0" y="1187.0" text-anchor="end" font-family="'Signifier VF', Signifier, Georgia, 'Times New Roman', serif" font-size="12" font-weight="460" fill="#21201c">stock FP8</text>
-<rect x="681.0" y="1177.5" width="185.3" height="11" rx="3" fill="url(#stockHatch)" stroke="#63635e" stroke-width="1"/>
-<rect x="870.3" y="1176.0" width="42.5" height="14" rx="2" fill="#fdfdfc"/>
-<text x="873.3" y="1187.0" font-family="'Signifier VF', Signifier, Georgia, 'Times New Roman', serif" font-size="12" font-weight="460" fill="#21201c">98.8%</text>
-<text x="671.0" y="1205.0" text-anchor="end" font-family="'Signifier VF', Signifier, Georgia, 'Times New Roman', serif" font-size="12" font-weight="460" fill="#21201c">FP8 2x</text>
-<rect x="678.0" y="1194.0" width="57.1" height="14" rx="2" fill="#fdfdfc"/>
-<text x="681.0" y="1205.0" font-family="'Signifier VF', Signifier, Georgia, 'Times New Roman', serif" font-size="11.5" fill="#63635e">pending</text>
-<text x="671.0" y="1223.0" text-anchor="end" font-family="'Signifier VF', Signifier, Georgia, 'Times New Roman', serif" font-size="12" font-weight="460" fill="#21201c">FP8 3x</text>
-<rect x="678.0" y="1212.0" width="57.1" height="14" rx="2" fill="#fdfdfc"/>
-<text x="681.0" y="1223.0" font-family="'Signifier VF', Signifier, Georgia, 'Times New Roman', serif" font-size="11.5" fill="#63635e">pending</text>
-<text x="671.0" y="1241.0" text-anchor="end" font-family="'Signifier VF', Signifier, Georgia, 'Times New Roman', serif" font-size="12" font-weight="460" fill="#21201c">FP8 2x + LoopCD</text>
-<rect x="678.0" y="1230.0" width="57.1" height="14" rx="2" fill="#fdfdfc"/>
-<text x="681.0" y="1241.0" font-family="'Signifier VF', Signifier, Georgia, 'Times New Roman', serif" font-size="11.5" fill="#63635e">pending</text>
-<text x="671.0" y="1259.0" text-anchor="end" font-family="'Signifier VF', Signifier, Georgia, 'Times New Roman', serif" font-size="12" font-weight="460" fill="#21201c">FP8 3x + LoopCD</text>
-<rect x="678.0" y="1248.0" width="57.1" height="14" rx="2" fill="#fdfdfc"/>
-<text x="681.0" y="1259.0" font-family="'Signifier VF', Signifier, Georgia, 'Times New Roman', serif" font-size="11.5" fill="#63635e">pending</text>
-<rect x="36" y="153" width="17" height="13" rx="3" fill="#8d8d86" stroke="#63635e" stroke-width="1"/>
-<text x="59" y="164" font-family="'Signifier VF', Signifier, Georgia, 'Times New Roman', serif" font-size="13" font-weight="460" fill="#21201c">stock (dashed line)</text>
-<rect x="206" y="153" width="17" height="13" rx="3" fill="#3d6652"/>
-<text x="229" y="164" font-family="'Signifier VF', Signifier, Georgia, 'Times New Roman', serif" font-size="13" font-weight="460" fill="#21201c">2 passes</text>
-<rect x="298" y="153" width="17" height="13" rx="3" fill="#f26a2e"/>
-<text x="321" y="164" font-family="'Signifier VF', Signifier, Georgia, 'Times New Roman', serif" font-size="13" font-weight="460" fill="#21201c">3 passes</text>
-<rect x="390" y="153" width="17" height="13" rx="3" fill="url(#t2Hatch)"/>
-<text x="413" y="164" font-family="'Signifier VF', Signifier, Georgia, 'Times New Roman', serif" font-size="13" font-weight="460" fill="#21201c">FP8 checkpoint (hatched)</text>
-<rect x="598" y="153" width="17" height="13" rx="3" fill="#f1f0ef" stroke="#3d6652" stroke-width="1.2" stroke-dasharray="3,2"/>
-<text x="621" y="164" font-family="'Signifier VF', Signifier, Georgia, 'Times New Roman', serif" font-size="13" font-weight="460" fill="#21201c">+ LoopCD (dashed outline)</text>
-<text x="812" y="164" font-family="'Signifier VF', Signifier, Georgia, 'Times New Roman', serif" font-size="12" font-weight="460" fill="#3d6652">65.0%<tspan dx="6" fill="#2a7e3b">+5.0</tspan></text>
-<text x="896" y="164" font-family="'Signifier VF', Signifier, Georgia, 'Times New Roman', serif" font-size="13" font-weight="460" fill="#21201c">value, Δ vs stock</text>
-<rect x="36" y="1312" width="988" height="100" rx="8" fill="#f1f0ef" stroke="#dad9d6" stroke-width="1"/>
-<text x="54" y="1327" font-family="'Signifier VF', Signifier, Georgia, 'Times New Roman', serif" font-size="12" fill="#21201c">BF16 = this study&#x27;s adapters on the BF16 base; FP8 = the same adapters on the official FP8 checkpoint, nothing retrained; + LoopCD = inference-time</text>
-<text x="54" y="1342" font-family="'Signifier VF', Signifier, Georgia, 'Times New Roman', serif" font-size="12" fill="#21201c">LoopCD-Hidden (ω 0.20 at 2x, 0.15 at 3x).</text>
-<text x="54" y="1357" font-family="'Signifier VF', Signifier, Georgia, 'Times New Roman', serif" font-size="12" fill="#21201c">Sampling for every cell: temperature 1.0 / top_p 0.95 / top_k 20, seed 42 + item, effort xhigh (HumanEval+ direct greedy); caps 65,536 (LCB, AIME) /</text>
-<text x="54" y="1372" font-family="'Signifier VF', Signifier, Georgia, 'Times New Roman', serif" font-size="12" fill="#21201c">32,768 (HumanEvalFix) before the strict rule.</text>
-<text x="54" y="1387" font-family="'Signifier VF', Signifier, Georgia, 'Times New Roman', serif" font-size="12" fill="#21201c">Value labels: score, then the difference to the family&#x27;s stock in points. One problem = 1.7 (stratified 60), 3.0 (hard 33), 3.3 (AIME), 0.6</text>
-<text x="54" y="1402" font-family="'Signifier VF', Signifier, Georgia, 'Times New Roman', serif" font-size="12" fill="#21201c">(HumanEval+ / HumanEvalFix) points.</text>
-  <line x1="36" y1="1430" x2="1024" y2="1430" stroke="#dad9d6" stroke-width="1"/>
-  <text x="36" y="1455" font-family="'Signifier VF', Signifier, Georgia, 'Times New Roman', serif" font-size="13" fill="#63635e">Looped Qwen4-35B-A3B · open-channel loop adapters · huggingface.co/Msip/Looped-Qwen4-35B-A3B</text>
-  <text x="1024" y="1455" text-anchor="end" font-family="'Signifier VF', Signifier, Georgia, 'Times New Roman', serif" font-size="12.5" font-weight="460" fill="#63635e">results/RESULTS.md · commit 5a3761e</text>
+  <rect width="1060" height="698" fill="#ffffff"/>
+  <text x="36" y="38" font-family="'Figtree', 'Ubuntu Sans', 'DejaVu Sans', Arial, sans-serif" font-size="22" font-weight="700" fill="#111111">Looped Qwen4-35B-A3B vs the stock model</text>
+  <text x="36" y="64" font-family="'Figtree', 'Ubuntu Sans', 'DejaVu Sans', Arial, sans-serif" font-size="13" fill="#9a9a9a">Six public suites, strict scoring (correct, stopped by itself, at most 28,672 new tokens) · one run per cell, every cell measured here · BF16 serving</text>
+  <rect x="36" y="86" width="988" height="32" rx="4" fill="#ffffff" stroke="#d4d4d4" stroke-width="1"/>
+  <rect x="52.0" y="96" width="26" height="12" rx="1" fill="#de2d04"/>
+  <text x="86.0" y="107" font-family="'Figtree', 'Ubuntu Sans', 'DejaVu Sans', Arial, sans-serif" font-size="14" font-weight="600" fill="#111111">Looped 2 passes</text>
+  <rect x="233.0" y="96" width="26" height="12" rx="1" fill="#e39b1c"/>
+  <text x="267.0" y="107" font-family="'Figtree', 'Ubuntu Sans', 'DejaVu Sans', Arial, sans-serif" font-size="14" font-weight="600" fill="#111111">Looped 3 passes</text>
+  <rect x="414.0" y="96" width="26" height="12" rx="1" fill="#d3d3d3"/>
+  <text x="448.0" y="107" font-family="'Figtree', 'Ubuntu Sans', 'DejaVu Sans', Arial, sans-serif" font-size="14" font-weight="600" fill="#111111">Stock Qwen4-35B-A3B (BF16)</text>
+  <rect x="82" y="162" width="932" height="360" fill="none" stroke="#d4d4d4" stroke-width="1"/>
+  <line x1="77" y1="522.0" x2="82" y2="522.0" stroke="#d4d4d4" stroke-width="1"/>
+  <text x="72" y="526.5" text-anchor="end" font-family="'Figtree', 'Ubuntu Sans', 'DejaVu Sans', Arial, sans-serif" font-size="12.5" fill="#878787">0</text>
+  <line x1="77" y1="450.0" x2="82" y2="450.0" stroke="#d4d4d4" stroke-width="1"/>
+  <text x="72" y="454.5" text-anchor="end" font-family="'Figtree', 'Ubuntu Sans', 'DejaVu Sans', Arial, sans-serif" font-size="12.5" fill="#878787">20</text>
+  <line x1="77" y1="378.0" x2="82" y2="378.0" stroke="#d4d4d4" stroke-width="1"/>
+  <text x="72" y="382.5" text-anchor="end" font-family="'Figtree', 'Ubuntu Sans', 'DejaVu Sans', Arial, sans-serif" font-size="12.5" fill="#878787">40</text>
+  <line x1="77" y1="306.0" x2="82" y2="306.0" stroke="#d4d4d4" stroke-width="1"/>
+  <text x="72" y="310.5" text-anchor="end" font-family="'Figtree', 'Ubuntu Sans', 'DejaVu Sans', Arial, sans-serif" font-size="12.5" fill="#878787">60</text>
+  <line x1="77" y1="234.0" x2="82" y2="234.0" stroke="#d4d4d4" stroke-width="1"/>
+  <text x="72" y="238.5" text-anchor="end" font-family="'Figtree', 'Ubuntu Sans', 'DejaVu Sans', Arial, sans-serif" font-size="12.5" fill="#878787">80</text>
+  <line x1="77" y1="162.0" x2="82" y2="162.0" stroke="#d4d4d4" stroke-width="1"/>
+  <text x="72" y="166.5" text-anchor="end" font-family="'Figtree', 'Ubuntu Sans', 'DejaVu Sans', Arial, sans-serif" font-size="12.5" fill="#878787">100</text>
+  <rect class="bar" x="97.6" y="245.1" width="32.0" height="276.9" fill="url(#gradT2)"/>
+  <text class="value" x="113.6" y="238.1" text-anchor="middle" font-family="'Figtree', 'Ubuntu Sans', 'DejaVu Sans', Arial, sans-serif" font-size="13" font-weight="700" fill="#cb3208">76.9</text>
+  <text class="delta" x="113.6" y="223.1" text-anchor="middle" font-family="'Figtree', 'Ubuntu Sans', 'DejaVu Sans', Arial, sans-serif" font-size="11" font-weight="600" fill="#2a8a3c">+0.4</text>
+  <rect class="bar" x="132.6" y="247.2" width="32.0" height="274.8" fill="url(#gradT3)"/>
+  <text class="value" x="148.6" y="240.2" text-anchor="middle" font-family="'Figtree', 'Ubuntu Sans', 'DejaVu Sans', Arial, sans-serif" font-size="13" font-weight="700" fill="#b0750a">76.3</text>
+  <text class="delta" x="148.6" y="225.2" text-anchor="middle" font-family="'Figtree', 'Ubuntu Sans', 'DejaVu Sans', Arial, sans-serif" font-size="11" font-weight="600" fill="#d13b2b">-0.2</text>
+  <rect class="bar" x="167.5" y="246.6" width="32.0" height="275.4" fill="#d3d3d3"/>
+  <text class="value" x="183.5" y="239.6" text-anchor="middle" font-family="'Figtree', 'Ubuntu Sans', 'DejaVu Sans', Arial, sans-serif" font-size="12" font-weight="400" fill="#333333">76.5</text>
+  <text x="148.6" y="548" text-anchor="middle" font-family="'Figtree', 'Ubuntu Sans', 'DejaVu Sans', Arial, sans-serif" font-size="15" font-weight="700" fill="#111111">6-suite macro</text>
+  <text x="148.6" y="566" text-anchor="middle" font-family="'Figtree', 'Ubuntu Sans', 'DejaVu Sans', Arial, sans-serif" font-size="12" fill="#9a9a9a">unweighted mean</text>
+  <rect class="bar" x="230.8" y="288.0" width="32.0" height="234.0" fill="url(#gradT2)"/>
+  <text class="value" x="246.8" y="281.0" text-anchor="middle" font-family="'Figtree', 'Ubuntu Sans', 'DejaVu Sans', Arial, sans-serif" font-size="13" font-weight="700" fill="#cb3208">65.0</text>
+  <text class="delta" x="246.8" y="266.0" text-anchor="middle" font-family="'Figtree', 'Ubuntu Sans', 'DejaVu Sans', Arial, sans-serif" font-size="11" font-weight="600" fill="#2a8a3c">+5.0</text>
+  <rect class="bar" x="265.7" y="306.0" width="32.0" height="216.0" fill="url(#gradT3)"/>
+  <text class="value" x="281.7" y="299.0" text-anchor="middle" font-family="'Figtree', 'Ubuntu Sans', 'DejaVu Sans', Arial, sans-serif" font-size="13" font-weight="700" fill="#b0750a">60.0</text>
+  <text class="delta" x="281.7" y="284.0" text-anchor="middle" font-family="'Figtree', 'Ubuntu Sans', 'DejaVu Sans', Arial, sans-serif" font-size="11" font-weight="600" fill="#8a8a8a">+0.0</text>
+  <rect class="bar" x="300.7" y="306.0" width="32.0" height="216.0" fill="#d3d3d3"/>
+  <text class="value" x="316.7" y="299.0" text-anchor="middle" font-family="'Figtree', 'Ubuntu Sans', 'DejaVu Sans', Arial, sans-serif" font-size="12" font-weight="400" fill="#333333">60.0</text>
+  <text x="281.7" y="548" text-anchor="middle" font-family="'Figtree', 'Ubuntu Sans', 'DejaVu Sans', Arial, sans-serif" font-size="15" font-weight="700" fill="#111111">LiveCodeBench</text>
+  <text x="281.7" y="566" text-anchor="middle" font-family="'Figtree', 'Ubuntu Sans', 'DejaVu Sans', Arial, sans-serif" font-size="12" fill="#9a9a9a">v6, stratified 60</text>
+  <rect class="bar" x="363.9" y="369.3" width="32.0" height="152.7" fill="url(#gradT2)"/>
+  <text class="value" x="379.9" y="362.3" text-anchor="middle" font-family="'Figtree', 'Ubuntu Sans', 'DejaVu Sans', Arial, sans-serif" font-size="13" font-weight="700" fill="#cb3208">42.4</text>
+  <text class="delta" x="379.9" y="347.3" text-anchor="middle" font-family="'Figtree', 'Ubuntu Sans', 'DejaVu Sans', Arial, sans-serif" font-size="11" font-weight="600" fill="#2a8a3c">+9.1</text>
+  <rect class="bar" x="398.9" y="391.1" width="32.0" height="130.9" fill="url(#gradT3)"/>
+  <text class="value" x="414.9" y="384.1" text-anchor="middle" font-family="'Figtree', 'Ubuntu Sans', 'DejaVu Sans', Arial, sans-serif" font-size="13" font-weight="700" fill="#b0750a">36.4</text>
+  <text class="delta" x="414.9" y="369.1" text-anchor="middle" font-family="'Figtree', 'Ubuntu Sans', 'DejaVu Sans', Arial, sans-serif" font-size="11" font-weight="600" fill="#2a8a3c">+3.0</text>
+  <rect class="bar" x="433.8" y="402.0" width="32.0" height="120.0" fill="#d3d3d3"/>
+  <text class="value" x="449.8" y="395.0" text-anchor="middle" font-family="'Figtree', 'Ubuntu Sans', 'DejaVu Sans', Arial, sans-serif" font-size="12" font-weight="400" fill="#333333">33.3</text>
+  <text x="414.9" y="548" text-anchor="middle" font-family="'Figtree', 'Ubuntu Sans', 'DejaVu Sans', Arial, sans-serif" font-size="15" font-weight="700" fill="#111111">LiveCodeBench</text>
+  <text x="414.9" y="566" text-anchor="middle" font-family="'Figtree', 'Ubuntu Sans', 'DejaVu Sans', Arial, sans-serif" font-size="12" fill="#9a9a9a">v6, hard 33</text>
+  <rect class="bar" x="497.1" y="186.0" width="32.0" height="336.0" fill="url(#gradT2)"/>
+  <text class="value" x="513.0" y="179.0" text-anchor="middle" font-family="'Figtree', 'Ubuntu Sans', 'DejaVu Sans', Arial, sans-serif" font-size="13" font-weight="700" fill="#cb3208">93.3</text>
+  <text class="delta" x="513.0" y="164.0" text-anchor="middle" font-family="'Figtree', 'Ubuntu Sans', 'DejaVu Sans', Arial, sans-serif" font-size="11" font-weight="600" fill="#8a8a8a">+0.0</text>
+  <rect class="bar" x="532.0" y="186.0" width="32.0" height="336.0" fill="url(#gradT3)"/>
+  <text class="value" x="548.0" y="179.0" text-anchor="middle" font-family="'Figtree', 'Ubuntu Sans', 'DejaVu Sans', Arial, sans-serif" font-size="13" font-weight="700" fill="#b0750a">93.3</text>
+  <text class="delta" x="548.0" y="164.0" text-anchor="middle" font-family="'Figtree', 'Ubuntu Sans', 'DejaVu Sans', Arial, sans-serif" font-size="11" font-weight="600" fill="#8a8a8a">+0.0</text>
+  <rect class="bar" x="567.0" y="186.0" width="32.0" height="336.0" fill="#d3d3d3"/>
+  <text class="value" x="583.0" y="179.0" text-anchor="middle" font-family="'Figtree', 'Ubuntu Sans', 'DejaVu Sans', Arial, sans-serif" font-size="12" font-weight="400" fill="#333333">93.3</text>
+  <text x="548.0" y="548" text-anchor="middle" font-family="'Figtree', 'Ubuntu Sans', 'DejaVu Sans', Arial, sans-serif" font-size="15" font-weight="700" fill="#111111">AIME 2024</text>
+  <text x="548.0" y="566" text-anchor="middle" font-family="'Figtree', 'Ubuntu Sans', 'DejaVu Sans', Arial, sans-serif" font-size="12" fill="#9a9a9a">30 problems</text>
+  <rect class="bar" x="630.2" y="222.0" width="32.0" height="300.0" fill="url(#gradT2)"/>
+  <text class="value" x="646.2" y="215.0" text-anchor="middle" font-family="'Figtree', 'Ubuntu Sans', 'DejaVu Sans', Arial, sans-serif" font-size="13" font-weight="700" fill="#cb3208">83.3</text>
+  <text class="delta" x="646.2" y="200.0" text-anchor="middle" font-family="'Figtree', 'Ubuntu Sans', 'DejaVu Sans', Arial, sans-serif" font-size="11" font-weight="600" fill="#d13b2b">-13.3</text>
+  <rect class="bar" x="665.2" y="186.0" width="32.0" height="336.0" fill="url(#gradT3)"/>
+  <text class="value" x="681.1" y="179.0" text-anchor="middle" font-family="'Figtree', 'Ubuntu Sans', 'DejaVu Sans', Arial, sans-serif" font-size="13" font-weight="700" fill="#b0750a">93.3</text>
+  <text class="delta" x="681.1" y="164.0" text-anchor="middle" font-family="'Figtree', 'Ubuntu Sans', 'DejaVu Sans', Arial, sans-serif" font-size="11" font-weight="600" fill="#d13b2b">-3.3</text>
+  <rect class="bar" x="700.1" y="174.0" width="32.0" height="348.0" fill="#d3d3d3"/>
+  <text class="value" x="716.1" y="167.0" text-anchor="middle" font-family="'Figtree', 'Ubuntu Sans', 'DejaVu Sans', Arial, sans-serif" font-size="12" font-weight="400" fill="#333333">96.7</text>
+  <text x="681.1" y="548" text-anchor="middle" font-family="'Figtree', 'Ubuntu Sans', 'DejaVu Sans', Arial, sans-serif" font-size="15" font-weight="700" fill="#111111">AIME 2025</text>
+  <text x="681.1" y="566" text-anchor="middle" font-family="'Figtree', 'Ubuntu Sans', 'DejaVu Sans', Arial, sans-serif" font-size="12" fill="#9a9a9a">30 problems</text>
+  <rect class="bar" x="763.4" y="241.0" width="32.0" height="281.0" fill="url(#gradT2)"/>
+  <text class="value" x="779.3" y="234.0" text-anchor="middle" font-family="'Figtree', 'Ubuntu Sans', 'DejaVu Sans', Arial, sans-serif" font-size="13" font-weight="700" fill="#cb3208">78.0</text>
+  <text class="delta" x="779.3" y="219.0" text-anchor="middle" font-family="'Figtree', 'Ubuntu Sans', 'DejaVu Sans', Arial, sans-serif" font-size="11" font-weight="600" fill="#d13b2b">-0.6</text>
+  <rect class="bar" x="798.3" y="243.2" width="32.0" height="278.8" fill="url(#gradT3)"/>
+  <text class="value" x="814.3" y="236.2" text-anchor="middle" font-family="'Figtree', 'Ubuntu Sans', 'DejaVu Sans', Arial, sans-serif" font-size="13" font-weight="700" fill="#b0750a">77.4</text>
+  <text class="delta" x="814.3" y="221.2" text-anchor="middle" font-family="'Figtree', 'Ubuntu Sans', 'DejaVu Sans', Arial, sans-serif" font-size="11" font-weight="600" fill="#d13b2b">-1.2</text>
+  <rect class="bar" x="833.3" y="238.8" width="32.0" height="283.2" fill="#d3d3d3"/>
+  <text class="value" x="849.2" y="231.8" text-anchor="middle" font-family="'Figtree', 'Ubuntu Sans', 'DejaVu Sans', Arial, sans-serif" font-size="12" font-weight="400" fill="#333333">78.7</text>
+  <text x="814.3" y="548" text-anchor="middle" font-family="'Figtree', 'Ubuntu Sans', 'DejaVu Sans', Arial, sans-serif" font-size="15" font-weight="700" fill="#111111">HumanEval+</text>
+  <text x="814.3" y="566" text-anchor="middle" font-family="'Figtree', 'Ubuntu Sans', 'DejaVu Sans', Arial, sans-serif" font-size="12" fill="#9a9a9a">direct · 164</text>
+  <rect class="bar" x="896.5" y="164.2" width="32.0" height="357.8" fill="url(#gradT2)"/>
+  <text class="value" x="912.5" y="157.2" text-anchor="middle" font-family="'Figtree', 'Ubuntu Sans', 'DejaVu Sans', Arial, sans-serif" font-size="13" font-weight="700" fill="#cb3208">99.4</text>
+  <text class="delta" x="912.5" y="142.2" text-anchor="middle" font-family="'Figtree', 'Ubuntu Sans', 'DejaVu Sans', Arial, sans-serif" font-size="11" font-weight="600" fill="#2a8a3c">+2.4</text>
+  <rect class="bar" x="931.5" y="170.8" width="32.0" height="351.2" fill="url(#gradT3)"/>
+  <text class="value" x="947.4" y="163.8" text-anchor="middle" font-family="'Figtree', 'Ubuntu Sans', 'DejaVu Sans', Arial, sans-serif" font-size="13" font-weight="700" fill="#b0750a">97.6</text>
+  <text class="delta" x="947.4" y="148.8" text-anchor="middle" font-family="'Figtree', 'Ubuntu Sans', 'DejaVu Sans', Arial, sans-serif" font-size="11" font-weight="600" fill="#2a8a3c">+0.6</text>
+  <rect class="bar" x="966.4" y="173.0" width="32.0" height="349.0" fill="#d3d3d3"/>
+  <text class="value" x="982.4" y="166.0" text-anchor="middle" font-family="'Figtree', 'Ubuntu Sans', 'DejaVu Sans', Arial, sans-serif" font-size="12" font-weight="400" fill="#333333">97.0</text>
+  <text x="947.4" y="548" text-anchor="middle" font-family="'Figtree', 'Ubuntu Sans', 'DejaVu Sans', Arial, sans-serif" font-size="15" font-weight="700" fill="#111111">HumanEvalFix</text>
+  <text x="947.4" y="566" text-anchor="middle" font-family="'Figtree', 'Ubuntu Sans', 'DejaVu Sans', Arial, sans-serif" font-size="12" fill="#9a9a9a">think · 164</text>
+  <text x="38" y="607" font-family="'Figtree', 'Ubuntu Sans', 'DejaVu Sans', Arial, sans-serif" font-size="11.5" fill="#9a9a9a">Looped = this study&#x27;s open-channel adapters (one per depth) on the unchanged stock weights, the core layers run 2 or 3 times per token; stock = the unmodified model</text>
+  <text x="38" y="624" font-family="'Figtree', 'Ubuntu Sans', 'DejaVu Sans', Arial, sans-serif" font-size="11.5" fill="#9a9a9a">measured the same way. Above each looped bar: its difference to stock in points.</text>
+  <text x="38" y="641" font-family="'Figtree', 'Ubuntu Sans', 'DejaVu Sans', Arial, sans-serif" font-size="11.5" fill="#9a9a9a">Sampling for every cell: temperature 1.0 / top_p 0.95 / top_k 20, seed 42 + item, effort xhigh (HumanEval+ direct greedy); caps 65,536 (LCB, AIME) / 32,768 (HumanEvalFix)</text>
+  <text x="38" y="658" font-family="'Figtree', 'Ubuntu Sans', 'DejaVu Sans', Arial, sans-serif" font-size="11.5" fill="#9a9a9a">before the strict rule. One problem = 1.7 (stratified 60), 3.0 (hard 33), 3.3 (AIME), 0.6 (HumanEval+ / HumanEvalFix) points; a one-problem move is noise.</text>
+  <text x="38" y="684" font-family="'Figtree', 'Ubuntu Sans', 'DejaVu Sans', Arial, sans-serif" font-size="11.5" fill="#9a9a9a">Looped Qwen4-35B-A3B · open-channel loop adapters · huggingface.co/Msip/Looped-Qwen4-35B-A3B</text>
+  <text x="1022" y="684" text-anchor="end" font-family="'Figtree', 'Ubuntu Sans', 'DejaVu Sans', Arial, sans-serif" font-size="11.5" fill="#9a9a9a">results/RESULTS.md · commit 726871f</text>
 </svg>

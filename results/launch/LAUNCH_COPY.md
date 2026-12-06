@@ -27,7 +27,7 @@ Two Open-Channel Phase A adapters for `Qwen/Qwen4-35B-A3B` that re-run the core 
 
 ## Files
 
-* `results/chart.png` -- the published table as a chart (the Hub card's hero image)
+* `results/chart.png` -- the published comparison on BF16 as a chart (the Hub card's hero image)
 * `results/launch/headline_table.png` -- the published table as an image
 * `results/launch/summary_card.png` -- 16:9 summary card
 * `results/chart_full_protocol.png` -- this study's own protocol, 12 benchmarks x 3 arms

@@ -4,14 +4,14 @@
   results/launch/headline_table.md            the published table, identical to RESULTS.md's
   results/launch/headline_table.{svg,png}     the table as an image (for a post or a thread)
   results/launch/summary_card.{svg,png}       a 1200 x 675 (16:9) card per precision family whose stock, 2x and 3x cells are all
-  results/launch/summary_card_fp8.{svg,png}   measured: the 6-suite macro and each row's difference to that family's stock
+  results/launch/summary_card_fp8.{svg,png}   measured: the published comparison as grouped bars (macro + six suites, looped vs stock)
   results/launch/LAUNCH_COPY.md               the post text and the model-card blurb, every number filled from the data
 
     /opt/vllm/bin/python scripts/study/launch_kit.py [--bench /dev/shm/bench/adapter_study] [--out results/launch]
 
 Nothing is typed in: a cell not yet re-scored renders as `pending` and the copy names it instead of guessing.
-Styling follows make_results.py's design-system tokens (paper ground, 1 px rings, the serif, flat series tones); --theme dark
-renders the dark set under the same file names, so give it its own --out.
+Styling: the look of the Qwen team's release charts (make_results.py: grouped_bars_svg and the QS inks); the card is that chart
+at 16:9 and the table image uses the same inks.
 """
 from __future__ import annotations
 
@@ -42,8 +42,9 @@ def fmt(v: Optional[float]) -> str:
 
 
 def table_svg(data: Dict[str, Any]) -> str:
+    Q = MR.QS
     cols = list(data["cols"])
-    W_, left, pad = 1060, 36, 10
+    W_, left = 1060, 36
     label_w = 236
     cw = (W_ - 2 * left - label_w) / len(cols)
     row_h, top = 34, 96
@@ -56,42 +57,44 @@ def table_svg(data: Dict[str, Any]) -> str:
         for l in textwrap.wrap(s_, 158, break_on_hyphens=False)]
     H = top + row_h * (len(rows) + 1) + 22 + 16 * len(foot) + 14
     out: List[str] = [f'<svg xmlns="http://www.w3.org/2000/svg" width="{W_}" height="{H}" viewBox="0 0 {W_} {H}">',
-                      f'<rect width="{W_}" height="{H}" fill="{MR.BG}"/>',
-                      f'<text x="{left}" y="40" font-family="{MR.FONT_SANS}" font-size="22" font-weight="{MR.W_DISPLAY}" letter-spacing="-0.01em" fill="{MR.TXT}">Looped Qwen4-35B-A3B · published comparison (strict scoring, %)</text>',
-                      f'<text x="{left}" y="64" font-family="{MR.FONT_SANS}" font-size="13" fill="{MR.SUB}">Every cell is this study\'s own run: correct, stopped by itself, at most {data["cap"]:,} new tokens. Each family is compared with its own stock.</text>']
+                      f'<rect width="{W_}" height="{H}" fill="{Q["bg"]}"/>',
+                      f'<text x="{left}" y="40" font-family="{MR.FONT_SANS}" font-size="22" font-weight="700" fill="{Q["ink"]}">Looped Qwen4-35B-A3B · published comparison (strict scoring, %)</text>',
+                      f'<text x="{left}" y="64" font-family="{MR.FONT_SANS}" font-size="13" fill="{Q["sub"]}">Every cell is this study\'s own run: correct, stopped by itself, at most {data["cap"]:,} new tokens. Each family is compared with its own stock.</text>']
     y = top
-    out.append(f'<rect x="{left}" y="{y - 22}" width="{W_ - 2 * left}" height="{row_h}" rx="6" fill="{MR.BG_PANEL_ALT}"/>')
+    out.append(f'<rect x="{left}" y="{y - 22}" width="{W_ - 2 * left}" height="{row_h}" rx="4" fill="{Q["band"]}"/>')
+
+    def tone(arm: str, base: Optional[str]) -> str:
+        return Q["stock_text"] if base is None else (Q["t2_text"] if "t2" in arm else Q["t3_text"])
+
     for j, (arm, clab, fam, base) in enumerate(cols):
         x = left + label_w + j * cw + cw / 2
-        col = MR.LIGHT if base is not None else MR.SUB
         words = clab.replace(" + ", "+").split(" ", 1)
-        out.append(f'<text x="{x:.1f}" y="{y - 8}" text-anchor="middle" font-family="{MR.FONT_SANS}" font-size="11.5" font-weight="{MR.W_SEMI}" fill="{col}">{MR._esc(words[0])}</text>')
+        out.append(f'<text x="{x:.1f}" y="{y - 8}" text-anchor="middle" font-family="{MR.FONT_SANS}" font-size="11.5" font-weight="700" fill="{tone(arm, base)}">{MR._esc(words[0])}</text>')
         if len(words) > 1:
-            out.append(f'<text x="{x:.1f}" y="{y + 5}" text-anchor="middle" font-family="{MR.FONT_SANS}" font-size="11" font-weight="{MR.W_MEDIUM}" fill="{col}">{MR._esc(words[1])}</text>')
+            out.append(f'<text x="{x:.1f}" y="{y + 5}" text-anchor="middle" font-family="{MR.FONT_SANS}" font-size="11" font-weight="600" fill="{tone(arm, base)}">{MR._esc(words[1])}</text>')
     y += row_h
     for i, (lab, pct) in enumerate(rows):
         bold = lab.startswith("6-suite")
         if bold:
-            out.append(f'<line x1="{left}" y1="{y - 20}" x2="{W_ - left}" y2="{y - 20}" stroke="{MR.BORDER}" stroke-width="1"/>')
+            out.append(f'<line x1="{left}" y1="{y - 20}" x2="{W_ - left}" y2="{y - 20}" stroke="{Q["frame"]}" stroke-width="1"/>')
         elif i % 2 == 1:
-            out.append(f'<rect x="{left}" y="{y - 20}" width="{W_ - 2 * left}" height="{row_h}" fill="{MR.BG_PANEL_ALT}" opacity="0.6"/>')
-        out.append(f'<text x="{left + 8}" y="{y}" font-family="{MR.FONT_SANS}" font-size="13" font-weight="{MR.W_SEMI if bold else MR.W_MEDIUM}" fill="{MR.TXT}">{MR._esc(lab)}</text>')
+            out.append(f'<rect x="{left}" y="{y - 20}" width="{W_ - 2 * left}" height="{row_h}" fill="{Q["zebra"]}"/>')
+        out.append(f'<text x="{left + 8}" y="{y}" font-family="{MR.FONT_SANS}" font-size="13" font-weight="{700 if bold else 600}" fill="{Q["ink"]}">{MR._esc(lab)}</text>')
         for j, (arm, clab, fam, base) in enumerate(cols):
             x = left + label_w + j * cw + cw / 2
             v = pct.get(arm)
             if v is None:
-                out.append(f'<text x="{x:.1f}" y="{y}" text-anchor="middle" font-family="{MR.FONT_SANS}" font-size="11.5" fill="{MR.SUB}">pending</text>')
+                out.append(f'<text x="{x:.1f}" y="{y}" text-anchor="middle" font-family="{MR.FONT_SANS}" font-size="11.5" fill="{Q["sub"]}">pending</text>')
                 continue
             bv = pct.get(base) if base else None
-            col = MR.TXT if base is None else (MR.C_T2_TXT if "t2" in arm else MR.C_T3_TXT)
-            out.append(f'<text x="{x:.1f}" y="{y}" text-anchor="middle" font-family="{MR.FONT_SANS}" font-size="13.5" font-weight="{MR.W_SEMI if bold else MR.W_MEDIUM}" font-variant-numeric="tabular-nums" fill="{col}">{v:.1f}</text>')
+            out.append(f'<text x="{x:.1f}" y="{y}" text-anchor="middle" font-family="{MR.FONT_SANS}" font-size="13.5" font-weight="{700 if base is not None else 400}" fill="{tone(arm, base)}">{v:.1f}</text>')
             if bv is not None:
                 d = v - bv
-                dc = MR.C_GREEN if d >= 0.05 else (MR.C_CORAL if d <= -0.05 else MR.SUB)
-                out.append(f'<text x="{x:.1f}" y="{y + 11}" text-anchor="middle" font-family="{MR.FONT_SANS}" font-size="10" fill="{dc}">{d:+.1f}</text>')
+                dc = Q["up"] if d >= 0.05 else (Q["down"] if d <= -0.05 else Q["flat"])
+                out.append(f'<text x="{x:.1f}" y="{y + 11}" text-anchor="middle" font-family="{MR.FONT_SANS}" font-size="10" font-weight="600" fill="{dc}">{d:+.1f}</text>')
         y += row_h
     for k, l in enumerate(foot):
-        out.append(f'<text x="{left}" y="{H - 14 - 16 * (len(foot) - 1 - k)}" font-family="{MR.FONT_SANS}" font-size="12" fill="{MR.SUB}">{MR._esc(l)}</text>')
+        out.append(f'<text x="{left}" y="{H - 14 - 16 * (len(foot) - 1 - k)}" font-family="{MR.FONT_SANS}" font-size="12" fill="{Q["sub"]}">{MR._esc(l)}</text>')
     out.append("</svg>")
     return "\n".join(out)
 
@@ -102,79 +105,19 @@ def family_complete(data: Dict[str, Any], fam: tuple) -> bool:
 
 
 def card_svg(data: Dict[str, Any], fam: tuple) -> str:
-    key, flab, stock, t2, t3, cd2, cd3 = fam
-    W_, H = 1200, 675
-    rows = data["rows"]
-    m = data["macro"]
-    out: List[str] = [f'<svg xmlns="http://www.w3.org/2000/svg" width="{W_}" height="{H}" viewBox="0 0 {W_} {H}">',
-                      f'<rect width="{W_}" height="{H}" fill="{MR.BG}"/>',
-                      f'<text x="48" y="54" font-family="{MR.FONT_SANS}" font-size="13" font-weight="{MR.W_REGULAR}" letter-spacing="0.01em" fill="{MR.SUB}">Looped Qwen4-35B-A3B · open-channel loop adapters · {flab} serving</text>',
-                      f'<text x="48" y="104" font-family="{MR.FONT_SANS}" font-size="34" font-weight="{MR.W_DISPLAY}" fill="{MR.TXT}" letter-spacing="-0.01em">The core layers, run 2× or 3× per token</text>',
-                      f'<text x="48" y="138" font-family="{MR.FONT_SANS}" font-size="15.5" fill="{MR.SUB}">Two small adapters let Qwen4-35B-A3B re-run layers 12–27. Each is trained at one depth and served at that depth;</text>',
-                      f'<text x="48" y="160" font-family="{MR.FONT_SANS}" font-size="15.5" fill="{MR.SUB}">base weights untouched, LoRA frozen at zero, training data self-distilled from the stock model.</text>']
-    # hero tiles: the 6-suite macro
-    tx, ty, tw, th = 48, 200, 150, 112
-    tiles = [("stock " + flab, m[stock], MR.TXT, MR.C_STOCK_BAR), ("2 passes", m[t2], MR.C_T2_TXT, MR.C_T2), ("3 passes", m[t3], MR.C_T3_TXT, MR.C_T3)]
-    out.append(f'<text x="{tx}" y="{ty - 12}" font-family="{MR.FONT_SANS}" font-size="13" font-weight="{MR.W_MEDIUM}" fill="{MR.TXT}">6-suite macro, strict scoring (%)</text>')
-    for i, (lab, v, col, bar) in enumerate(tiles):
-        x = tx + i * (tw + 12)
-        out.append(f'<rect x="{x}" y="{ty}" width="{tw}" height="{th}" rx="11" fill="{MR.BG_PANEL}" stroke="{MR.RING}" stroke-width="1"/>')
-        out.append(f'<rect x="{x + 14}" y="{ty + 14}" width="{tw - 28}" height="4" rx="2" fill="{bar}"/>')
-        out.append(f'<text x="{x + 14}" y="{ty + 44}" font-family="{MR.FONT_SANS}" font-size="13" font-weight="{MR.W_MEDIUM}" fill="{MR.SUB}">{MR._esc(lab)}</text>')
-        out.append(f'<text x="{x + 14}" y="{ty + 86}" font-family="{MR.FONT_SANS}" font-size="{36 if v is not None else 18}" font-weight="{MR.W_DISPLAY}" font-variant-numeric="tabular-nums" fill="{col}">{fmt(v)}</text>')
-        if i > 0 and v is not None and m[stock] is not None:
-            d = v - m[stock]
-            dc = MR.C_GREEN if d >= 0.05 else (MR.C_CORAL if d <= -0.05 else MR.SUB)
-            out.append(f'<text x="{x + tw - 14}" y="{ty + 86}" text-anchor="end" font-family="{MR.FONT_SANS}" font-size="14" font-weight="{MR.W_SEMI}" fill="{dc}">{d:+.1f}</text>')
-    # LoopCD line
-    cd_s = []
-    for lab, a in (("2x + LoopCD", cd2), ("3x + LoopCD", cd3)):
-        v = m.get(a)
-        cd_s.append(f"{lab} {fmt(v)}" + (f" ({v - m[stock]:+.1f})" if v is not None and m[stock] is not None else ""))
-    out.append(f'<text x="{tx}" y="{ty + th + 30}" font-family="{MR.FONT_SANS}" font-size="13" fill="{MR.SUB}">With inference-time LoopCD-Hidden, the same adapters, nothing retrained:</text>')
-    out.append(f'<text x="{tx}" y="{ty + th + 52}" font-family="{MR.FONT_SANS}" font-size="13" fill="{MR.TXT}">{MR._esc(" · ".join(cd_s))}</text>')
-    out.append(f'<text x="{tx}" y="{ty + th + 74}" font-family="{MR.FONT_SANS}" font-size="13" fill="{MR.SUB}">ω 0.20 at 2x, 0.15 at 3x.</text>')
-    moves = sorted([(r["pct"][a] - r["pct"][stock], r["label"], "2x" if a == t2 else "3x") for r in rows for a in (t2, t3)
-                    if r["pct"][a] is not None and r["pct"][stock] is not None], reverse=True)
-    if moves:
-        up, down = moves[0], moves[-1]
-        out.append(f'<text x="{tx}" y="{ty + th + 114}" font-family="{MR.FONT_SANS}" font-size="13" font-weight="{MR.W_MEDIUM}" fill="{MR.TXT}">Largest moves vs stock {MR._esc(flab)}</text>')
-        out.append(f'<text x="{tx}" y="{ty + th + 136}" font-family="{MR.FONT_SANS}" font-size="13" fill="{MR.SUB}">up: {MR._esc(up[1])} at {up[2]}, <tspan font-weight="{MR.W_SEMI}" fill="{MR.C_GREEN if up[0] > 0 else MR.SUB}">{up[0]:+.1f}</tspan> points</text>')
-        out.append(f'<text x="{tx}" y="{ty + th + 158}" font-family="{MR.FONT_SANS}" font-size="13" fill="{MR.SUB}">down: {MR._esc(down[1])} at {down[2]}, <tspan font-weight="{MR.W_SEMI}" fill="{MR.C_CORAL if down[0] < 0 else MR.SUB}">{down[0]:+.1f}</tspan> points</text>')
-        out.append(f'<text x="{tx}" y="{ty + th + 182}" font-family="{MR.FONT_SANS}" font-size="12.5" fill="{MR.SUB}">One problem = 1.7 / 3.0 / 3.3 / 3.3 / 0.6 / 0.6 points on the six rows;</text>')
-        out.append(f'<text x="{tx}" y="{ty + th + 200}" font-family="{MR.FONT_SANS}" font-size="12.5" fill="{MR.SUB}">a move of one problem is noise, not signal.</text>')
-    # right: per-row differences to stock
-    rx, ry, rw = 580, 196, 572
-    out.append(f'<rect x="{rx}" y="{ry - 24}" width="{rw}" height="{len(rows) * 50 + 62}" rx="11" fill="{MR.BG_PANEL}" stroke="{MR.RING}" stroke-width="1"/>')
-    out.append(f'<text x="{rx + 20}" y="{ry}" font-family="{MR.FONT_SANS}" font-size="13" font-weight="{MR.W_MEDIUM}" fill="{MR.TXT}">Per suite: score, and the difference to stock {flab} (points)</text>')
-    deltas = [abs(r["pct"][a] - r["pct"][stock]) for r in rows for a in (t2, t3) if r["pct"][a] is not None and r["pct"][stock] is not None]
-    dmax = max(deltas + [5.0])
-    lab_w, half = 232, 118
-    zero_x = rx + 20 + lab_w + 60 + 130
-    sc = (half - 46) / dmax
-    out.append(f'<line x1="{zero_x}" y1="{ry + 14}" x2="{zero_x}" y2="{ry + 14 + len(rows) * 50}" stroke="{MR.ZEROC}" stroke-width="1.2" stroke-dasharray="4,3"/>')
-    for i, r in enumerate(rows):
-        y = ry + 26 + i * 50
-        out.append(f'<text x="{rx + 20}" y="{y + 14}" font-family="{MR.FONT_SANS}" font-size="12.5" font-weight="{MR.W_MEDIUM}" fill="{MR.TXT}">{MR._esc(r["label"])}</text>')
-        out.append(f'<text x="{rx + 20}" y="{y + 32}" font-family="{MR.FONT_SANS}" font-size="12" fill="{MR.SUB}">stock {fmt(r["pct"][stock])}</text>')
-        for k, (a, hue, bar, tint) in enumerate(((t2, MR.C_T2_TXT, MR.C_T2, MR.C_T2_TINT), (t3, MR.C_T3_TXT, MR.C_T3, MR.C_T3_TINT))):
-            yy = y + 2 + k * 18
-            v = r["pct"][a]
-            out.append(f'<text x="{rx + 20 + lab_w}" y="{yy + 11}" font-family="{MR.FONT_SANS}" font-size="12.5" font-weight="{MR.W_MEDIUM}" fill="{hue}">{"2x" if k == 0 else "3x"} {fmt(v)}</text>')
-            if v is None or r["pct"][stock] is None:
-                continue
-            d = v - r["pct"][stock]
-            wpx = max(2.0, abs(d) * sc)
-            x0 = zero_x if d >= 0 else zero_x - wpx
-            out.append(f'<rect x="{x0:.1f}" y="{yy + 1}" width="{wpx:.1f}" height="12" rx="3" fill="{bar if d >= 0 else tint}"/>')
-            dc = MR.C_GREEN if d >= 0.05 else (MR.C_CORAL if d <= -0.05 else MR.SUB)
-            tx_ = zero_x + wpx + 6 if d >= 0 else zero_x - wpx - 6
-            out.append(f'<text x="{tx_:.1f}" y="{yy + 11}" text-anchor="{"start" if d >= 0 else "end"}" font-family="{MR.FONT_SANS}" font-size="11.5" font-weight="{MR.W_SEMI}" fill="{dc}">{d:+.1f}</text>')
-    out.append(f'<line x1="48" y1="{H - 58}" x2="{W_ - 48}" y2="{H - 58}" stroke="{MR.BORDER}" stroke-width="1"/>')
-    out.append(f'<text x="48" y="{H - 36}" font-family="{MR.FONT_SANS}" font-size="12.5" fill="{MR.SUB}">Strict rule: a completion counts only if correct, stopped by itself and at most {data["cap"]:,} new tokens. One run per cell, every cell measured here (RTX PRO 6000 Blackwell, vLLM).</text>')
-    out.append(f'<text x="48" y="{H - 16}" font-family="{MR.FONT_SANS}" font-size="12" font-weight="{MR.W_MEDIUM}" fill="{MR.SUB}">{MR._esc(HUB_REPO.split("//")[1])} · full table, protocol, raw per-item records</text>')
-    out.append("</svg>")
-    return "\n".join(out)
+    """The published comparison as a 16:9 card: the hero chart's groups (macro + six suites) and series at 1200 x 675."""
+    _key, flab, stock, t2, t3, _cd2, _cd3 = fam
+    return MR.grouped_bars_svg(
+        MR.hub_chart_groups(data, stock, t2, t3), MR.hero_series(t2, t3, stock, stock_label=f"Stock Qwen4-35B-A3B ({flab})"),
+        width=1200, height=675, title_size=26, deltas_vs=stock,
+        title="Looped Qwen4-35B-A3B: the core layers run 2× or 3× per token",
+        subtitle=f"Two small adapters (one per depth) re-run layers 12–27 of the stock model; base weights untouched, training data self-distilled from it · "
+                 f"strict scoring, one run per cell · {flab} serving",
+        notes=(f"Strict rule: a completion counts only if correct, stopped by itself and at most {data['cap']:,} new tokens; every cell measured here (RTX PRO 6000 Blackwell, vLLM). "
+               "Above each looped bar: its difference to stock in points; one problem = 1.7 / 3.0 / 3.3 / 3.3 / 0.6 / 0.6 points on the six suites, so a one-problem move is noise.",),
+        footer_left=HUB_REPO.split("//")[1] + " · full table, protocol, raw per-item records",
+        footer_right="open-channel loop adapters · each adapter trained at one depth and served at that depth",
+    )
 
 
 def copy_md(data: Dict[str, Any], cards: List[str]) -> str:
@@ -231,7 +174,9 @@ def copy_md(data: Dict[str, Any], cards: List[str]) -> str:
                  f"on the official FP8 checkpoint stock {fmt(m[fp[0]])} / 2x {fmt(m[fp[1]])} / 3x {fmt(m[fp[2]])}. Every figure is this study's own measurement; the full table, protocol, "
                  f"deviations and raw records are in `results/`.")
     lines += ["", "## Files", ""]
-    lines.append("* `results/chart.png` -- the published table as a chart (the Hub card's hero image)")
+    lines.append("* `results/chart.png` -- the published comparison on BF16 as a chart (the Hub card's hero image)")
+    if (ROOT / "results" / "chart_fp8.png").exists():
+        lines.append("* `results/chart_fp8.png` -- the same comparison on the official FP8 checkpoint")
     lines.append("* `results/launch/headline_table.png` -- the published table as an image")
     for c in cards:
         lines.append(f"* `results/launch/{c}` -- 16:9 summary card")
@@ -243,9 +188,7 @@ def main() -> None:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--bench", default="/dev/shm/bench/adapter_study")
     ap.add_argument("--out", default=str(ROOT / "results" / "launch"))
-    ap.add_argument("--theme", choices=tuple(MR.NOF1_THEMES), default="light", help="design-system colour set (light is the published one); dark keeps the file names, so give it its own --out")
     args = ap.parse_args()
-    MR.set_theme(args.theme)
     out = Path(args.out)
     out.mkdir(parents=True, exist_ok=True)
     data = MR.hub_table_data(Path(args.bench))
