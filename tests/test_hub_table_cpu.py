@@ -7,11 +7,11 @@ reported, the macro row is the mean of the six rows, and the chart (one panel pe
 well-formed SVG with a bar, a value and a difference to stock per measured cell and a pending mark per cell not yet re-scored.
 
 Part against Qwen's published figures (OFFICIAL_QWEN4_35B / official_comparison_data / official_markdown / build_official_chart_svg /
-build_card_svg / protocol_groups): the transcription of the model card's chart is the expected twelve figures and maps three of them to
+build_card_svg / protocol_groups): the transcription of the model card's chart is the expected twelve figures and maps four of them to
 this study's suites; the table carries Qwen's figure, the stock measured here (the FP8 run, or the BF16 run, flagged, while the FP8
 pass's run of a benchmark is still in progress) and the adapter arms with their differences to Qwen's figure, the stock's included; the chart draws Qwen's figure
 as a dashed bar, the reference, with no difference above it, marks a cell the FP8 pass has not produced yet as pending, and the full-protocol groups
-carry the published figure on the three benchmarks."""
+carry the published figure on the four benchmarks."""
 import json
 import sys
 import tempfile
@@ -105,17 +105,17 @@ def strict_part(bench: Path):
 
 def official_part(hub):
     assert {o["label"]: o["value"] for o in MR.OFFICIAL_QWEN4_35B} == PUBLISHED, "the transcription of the model card's chart changed"
-    assert set(MR.OFFICIAL_BY_SUITE) == {"gpqa_diamond", "healthbench_professional", "automationbench_public"}, MR.OFFICIAL_BY_SUITE.keys()
+    assert set(MR.OFFICIAL_BY_SUITE) == {"gpqa_diamond", "healthbench_professional", "automationbench_public", "terminal_bench_4_1"}, MR.OFFICIAL_BY_SUITE.keys()
     assert all(o["unit"] == ("Elo" if "Elo" in o["label"] else "%") for o in MR.OFFICIAL_QWEN4_35B)
     bf16, fp8 = {}, {}
     for i, a in enumerate(("stock", "loop_t2", "loop_t3", "loopcd_t2", "loopcd_t3")):
-        for suite, base in (("gpqa_diamond", 80.0), ("healthbench_professional", 60.0), ("automationbench_public", 50.0)):
+        for suite, base in (("gpqa_diamond", 80.0), ("healthbench_professional", 60.0), ("automationbench_public", 50.0), ("terminal_bench_4_1", 20.0)):
             bf16[(suite, a)] = summary(suite, a, base + i)
             fp8[(suite, a + "_fp8")] = summary(suite, a + "_fp8", base + 0.5 + i, llm=(a != "loop_t3"))
     second = {("healthbench_professional", "stock"): summary("healthbench_professional", "stock", 59.0)}
     official = MR.official_comparison_data(bf16, fp8, second, {})
     rows = {r["suite"]: r for r in official["rows"]}
-    assert [r["suite"] for r in official["rows"]] == ["gpqa_diamond", "healthbench_professional", "automationbench_public"]
+    assert [r["suite"] for r in official["rows"]] == ["gpqa_diamond", "healthbench_professional", "automationbench_public", "terminal_bench_4_1"]
     g = rows["gpqa_diamond"]
     assert g["stock"] == 80.5 and g["stock_src"] == "fp8" and g["stock_bf16"] == 80.0 and g["official"]["value"] == 86.9 and g["stock_flag"] == "", g
     assert g["families"]["bf16"]["values"] == {"t2": 81.0, "t3": 82.0, "cd2": 83.0, "cd3": 84.0} and g["families"]["fp8"]["flags"] == {"t3": "*"}, g["families"]
@@ -133,11 +133,14 @@ def official_part(hub):
     assert c[:3] == ["HealthBench Professional †", "**47.4**", "60.5 (+13.1)"], c
     c = [x.strip() for x in lines[4].split("|")[1:-1]]
     assert c[:4] == ["AutomationBench (public) ‡", "**57.9** (AutomationBench-AA)", "50.5 (-7.4)", "51.0 (-6.9)"] and c[7] == "51.5 (-6.4)" and c[10] == "54.5 (-3.4)", c
+    c = [x.strip() for x in lines[5].split("|")[1:-1]]
+    assert c[:4] == ["Terminal-Bench 4.1 §", "**21.2** (Terminal Bench 4.1)", "20.5 (-0.7)", "21.0 (-0.2)"] and c[10] == "24.5 (+3.3)", c
+    assert "Terminus 2" in md and "sandboxes on Modal" in md and "The eight benchmarks of the card's chart that this study did not run" in md
     assert "59.0 BF16" in md and "transcribed, not re-run" in md and "the reference of this comparison" in md and "`chart.png`" in md and MR.OFFICIAL_SOURCE["chart"] in md
     svg = official_chart(official)
-    assert svg.count('class="bar"') == 18 + 18 and svg.count('class="value"') == 36 and svg.count('class="delta"') == 15 + 15 and 'class="missing"' not in svg \
-        and svg.count("stroke-dasharray") == 1 + 6, "two panels of 3 groups x 6 bars; a difference above every adapter bar and above the stock bar, none above a published bar; " \
-        "dashed: the legend swatch and the six published bars"
+    assert svg.count('class="bar"') == 24 + 24 and svg.count('class="value"') == 48 and svg.count('class="delta"') == 20 + 20 and 'class="missing"' not in svg \
+        and svg.count("stroke-dasharray") == 1 + 8, "two panels of 4 groups x 6 bars; a difference above every adapter bar and above the stock bar, none above a published bar; " \
+        "dashed: the legend swatch and the eight published bars"
     assert MR._esc("Qwen's published figure") in svg and "Stock (FP8), measured here" in svg and "stock: BF16 run" not in svg and ">86.9<" in svg
     # the FP8 pass's AutomationBench runs still in progress: the stock falls back to the BF16 run (flagged), the FP8 adapter cells are pending
     fp8_b = {k: v for k, v in fp8.items() if k[0] != "automationbench_public"}
@@ -148,23 +151,28 @@ def official_part(hub):
     c = [x.strip() for x in [l for l in MR.official_markdown(official_b).splitlines() if l.startswith("|")][4].split("|")[1:-1]]
     assert c[2] == "50.0 (-7.9, BF16 run)" and c[3] == "51.0 (-6.9)" and c[7:] == ["pending"] * 4, c
     svg_b = official_chart(official_b)
-    assert svg_b.count('class="missing"') == 4 and svg_b.count('class="bar"') == 18 + 14 and svg_b.count('class="delta"') == 15 + 11 and "stock: BF16 run" in svg_b
+    assert svg_b.count('class="missing"') == 4 and svg_b.count('class="bar"') == 24 + 20 and svg_b.count('class="delta"') == 20 + 16 and "stock: BF16 run" in svg_b
     assert "AutomationBench: 50.0 BF16)" in MR.official_in_protocol_table(official_b)
     del fp8[("healthbench_professional", "loopcd_t3_fp8")]
     official = MR.official_comparison_data(bf16, fp8)
     assert official["pending"] == ["FP8 cd3 / HealthBench Professional †"], official["pending"]
     svg = official_chart(official)
-    assert svg.count('class="missing"') == 1 and svg.count('class="bar"') == 35 and svg.count('class="delta"') == 29
+    assert svg.count('class="missing"') == 1 and svg.count('class="bar"') == 47 and svg.count('class="delta"') == 39
     assert "| pending |" in MR.official_markdown(official)
     card = MR.build_card_svg(official, hub, "bf16", title="t", subtitle="s", footer_left="l", footer_right="r", notes=("a", "b"))
-    assert ET.fromstring(card).tag.endswith("svg") and card.count('class="caption"') == 2 and card.count('class="bar"') == 18 + 35 and card.count('class="delta"') == 15 + 28 and card.count("stroke-dasharray") == 1 + 3, \
-        "the card: the official panel (3 groups x 6 bars) over the strict panel (7 groups x 5 bars), one legend"
+    assert ET.fromstring(card).tag.endswith("svg") and card.count('class="caption"') == 2 and card.count('class="bar"') == 24 + 35 and card.count('class="delta"') == 20 + 28 and card.count("stroke-dasharray") == 1 + 4, \
+        "the card: the official panel (4 groups x 6 bars) over the strict panel (7 groups x 5 bars), one legend"
     assert MR._esc("Against Qwen's published figures") in card and "Strict scoring, six public suites" in card and 'width="1600" height="900"' in card
     groups = MR.protocol_groups(list(MR.CHART_BENCHMARKS), bf16, MR.protocol_arms("bf16"))
-    assert [g["values"].get("published") for g in groups] == [86.9, 47.4, 57.9] and [g["values"]["stock"] for g in groups] == [80.0, 60.0, 50.0], groups
+    assert [g["values"].get("published") for g in groups] == [86.9, 47.4, 57.9, 21.2] and [g["values"]["stock"] for g in groups] == [80.0, 60.0, 50.0, 20.0], groups
+    assert groups[3]["sub"] == "Terminal agent§ · 66 items", groups[3]["sub"]
     assert MR.protocol_arms("bf16")["stock"] == "stock" and MR.protocol_arms("fp8")["stock"] == "stock_fp8" and MR.protocol_arms("bf16")["t2"] == "loop_t2"
     rec = MR.published_figures_markdown(official)
-    assert "DeepSWE v1.1 61.8" in rec and "AA-Briefcase v1.1 (Elo) 1486 Elo" in rec and "GPQA" not in rec.split("The three benchmarks")[0]
+    head_ = rec.split(" benchmarks of that chart that this study did run")[0]
+    assert "DeepSWE v1.1 61.8" in rec and "AA-Briefcase v1.1 (Elo) 1486 Elo" in rec and "GPQA" not in head_ and "Terminal Bench" not in head_ and head_.endswith("The four"), rec
+    assert "(GPQA, HealthBench Professional, AutomationBench, Terminal-Bench 4.1)" in rec, rec
+    assert MR.len_cell({"mean_output_tokens": 12345.6, "n_errors": 2}, "terminal_bench_4_1") == "12,346 / 2" and MR.len_cell(None, "terminal_bench_4_1") == "—"
+    assert MR.len_cell({"mean_output_tokens": 10.0}, "terminal_bench_4_1") == "10 / ?" and MR.EXPECTED_N["terminal_bench_4_1"] == 66 and MR.N_BENCH == 13
     line = MR.official_in_protocol_table(official)
     assert "GPQA 86.9 (this study's stock on GPQA Diamond: 80.0 BF16 / 80.5 FP8)" in line and "AutomationBench-AA 57.9 (this study's stock on AutomationBench: 50.0 BF16 / 50.5 FP8)" in line, line
     print("comparison against Qwen's published figures: ok")

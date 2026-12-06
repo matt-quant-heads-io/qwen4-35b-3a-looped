@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Build results/RESULTS.md, results/chart.png (the published comparison against Qwen's figures), results/chart_strict.png (the strict
-six-suite table as a chart), the full-protocol charts (results/chart_full_protocol*.png: 12 benchmarks x every measured arm) and
+six-suite table as a chart), the full-protocol charts (results/chart_full_protocol*.png: 13 benchmarks x every measured arm) and
 results/raw/ for the open-channel loop-depth study (stock vs T=2 vs T=3).
 
     /opt/vllm/bin/python scripts/make_results.py [--bench /dev/shm/bench/adapter_study] [--runs /dev/shm/runs/adapter_study]
@@ -26,7 +26,7 @@ benchmarks of that chart this study ran -- one panel per serving precision of th
 passes, 2 passes + LoopCD, looped 3 passes, 3 passes + LoopCD, the stock FP8 release measured here, and Qwen's figure as a dashed bar)
 with the difference to Qwen's figure above every other bar, the stock's included; results/chart_strict.png draws the strict six-suite table the same
 way (five bars per group, stock = the official FP8 checkpoint, the one baseline of that table); results/chart_full_protocol.png is this
-study's own protocol (12 benchmarks x the five BF16 arms against the BF16 stock, two rows), results/chart_full_protocol_fp8.png the same
+study's own protocol (13 benchmarks x the five BF16 arms against the BF16 stock, two rows), results/chart_full_protocol_fp8.png the same
 five arms served from the FP8 checkpoint, and results/chart_full_protocol_other_arms.png the GLM-style adapter and the two ablations
 against stock (one panel per family); the full-protocol charts draw Qwen's published figure dashed where the card reports the benchmark.  All are
 built as SVG and rasterised with rsvg-convert (apt-get install -y librsvg2-bin; the Figtree font installed for fontconfig).
@@ -138,6 +138,7 @@ CHART_BENCHMARKS: List[Tuple[str, str, str]] = [
     ("gpqa_diamond", "GPQA Diamond", "198 Q, thinking xhigh, 32k cap, final answer read by the LLM grader"),
     ("healthbench_professional", "HealthBench Professional †", "525 examples, thinking high, 16k cap, LLM rubric grader (non-official)"),
     ("automationbench_public", "AutomationBench (public) ‡", "600 tasks, api toolset, xhigh, step cap 50, unseeded sampling"),
+    ("terminal_bench_4_1", "Terminal-Bench 4.1 §", "66 tasks through Harbor, Terminus 2 agent, 3 attempts per task, reasoning xhigh, 64k context, sandboxes on Modal"),
 ]
 # Reference suites: "{cap}" is filled from each suite's summary (`max_tokens`).
 REF_SUITES: List[Tuple[str, str, str]] = [
@@ -152,11 +153,12 @@ REF_SUITES: List[Tuple[str, str, str]] = [
     ("aime_2025_official", "AIME 2025", "thinking xhigh, {cap} cap, 1 trial, final integer read by the LLM grader"),
 ]
 EXPECTED_N: Dict[str, int] = {
-    "gpqa_diamond": 198, "healthbench_professional": 525, "automationbench_public": 600,
+    "gpqa_diamond": 198, "healthbench_professional": 525, "automationbench_public": 600, "terminal_bench_4_1": 66,
     "humaneval_plus_direct": 164, "mbpp_plus_direct": 378, "humaneval_plus_think": 164, "mbpp_plus_think": 378,
     "humanevalfix_think": 164, "mmlu_pro_500": 500, "livecodebench_v6_full": 175,
     "aime_2024_official": 30, "aime_2025_official": 30,
 }
+N_BENCH = len(CHART_BENCHMARKS) + len(REF_SUITES)      # the full-protocol table: the chart benchmarks + the reference suites
 SKIP_DIR_PREFIXES = ("smoke", "run1_", "_", "strict_rescore")   # smoke tests, superseded runs kept for the record, caches, the re-scoring JSONs (their own section)
 
 # The recipe recorded in the vendored code (third_party/loopedqwen/scripts/runpod_qwen4_35b_smart.py @ 33bc0da), run by
@@ -168,8 +170,8 @@ TRAIN_FLAGS = ("core L12..27, mixers L15/19/23/27 (`--mixer-source core_exit`), 
 
 NOT_RUN_FALLBACK = f"""\
 * VideoIndex v1.1 — removed from scope by the user (data deleted).
-* DeepSWE v1.1, Terminal-Bench 4.1, NL2Repo, APEX-Agents v1.1 — need Docker/container sandboxes this
-  unprivileged container cannot run.
+* DeepSWE v1.1, NL2Repo, APEX-Agents v1.1 — need Docker/container sandboxes this unprivileged container
+  cannot run. (Terminal-Bench 4.1 is run since 2026-12-06 with its sandboxes on Modal — see the headline table.)
 * Work360, AA-Briefcase Elo, FrontierCode-AA 2.0, Chartography, AutomationBench-AA — private harnesses
   / gated; not reproducible outside their owners. (Public AutomationBench is the substitute.)
 * HealthBench Professional is run with a non-official grader ({JUDGE_SHORT} over the published rubric)."""
@@ -298,7 +300,12 @@ def load_summaries(bench: Path, arms: Sequence[str], quiet_skip: Sequence[str] =
 
 def len_cell(s, suite: str) -> str:
     """Length cell of the extra sections' token tables: mean new tokens / answers cut by the length cap (AutomationBench: tasks
-    aborted by the harness), as in the full-protocol length table."""
+    aborted by the harness; Terminal-Bench: mean output tokens per trial / trials that errored in the harness), as in the
+    full-protocol length table."""
+    if suite == "terminal_bench_4_1":
+        if s is None or s.get("mean_output_tokens") is None:
+            return "—"
+        return f"{s['mean_output_tokens']:,.0f} / {s['n_errors'] if s.get('n_errors') is not None else '?'}"
     if s is None or s.get("mean_tokens") is None:
         return "—"
     tr = s.get("aborted") if suite == "automationbench_public" else s.get("length_truncated")
@@ -1814,6 +1821,7 @@ def protocol_arms(family: str) -> Dict[str, str]:
 
 CATEGORY = {
     "gpqa_diamond": "PhD science", "healthbench_professional": "Health rubric†", "automationbench_public": "Agentic tools‡",
+    "terminal_bench_4_1": "Terminal agent§",
     "humaneval_plus_direct": "No-think code", "mbpp_plus_direct": "No-think code", "humaneval_plus_think": "CoT code",
     "mbpp_plus_think": "CoT code", "humanevalfix_think": "Bug repair", "mmlu_pro_500": "Knowledge",
     "livecodebench_v6_full": "Competitive coding", "aime_2024_official": "Math", "aime_2025_official": "Math",
@@ -1831,7 +1839,9 @@ OFFICIAL_SOURCE = {"model": "Qwen4-35B-A3B", "card": "https://huggingface.co/Qwe
                    "chart": "https://qianwen-res.oss-cn-beijing.aliyuncs.com/qwen4-35ba3b/score.png", "read": "2026-12-06"}
 OFFICIAL_QWEN4_35B: List[Dict[str, Any]] = [
     dict(key="deepswe", label="DeepSWE v1.1", category="Software Engineering", value=61.8, unit="%", suite=None, note=""),
-    dict(key="terminalbench", label="Terminal Bench 4.1", category="Terminal Agent", value=21.2, unit="%", suite=None, note="cited from Artificial Analysis"),
+    dict(key="terminalbench", label="Terminal Bench 4.1", category="Terminal Agent", value=21.2, unit="%", suite="terminal_bench_4_1",
+         note="cited from Artificial Analysis; this study: the same 66 tasks (terminal-bench@4.1.0 through Harbor), Terminus 2 agent, 3 attempts per task averaged "
+              "per task then across tasks (Artificial Analysis's protocol), reasoning xhigh, 65,536-token context, sandboxes on Modal"),
     dict(key="frontiercode", label="FrontierCode-AA 2.0", category="Software Engineering", value=16.1, unit="%", suite=None, note="cited from Artificial Analysis"),
     dict(key="nl2repo", label="NL2Repo", category="Repository Development", value=51.7, unit="%", suite=None, note=""),
     dict(key="work360", label="Work360", category="Professional Work", value=42.9, unit="%", suite=None, note="Qwen's built-in benchmark"),
@@ -1851,6 +1861,7 @@ OFFICIAL_GROUP = {   # suite -> (group label, sub-label) under the bars of the c
     "gpqa_diamond": ("GPQA", "GPQA Diamond here · 198 Q"),
     "healthbench_professional": ("HealthBench Professional", "525 conversations · grader differs†"),
     "automationbench_public": ("AutomationBench", "AA variant published · public set here‡"),
+    "terminal_bench_4_1": ("Terminal-Bench 4.1", "66 tasks · Terminus 2 · 3 attempts§"),
 }
 
 
@@ -1995,7 +2006,7 @@ def svg_to_png(svg: str, out_svg: Path, out_png: Path, zoom: float = 2.0) -> Non
     subprocess.run(["rsvg-convert", "-z", str(zoom), str(out_svg), "-o", str(out_png)], check=True)
 
 
-# ----------------------------------------------------------------------------- the full-protocol charts (12 benchmarks x every measured arm)
+# ----------------------------------------------------------------------------- the full-protocol charts (13 benchmarks x every measured arm)
 
 PROTOCOL_GROUP_LABELS = {   # full-protocol row label -> the shorter group label under the bars (six groups share a row)
     "HealthBench Professional †": "HealthBench Pro", "AutomationBench (public) ‡": "AutomationBench", "HumanEval+ (direct)": "HumanEval+ direct",
@@ -2033,19 +2044,20 @@ def protocol_groups(rows: List[Tuple[str, str, str]], summaries: Dict[Tuple[str,
 
 def render_protocol_chart(rows: List[Tuple[str, str, str]], summaries: Dict[Tuple[str, str], dict], out_svg: Path, out_png: Path, *,
                           family: str = "bf16", demo: bool = False) -> None:
-    """results/chart_full_protocol.png (BF16) and chart_full_protocol_fp8.png: the 12 benchmarks x the five published arms of one
+    """results/chart_full_protocol.png (BF16) and chart_full_protocol_fp8.png: the 13 benchmarks x the five published arms of one
     precision family (stock, 2 and 3 passes, each with and without LoopCD); summaries holds the (suite, arm) summaries of those arms."""
     flab = HUB_FAMILIES[family][0]
     served = "BF16 (Qwen/Qwen4-35B-A3B)" if family == "bf16" else "the official FP8 checkpoint (Qwen/Qwen4-35B-A3B-FP8) with the same adapters, nothing retrained"
     svg = grouped_bars_svg(
         [{"groups": protocol_groups(rows, summaries, protocol_arms(family))}], hero_series(stock_label=f"Stock ({flab}), measured here") + [published_series()],
         per_row=6, plot_h=280, width=1400, deltas_vs="stock", label_size=13.5,
-        title=f"Full protocol on {flab}: 12 benchmarks, stock vs 2 and 3 passes, with and without LoopCD" + (" (demo layout, synthetic numbers)" if demo else ""),
+        title=f"Full protocol on {flab}: {N_BENCH} benchmarks, stock vs 2 and 3 passes, with and without LoopCD" + (" (demo layout, synthetic numbers)" if demo else ""),
         subtitle=f"This study's own protocol, every arm served from {served} · {JUDGE_SHORT} reads the GPQA / MMLU-Pro / AIME answers, code is run · one run per cell",
         notes=("Looped 2 / 3 passes: two isolated adapters (T=2, T=3; entry + 4 mixers, no LoRA) on the unchanged stock weights, the same self-distilled data, recipe, base and sampling · "
                "+ LoopCD: the same adapters with inference-time LoopCD-Hidden (ω 0.20 at 2 passes, 0.15 at 3; nothing retrained) · above each non-stock bar: its difference to stock in points.",
                PUBLISHED_NOTE,
-               f"† HealthBench: non-official grader ({JUDGE_SHORT}) · ‡ AutomationBench: public Zapier set, not AutomationBench-AA · pending: the cell is not measured yet "
+               f"† HealthBench: non-official grader ({JUDGE_SHORT}) · ‡ AutomationBench: public Zapier set, not AutomationBench-AA · § Terminal-Bench 4.1: Terminus 2 agent, "
+               "3 attempts per task, sandboxes on Modal · pending: the cell is not measured yet "
                "(its sweep or its grading still runs) · * after a value: regex-read score, the LLM read of that arm's answers is still pending · ⚠ after a value: partial run."),
         footer_left=PROTOCOL_FOOTER, footer_right=f"results/RESULTS.md · commit {git_rev()}",
     )
@@ -2053,7 +2065,7 @@ def render_protocol_chart(rows: List[Tuple[str, str, str]], summaries: Dict[Tupl
 
 
 def render_other_arms_chart(rows: List[Tuple[str, str, str]], summaries: Dict[Tuple[str, str], dict], out_svg: Path, out_png: Path, *, demo: bool = False) -> None:
-    """results/chart_full_protocol_other_arms.png: the 12 benchmarks x the GLM-style adapter, the two Rapid-MLX ablations and stock, one
+    """results/chart_full_protocol_other_arms.png: the 13 benchmarks x the GLM-style adapter, the two Rapid-MLX ablations and stock, one
     panel per precision family (the FP8 panel fills in as its sweeps finish); summaries holds the (suite, arm) summaries of those arms."""
     panels = [{"title": HUB_PANEL["bf16"][0], "sub": "Qwen/Qwen4-35B-A3B", "groups": protocol_groups(rows, summaries, OTHER_FAMILIES["bf16"])},
               {"title": HUB_PANEL["fp8"][0], "sub": "the official Qwen/Qwen4-35B-A3B-FP8 checkpoint, the same adapter and switches, nothing retrained",
@@ -2183,9 +2195,12 @@ def official_comparison_data(bf16: Dict[Tuple[str, str], dict], fp8: Dict[Tuple[
     return {"rows": rows, "pending": pending, "source": OFFICIAL_SOURCE, "all": OFFICIAL_QWEN4_35B}
 
 
+NUM_WORDS = {1: "one", 2: "two", 3: "three", 4: "four", 5: "five", 6: "six", 7: "seven", 8: "eight", 9: "nine", 10: "ten", 11: "eleven", 12: "twelve"}
+
+
 def _short(label: str) -> str:
-    """'HealthBench Professional †' -> 'HealthBench Professional'; 'AutomationBench (public) ‡' -> 'AutomationBench'."""
-    return label.split(" (")[0].rstrip(" †‡")
+    """'HealthBench Professional †' -> 'HealthBench Professional'; 'AutomationBench (public) ‡' -> 'AutomationBench'; 'Terminal-Bench 4.1 §' -> 'Terminal-Bench 4.1'."""
+    return label.split(" (")[0].rstrip(" †‡§")
 
 
 def _stocks(r: Dict[str, Any]) -> str:
@@ -2239,6 +2254,7 @@ def official_markdown(data: Dict[str, Any]) -> str:
         sg = (" (under the official judge model, GPT-5.4 low -- this study's second grader on the same public template -- the stock model scores "
               + " / ".join(f"{v:.1f} {lab}" for v, lab in ((hb["second"]["bf16"], "BF16"), (hb["second"]["fp8"], "FP8")) if v is not None) + ")")
     stocks = "; ".join(f"{_short(r['label'])} {_stocks(r)}" for r in data["rows"])
+    n_not = sum(1 for o in data["all"] if o["suite"] is None)
     notes = (f"**Qwen's published figure**: Qwen4-35B-A3B's score in the benchmark chart of its model card ({src['card']}, snapshot `{src['snapshot'][:12]}`; the chart "
              f"image {src['chart']}, read {src['read']}; the FP8 checkpoint's card embeds the same chart). The card states neither the precision of the evaluated "
              "checkpoint nor the harness, sampling or output budget behind the figures, and cites AutomationBench-AA from Artificial Analysis: these figures are "
@@ -2248,12 +2264,15 @@ def official_markdown(data: Dict[str, Any]) -> str:
              "between the two protocols, not a property of the adapters: GPQA is published as \"GPQA\" and run here as GPQA Diamond (198 questions, thinking xhigh, "
              f"32,768-token cap, the final answer read by {JUDGE_LABEL}); HealthBench Professional is the public set (525 conversations) graded here by {JUDGE_LABEL} on the "
              f"simple-evals rubric template, thinking high, 16,384-token cap{sg}; AutomationBench-AA is Artificial Analysis's private variant, this study ran the public "
-             "set (600 tasks in 6 domains, `api` toolset, step cap 50). **The adapter columns** are the full-protocol scores of this study's adapters (pinned grader) "
+             "set (600 tasks in 6 domains, `api` toolset, step cap 50); Terminal-Bench 4.1 is published from Artificial Analysis's run and run here on the same 66 tasks "
+             "(terminal-bench@4.1.0 through Harbor, the sandboxes on Modal) with the Terminus 2 agent, 3 attempts per task averaged per task then across tasks -- Artificial "
+             "Analysis's protocol, whose methodology page states the three-attempt average but names no agent for 4.1 -- reasoning xhigh, 65,536-token context. "
+             "**The adapter columns** are the full-protocol scores of this study's adapters (pinned grader) "
              "served in BF16 and in FP8 -- 2x / 3x: one adapter per depth, trained and served at that depth; + LoopCD: the same adapters with inference-time "
              "LoopCD-Hidden -- and in parentheses the difference to Qwen's published figure, the reference of this comparison (author's order of 2026-12-06 ≈ 11:05 UTC). "
              "That figure comes from Qwen's own harness, so every difference carries the protocol gap printed in the stock column; an adapter's own effect is its cell "
              "minus the stock cell. `*`: regex-read score, the LLM read is pending; "
-             "`⚠`: partial run; `pending`: not run or not graded yet. The nine benchmarks of the card's chart that this study "
+             f"`⚠`: partial run; `pending`: not run or not graded yet. The {NUM_WORDS.get(n_not, str(n_not))} benchmarks of the card's chart that this study "
              "did not run are listed with their published figures under \"Benchmarks deliberately not run\". The chart `chart.png` draws this table (one panel per "
              "serving precision of the adapters; the dashed bar is Qwen's figure, the reference; the difference above every other bar, the stock's included, is to that figure).")
     return table + "\n\n" + notes + "\n"
@@ -2270,8 +2289,9 @@ def published_figures_markdown(data: Dict[str, Any]) -> str:
     """Qwen's published figures for the benchmarks of the card's chart that this study did not run, for the record (the not-run section)."""
     src = data["source"]
     items = [f"{o['label']} {o['value']:g}{' ' + o['unit'] if o['unit'] != '%' else ''}" + (f" ({o['note']})" if o["note"] else "") for o in data["all"] if o["suite"] is None]
+    ran = [OFFICIAL_GROUP.get(s, (_short(l), ""))[0] for s, l, _n in CHART_BENCHMARKS if s in OFFICIAL_BY_SUITE]   # in the order of the comparison's rows
     return (f"Qwen's published figures for these benchmarks, for the record (the chart of the Qwen/Qwen4-35B-A3B model card, read {src['read']}; this study ran none "
-            "of them): " + "; ".join(items) + ". The three benchmarks of that chart that this study did run (GPQA, HealthBench Professional, AutomationBench) are "
+            "of them): " + "; ".join(items) + f". The {NUM_WORDS.get(len(ran), str(len(ran)))} benchmarks of that chart that this study did run ({', '.join(ran)}) are "
             "compared with their published figures in the headline table.")
 
 
@@ -2299,7 +2319,8 @@ def render_official_chart(data: Dict[str, Any], out_svg: Path, out_png: Path, *,
                "benchmark's FP8 run is still in progress); its difference is the protocol gap, which every adapter bar carries -- an adapter's own effect is its bar minus the stock bar.",
                f"Protocol here: GPQA = GPQA Diamond, 198 questions, thinking xhigh, 32k cap, final answer read by {JUDGE_SHORT}; † HealthBench Professional: 525 public "
                f"conversations, simple-evals rubric template graded by {JUDGE_SHORT} (non-official grader), thinking high, 16k cap; ‡ AutomationBench: the public set, "
-               "not the AA variant Qwen cites. * regex-read score (LLM read pending) · ⚠ partial run · pending: not graded yet."),
+               "not the AA variant Qwen cites; § Terminal-Bench 4.1: the same 66 tasks through Harbor, Terminus 2 agent, 3 attempts per task, xhigh, 64k context, "
+               "sandboxes on Modal. * regex-read score (LLM read pending) · ⚠ partial run · pending: not graded yet."),
         footer_left=PROTOCOL_FOOTER, footer_right=f"results/RESULTS.md · commit {git_rev()}", plot_h=250,
     )
     svg_to_png(svg, out_svg, out_png)
@@ -2604,6 +2625,9 @@ def main() -> None:
         cells = []
         for a in arms:
             s = summaries.get((suite, a))
+            if suite == "terminal_bench_4_1":
+                cells.append(len_cell(s, suite))
+                continue
             if s is None or s.get("mean_tokens") is None:
                 cells.append("—")
                 continue
@@ -2617,7 +2641,8 @@ def main() -> None:
         rows.append([label, n] + cells)
     md.append(md_table(["benchmark", "n"] + [lab for _a, lab in ARMS], rows, ["---", "---:"] + ["---:"] * len(ARMS)))
     md.append("\nAutomationBench cells are mean output tokens per task (whole episode) and the number of tasks aborted by the harness rather than cut by a "
-              "length cap; its 65,536-token context is the only cap.\n")
+              "length cap; its 65,536-token context is the only cap. Terminal-Bench cells are mean output tokens per trial (whole episode) and the number of "
+              "trials that errored in the harness (excluded from the mean); its 65,536-token context is the only cap.\n")
 
     md.append("## Breakdowns\n")
     gp = [(a, summaries.get(("gpqa_diamond", a))) for a in arms]
@@ -2651,6 +2676,18 @@ def main() -> None:
         h = next((s.get("harness") for _a, s in ab if s and s.get("harness")), None)
         if h:
             md.append(f"Harness: {h}.\n")
+    tb = [(a, summaries.get(("terminal_bench_4_1", a))) for a in arms]
+    if any(s for _a, s in tb):
+        rows = [[lab, str(s.get("n")), str(s.get("n_trials")), str(s.get("n_valid")), str(s.get("n_errors")), str(s.get("resolved")), fmt(s.get("acc_pct")),
+                 fmt(s.get("acc_pct_task_mean")), str(s.get("mean_agent_seconds", "—")), str(s.get("mean_output_tokens", "—")), str(s.get("concurrency", "—"))]
+                for (a, lab), (_a2, s) in zip(ARMS, tb) if s]
+        md.append("Terminal-Bench 4.1 (a trial = one attempt at one task; the score is the mean reward over valid trials, the per-task mean beside it):\n")
+        md.append(md_table(["arm", "tasks", "trials", "valid", "errored", "resolved", "mean reward %", "per-task mean %", "mean agent s", "mean output tokens",
+                            "concurrency"], rows, ["---"] + ["---:"] * 10))
+        md.append("")
+        h = next((s.get("harness") for _a, s in tb if s and s.get("harness")), None)
+        if h:
+            md.append(f"Harness: {h}. " + next((s.get("protocol") for _a, s in tb if s and s.get("protocol")), "") + "\n")
 
     md.append("## Training\n")
     md.append(training_section(runs, logs))

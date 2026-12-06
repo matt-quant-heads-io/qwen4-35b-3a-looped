@@ -126,7 +126,8 @@ def official_table(official: Dict[str, Any], *, W_: int, left: int) -> Tuple[Lis
         "cited from Artificial Analysis) -- transcribed, not re-run. Stock, measured here: the unmodified official FP8 checkpoint under this study's protocol (the BF16 run, "
         f"flagged, while a benchmark's FP8 run is still in progress); both snapshots: {stocks} (BF16 / FP8). Small print under the stock value: its difference to Qwen's figure -- the protocol gap, which every adapter cell inherits.",
         "Protocol here: GPQA = GPQA Diamond, 198 questions, thinking xhigh, 32k cap, final answer read by the LLM grader; † HealthBench Professional: the public set, 525 conversations, "
-        "simple-evals rubric template, non-official LLM grader, thinking high, 16k cap; ‡ AutomationBench: the public set (600 tasks, 6 domains), not the AA variant. Small print under "
+        "simple-evals rubric template, non-official LLM grader, thinking high, 16k cap; ‡ AutomationBench: the public set (600 tasks, 6 domains), not the AA variant; "
+        "§ Terminal-Bench 4.1: the same 66 tasks through Harbor, Terminus 2 agent, 3 attempts per task, xhigh, 64k context, sandboxes on Modal. Small print under "
         "each adapter value: difference to Qwen's published figure, points (an adapter's own effect: its cell minus the stock cell). * regex-read score (LLM read pending) · ⚠ partial run.")
         for l in textwrap.wrap(s_, int((W_ - 2 * left) / 6.1), break_on_hyphens=False)]
     return cols, rows, foot
@@ -202,7 +203,8 @@ def card_svg(official: Dict[str, Any], data: Dict[str, Any], fam: tuple) -> str:
                  f"{flab} · one run per cell · top row: differences to Qwen's published figure · bottom row: to the stock FP8 release measured here",
         notes=("Dashed bar: Qwen4-35B-A3B's published figure, the top row's reference (its model card's chart, read 2026-12-06; Qwen's own harness, precision and budget not stated). "
                "Stock, measured here: the unmodified official FP8 checkpoint under this study's protocol; its difference is the protocol gap. Top row: GPQA Diamond here, 198 Q; † HealthBench Professional: "
-               "the public set, non-official grader; ‡ AutomationBench: the public set, not the AA variant Qwen cites.",
+               "the public set, non-official grader; ‡ AutomationBench: the public set, not the AA variant Qwen cites; § Terminal-Bench 4.1: 66 tasks, Terminus 2, "
+               "3 attempts, Modal sandboxes.",
                f"Bottom row: a completion counts only if correct, stopped by itself and at most {data['cap']:,} new tokens; one problem = 1.7 / 3.0 / 3.3 / 3.3 / 0.6 / 0.6 points on the six "
                "suites, so a one-problem move is noise. + LoopCD: the same adapters with inference-time LoopCD-Hidden (ω 0.20 at 2 passes, 0.15 at 3), nothing retrained."),
         footer_left=HUB_REPO.split("//")[1] + " · full tables, protocol, raw per-item records",
@@ -244,9 +246,11 @@ def copy_md(official: Dict[str, Any], data: Dict[str, Any], cards: List[str]) ->
         per.append(f"{MR._short(r['label'])}: Qwen's published figure {o['value']:.1f}{' (' + o['label'] + ')' if o['label'] != MR._short(r['label']) else ''}; "
                    f"stock measured here {fmt(st)} ({pts(d(st, ref))}{', BF16 run' if r['stock_src'] == 'bf16' else ''}); adapters served in BF16: 2x {fmt(f['t2'])} ({pts(d(f['t2'], ref))}), "
                    f"3x {fmt(f['t3'])} ({pts(d(f['t3'], ref))})")
-    lines.append(f"2/ Against Qwen's published figures (the model card's chart, read {src['read']}) on the three of its benchmarks this study ran, under this study's own "
+    n_ran = MR.NUM_WORDS.get(len(official["rows"]), str(len(official["rows"])))
+    lines.append(f"2/ Against Qwen's published figures (the model card's chart, read {src['read']}) on the {n_ran} of its benchmarks this study ran, under this study's own "
                  "protocol -- every difference in parentheses is to Qwen's figure; the stock's is the protocol gap, an adapter's own effect is its figure minus the stock's: "
-                 + "; ".join(per) + ". (GPQA here = GPQA Diamond; HealthBench with a non-official grader; AutomationBench = the public set, not the AA variant.)")
+                 + "; ".join(per) + ". (GPQA here = GPQA Diamond; HealthBench with a non-official grader; AutomationBench = the public set, not the AA variant; "
+                 "Terminal-Bench 4.1 = the same 66 tasks through Harbor with the Terminus 2 agent, 3 attempts per task, sandboxes on Modal.)")
     lines.append("")
     lines.append(f"3/ Six more public suites the card does not report, strict scoring (correct, stopped by itself, ≤ {data['cap']:,} new tokens), one run per cell, everything "
                  f"measured on the same machine. 6-suite macro vs the stock FP8 release ({fmt(m[bf[0]])}): adapters served in BF16, 2 passes {fmt(m[bf[1]])} "
@@ -273,7 +277,7 @@ def copy_md(official: Dict[str, Any], data: Dict[str, Any], cards: List[str]) ->
         lines.append(f"7/ Served from the official FP8 checkpoint, same adapters: strict macro stock FP8 {fmt(m[fp[0]])} → 2x {fmt(m[fp[1]])} ({pts(d(m[fp[1]], m[fp[0]]))}) → "
                      f"3x {fmt(m[fp[2]])} ({pts(d(m[fp[2]], m[fp[0]]))}); with LoopCD 2x {fmt(m[fp[3]])} ({pts(d(m[fp[3]], m[fp[0]]))}), 3x {fmt(m[fp[4]])} ({pts(d(m[fp[4]], m[fp[0]]))}).")
     lines.append("")
-    lines.append("8/ Under this study's own, looser scoring rule (65,536-token caps, AIME read by an LLM grader) the full 12-benchmark table is in results/RESULTS.md, "
+    lines.append(f"8/ Under this study's own, looser scoring rule (65,536-token caps, AIME read by an LLM grader) the full {MR.N_BENCH}-benchmark table is in results/RESULTS.md, "
                  "with parity and causality checks of the serving path, the self-distillation recipe, and the list of benchmarks deliberately not run (with Qwen's published figures for them).")
     lines += ["", "## Model-card blurb (one paragraph)", ""]
     gp = next((r for r in official["rows"] if r["suite"] == "gpqa_diamond"), None)
@@ -296,7 +300,7 @@ def copy_md(official: Dict[str, Any], data: Dict[str, Any], cards: List[str]) ->
     lines.append("* `results/launch/headline_table.png` -- both published tables as one image")
     for c in cards:
         lines.append(f"* `results/launch/{c}` -- 16:9 summary card (both parts, one serving precision)")
-    lines.append("* `results/chart_full_protocol.png` -- this study's own protocol, 12 benchmarks x the five BF16 arms (Qwen's figure dashed where the card reports the benchmark)")
+    lines.append(f"* `results/chart_full_protocol.png` -- this study's own protocol, {MR.N_BENCH} benchmarks x the five BF16 arms (Qwen's figure dashed where the card reports the benchmark)")
     lines.append("* `results/chart_full_protocol_fp8.png` -- the same five arms served from the official FP8 checkpoint")
     lines.append("* `results/chart_full_protocol_other_arms.png` -- the GLM-style adapter and the two Rapid-MLX ablations vs stock, both families")
     return "\n".join(lines) + "\n"
