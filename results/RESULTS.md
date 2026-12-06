@@ -1,6 +1,6 @@
 # Looped Qwen4-35B-A3B: stock / 2x / 3x open-channel loop adapters — results
 
-Generated 2026-12-06 11:12 UTC by `scripts/make_results.py` at commit `149c24b` from the summaries under `/dev/shm/bench/adapter_study` (copies in `results/raw/`). Model: `Qwen/Qwen4-35B-A3B` (BF16, 40 layers; prelude 0-11 once, core 12-27 looped T times, coda 28-39 once); the FP8 serving pass section serves every arm from `Qwen/Qwen4-35B-A3B-FP8` with the same adapters. Protocol: `results/PROTOCOL_adapter_study.md`.
+Generated 2026-12-06 17:58 UTC by `scripts/make_results.py` at commit `70c225d` from the summaries under `/dev/shm/bench/adapter_study` (copies in `results/raw/`). Model: `Qwen/Qwen4-35B-A3B` (BF16, 40 layers; prelude 0-11 once, core 12-27 looped T times, coda 28-39 once); the FP8 serving pass section serves every arm from `Qwen/Qwen4-35B-A3B-FP8` with the same adapters. Protocol: `results/PROTOCOL_adapter_study.md`.
 
 ![results chart](chart.png)
 
@@ -24,7 +24,7 @@ Generated 2026-12-06 11:12 UTC by `scripts/make_results.py` at commit `149c24b` 
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
 | GPQA Diamond | **86.9** (GPQA) | 82.8 (-4.1) | 84.3 (-2.6) | 85.3 (-1.6) | 83.8 (-3.1) | 84.3 (-2.6) | 84.3 (-2.6) | 83.3 (-3.6) | 84.8 (-2.1) | 80.8 (-6.1) |
 | HealthBench Professional † | **47.4** | 61.2 (+13.8) | 61.4 (+14.0) | 62.3 (+14.9) | 61.3 (+13.9) | 60.8 (+13.4) | 60.7 (+13.3) | 63.0 (+15.6) | 61.4 (+14.0) | 59.2 (+11.9) |
-| AutomationBench (public) ‡ | **57.9** (AutomationBench-AA) | 50.8 (-7.1) | 51.2 (-6.7) | 50.5 (-7.4) | 51.5 (-6.4) | 49.0 (-8.9) | pending | pending | pending | pending |
+| AutomationBench (public) ‡ | **57.9** (AutomationBench-AA) | 50.8 (-7.1) | 51.2 (-6.7) | 50.5 (-7.4) | 51.5 (-6.4) | 49.0 (-8.9) | 51.3 (-6.6) | 50.3 (-7.6) | 51.5 (-6.4) | 52.2 (-5.7) |
 
 **Qwen's published figure**: Qwen4-35B-A3B's score in the benchmark chart of its model card (https://huggingface.co/Qwen/Qwen4-35B-A3B, snapshot `849378c8db0d`; the chart image https://qianwen-res.oss-cn-beijing.aliyuncs.com/qwen4-35ba3b/score.png, read 2026-12-06; the FP8 checkpoint's card embeds the same chart). The card states neither the precision of the evaluated checkpoint nor the harness, sampling or output budget behind the figures, and cites AutomationBench-AA from Artificial Analysis: these figures are Qwen's, not measurements of this study, and they are transcribed, not re-run. **stock, measured here**: the unmodified stock model under this study's own protocol -- the official FP8 checkpoint `Qwen/Qwen4-35B-A3B-FP8` (the baseline of the strict table below), or, flagged `BF16 run`, the BF16 snapshot while the FP8 pass's run of a benchmark is still in progress; both snapshots: GPQA Diamond 82.3 BF16 / 82.8 FP8; HealthBench Professional 61.3 BF16 / 61.2 FP8; AutomationBench 53.0 BF16 / 50.8 FP8 (BF16 / FP8); in parentheses its difference to Qwen's figure. The gap between a published figure and the stock measured here is the difference between the two protocols, not a property of the adapters: GPQA is published as "GPQA" and run here as GPQA Diamond (198 questions, thinking xhigh, 32,768-token cap, the final answer read by DeepSeek V4.1 Flash (1017)); HealthBench Professional is the public set (525 conversations) graded here by DeepSeek V4.1 Flash (1017) on the simple-evals rubric template, thinking high, 16,384-token cap (under the official judge model, GPT-5.4 low -- this study's second grader on the same public template -- the stock model scores 60.5 BF16 / 59.8 FP8); AutomationBench-AA is Artificial Analysis's private variant, this study ran the public set (600 tasks in 6 domains, `api` toolset, step cap 50). **The adapter columns** are the full-protocol scores of this study's adapters (pinned grader) served in BF16 and in FP8 -- 2x / 3x: one adapter per depth, trained and served at that depth; + LoopCD: the same adapters with inference-time LoopCD-Hidden -- and in parentheses the difference to Qwen's published figure, the reference of this comparison (author's order of 2026-12-06 ≈ 11:05 UTC). That figure comes from Qwen's own harness, so every difference carries the protocol gap printed in the stock column; an adapter's own effect is its cell minus the stock cell. `*`: regex-read score, the LLM read is pending; `⚠`: partial run; `pending`: not run or not graded yet. The nine benchmarks of the card's chart that this study did not run are listed with their published figures under "Benchmarks deliberately not run". The chart `chart.png` draws this table (one panel per serving precision of the adapters; the dashed bar is Qwen's figure, the reference; the difference above every other bar, the stock's included, is to that figure).
 
@@ -466,7 +466,7 @@ The post this ablation answers (Rapid-MLX, 2026-12-04) attributes Qwen4-35B-A3B'
 
 | arm | label | arm option | what it ablates | ple recorded | qsa_budget recorded (engine context) | engine evidence (plugin / readback lines in the step logs) | summaries found |
 | --- | --- | --- | --- | --- | --- | --- | ---: |
-| `abl_nople` | stock − PLE | `ple=off` | PLE n-gram table contribution knocked out (layer runs, output replaced by its input) | off | — | gpqa: PLE knocked out (plugin); hb: PLE knocked out (plugin); ref: PLE knocked out (plugin); ab (serve log): PLE knocked out (plugin) | 11 |
+| `abl_nople` | stock − PLE | `ple=off` | PLE n-gram table contribution knocked out (layer runs, output replaced by its input) | off | — | gpqa: PLE knocked out (plugin); hb: PLE knocked out (plugin); ref: PLE knocked out (plugin); ab (serve log): PLE knocked out (plugin) | 12 |
 | `abl_qsa8k` | stock, QSA budget 8,192 | `qsa_budget=8192` | QSA indexer budget 2,048 → 8,192 tokens (the largest the shipped top-k kernels support; dense up to 8,192 tokens, 4× beyond; indexer kept) | on | 8192 (ctx 24576); 8192 (ctx 40960); 8192 (ctx 65536); 8192 (ctx 69632) | gpqa: QSA budget 8192 (plugin), budget 8192 DOES NOT cover max_model_len 40960; hb: QSA budget 8192 (plugin), budget 8192 DOES NOT cover max_model_len 24576; ref: QSA budget 8192 (plugin), budget 8192 DOES NOT cover max_model_len 69632; ab (serve log): QSA budget 8192 (plugin) | 12 |
 
 The QSA arm's budget is 8,192 tokens in every engine: this vLLM build's top-k kernels support k = 512, 1,024 or 2,048 blocks of 4 tokens only (budgets 2,048 / 4,096 / 8,192), so a budget covering the 24,576–69,632-token contexts is not possible without new kernels; 2,048 is the checkpoint's own.
@@ -477,7 +477,7 @@ Accuracy / score (%), pinned grader where one is involved; flags as in the full-
 | --- | ---: | ---: | ---: | ---: | ---: |
 | GPQA Diamond | 82.3 | 22.2 | -60.1 | 83.8 | +1.5 |
 | HealthBench Professional † | 61.3 | 11.0 | -50.3 | 60.6 | -0.7 |
-| AutomationBench (public) ‡ | 53.0 | — | — | 51.5 | -1.5 |
+| AutomationBench (public) ‡ | 53.0 | 0.8 | -52.2 | 51.5 | -1.5 |
 | HumanEval+ (direct) | 78.7 | 16.5 | -62.2 | 78.0 | -0.6 |
 | MBPP+ (direct) | 77.8 | 13.2 | -64.5 | 77.8 | +0.0 |
 | HumanEval+ (think) | 78.7 | 20.7 | -57.9 | 79.3 | +0.6 |
@@ -494,7 +494,7 @@ Mean new tokens per item / answers cut by the length cap (AutomationBench: tasks
 | --- | ---: | ---: | ---: |
 | GPQA Diamond | 6,635 / 20 | 20,366 / 100 | 6,116 / 15 |
 | HealthBench Professional † | 4,283 / 5 | 12,550 / 333 | 4,283 / 7 |
-| AutomationBench (public) ‡ | 9,079 / 1 | — | 10,419 / 3 |
+| AutomationBench (public) ‡ | 9,079 / 1 | 12,415 / 0 | 10,419 / 3 |
 | HumanEval+ (direct) | 203 / 0 | 1,163 / 83 | 202 / 0 |
 | MBPP+ (direct) | 140 / 3 | 1,724 / 307 | 145 / 3 |
 | HumanEval+ (think) | 694 / 0 | 22,246 / 106 | 1,098 / 1 |
@@ -596,13 +596,13 @@ Author's instruction of 2026-12-05 (≈ 21:40 UTC): "Can you run everything in f
 | FP8 arm | label | BF16 arm | mode / passes / adapter recorded | switches recorded | base / model recorded | engine evidence (in-process check, serve log) | summaries FP8 / BF16 |
 | --- | --- | --- | --- | --- | --- | --- | ---: |
 | `stock_fp8` | stock (1x) | `stock` | stock/1/none | cd_omega=0, ple=on, qsa_budget=— | fp8 / FP8 snapshot | gpqa: base fp8 verified: quantization=fp8, FP8 snapshot; hb: base fp8 verified: quantization=fp8, FP8 snapshot; ref: base fp8 verified: quantization=fp8, FP8 snapshot; ab (serve log): server model = FP8 snapshot, server quantization=fp8 | 12 / 12 |
-| `loop_t2_fp8` | 2x | `loop_t2` | looped/2/ckpt_best_alesha_v3.safetensors | cd_omega=0, ple=on, qsa_budget=— | fp8 / FP8 snapshot | gpqa: base fp8 verified: quantization=fp8, FP8 snapshot; hb: base fp8 verified: quantization=fp8, FP8 snapshot; ref: base fp8 verified: quantization=fp8, FP8 snapshot; ab (serve log): server model = FP8 snapshot, server quantization=fp8 | 11 / 12 |
-| `loop_t3_fp8` | 3x | `loop_t3` | looped/3/ckpt_best_alesha_v3.safetensors | cd_omega=0, ple=on, qsa_budget=— | fp8 / FP8 snapshot | gpqa: base fp8 verified: quantization=fp8, FP8 snapshot; hb: base fp8 verified: quantization=fp8, FP8 snapshot; ref: base fp8 verified: quantization=fp8, FP8 snapshot; ab (serve log): server model = FP8 snapshot, server quantization=fp8 | 11 / 12 |
-| `glm_t2_fp8` | 2x GLM-style | `glm_t2` | looped/2/ckpt_best_alesha_v3.safetensors | cd_omega=0, ple=on, qsa_budget=— | fp8 / FP8 snapshot | gpqa: base fp8 verified: quantization=fp8, FP8 snapshot; hb: base fp8 verified: quantization=fp8, FP8 snapshot; ref: base fp8 verified: quantization=fp8, FP8 snapshot; ab (serve log): server model = FP8 snapshot, server quantization=fp8 | 11 / 12 |
-| `loopcd_t2_fp8` | 2x + LoopCD | `loopcd_t2` | looped/2/ckpt_best_alesha_v3.safetensors | cd_omega=0, ple=on, qsa_budget=—; cd_omega=0.2, ple=on, qsa_budget=— | fp8 / FP8 snapshot | gpqa: base fp8 verified: quantization=fp8, FP8 snapshot; hb: base fp8 verified: quantization=fp8, FP8 snapshot; ref: base fp8 verified: quantization=fp8, FP8 snapshot; ab (serve log): server model = FP8 snapshot, server quantization=fp8 | 11 / 12 |
-| `loopcd_t3_fp8` | 3x + LoopCD | `loopcd_t3` | looped/3/ckpt_best_alesha_v3.safetensors | cd_omega=0, ple=on, qsa_budget=—; cd_omega=0.15, ple=on, qsa_budget=— | fp8 / FP8 snapshot | gpqa: base fp8 verified: quantization=fp8, FP8 snapshot; hb: base fp8 verified: quantization=fp8, FP8 snapshot; ref: base fp8 verified: quantization=fp8, FP8 snapshot; ab (serve log): server model = FP8 snapshot, server quantization=fp8 | 11 / 12 |
-| `abl_nople_fp8` | stock − PLE | `abl_nople` | stock/1/none | cd_omega=0, ple=off, qsa_budget=— | fp8 / FP8 snapshot | gpqa: base fp8 verified: quantization=fp8, FP8 snapshot; hb: base fp8 verified: quantization=fp8, FP8 snapshot; ref: base fp8 verified: quantization=fp8, FP8 snapshot; ab (serve log): server model = FP8 snapshot, server quantization=fp8 | 2 / 11 |
-| `abl_qsa8k_fp8` | stock, QSA 8,192 | `abl_qsa8k` | stock/1/none | cd_omega=0, ple=on, qsa_budget=8192 | fp8 / FP8 snapshot | gpqa: base fp8 verified: quantization=fp8, FP8 snapshot; hb: base fp8 verified: quantization=fp8, FP8 snapshot; ref: base fp8 verified: quantization=fp8, FP8 snapshot; ab (serve log): server model = FP8 snapshot, server quantization=fp8 | 11 / 12 |
+| `loop_t2_fp8` | 2x | `loop_t2` | looped/2/ckpt_best_alesha_v3.safetensors | cd_omega=0, ple=on, qsa_budget=— | fp8 / FP8 snapshot | gpqa: base fp8 verified: quantization=fp8, FP8 snapshot; hb: base fp8 verified: quantization=fp8, FP8 snapshot; ref: base fp8 verified: quantization=fp8, FP8 snapshot; ab (serve log): server model = FP8 snapshot, server quantization=fp8 | 12 / 12 |
+| `loop_t3_fp8` | 3x | `loop_t3` | looped/3/ckpt_best_alesha_v3.safetensors | cd_omega=0, ple=on, qsa_budget=— | fp8 / FP8 snapshot | gpqa: base fp8 verified: quantization=fp8, FP8 snapshot; hb: base fp8 verified: quantization=fp8, FP8 snapshot; ref: base fp8 verified: quantization=fp8, FP8 snapshot; ab (serve log): server model = FP8 snapshot, server quantization=fp8 | 12 / 12 |
+| `glm_t2_fp8` | 2x GLM-style | `glm_t2` | looped/2/ckpt_best_alesha_v3.safetensors | cd_omega=0, ple=on, qsa_budget=— | fp8 / FP8 snapshot | gpqa: base fp8 verified: quantization=fp8, FP8 snapshot; hb: base fp8 verified: quantization=fp8, FP8 snapshot; ref: base fp8 verified: quantization=fp8, FP8 snapshot; ab (serve log): server model = FP8 snapshot, server quantization=fp8 | 12 / 12 |
+| `loopcd_t2_fp8` | 2x + LoopCD | `loopcd_t2` | looped/2/ckpt_best_alesha_v3.safetensors | cd_omega=0, ple=on, qsa_budget=—; cd_omega=0.2, ple=on, qsa_budget=— | fp8 / FP8 snapshot | gpqa: base fp8 verified: quantization=fp8, FP8 snapshot; hb: base fp8 verified: quantization=fp8, FP8 snapshot; ref: base fp8 verified: quantization=fp8, FP8 snapshot; ab (serve log): server model = FP8 snapshot, server quantization=fp8 | 12 / 12 |
+| `loopcd_t3_fp8` | 3x + LoopCD | `loopcd_t3` | looped/3/ckpt_best_alesha_v3.safetensors | cd_omega=0, ple=on, qsa_budget=—; cd_omega=0.15, ple=on, qsa_budget=— | fp8 / FP8 snapshot | gpqa: base fp8 verified: quantization=fp8, FP8 snapshot; hb: base fp8 verified: quantization=fp8, FP8 snapshot; ref: base fp8 verified: quantization=fp8, FP8 snapshot; ab (serve log): server model = FP8 snapshot, server quantization=fp8 | 12 / 12 |
+| `abl_nople_fp8` | stock − PLE | `abl_nople` | stock/1/none | cd_omega=0, ple=off, qsa_budget=— | fp8 / FP8 snapshot | gpqa: base fp8 verified: quantization=fp8, FP8 snapshot; hb: base fp8 verified: quantization=fp8, FP8 snapshot; ref: base fp8 verified: quantization=fp8, FP8 snapshot; ab (serve log): server model = FP8 snapshot, server quantization=fp8 | 12 / 12 |
+| `abl_qsa8k_fp8` | stock, QSA 8,192 | `abl_qsa8k` | stock/1/none | cd_omega=0, ple=on, qsa_budget=8192 | fp8 / FP8 snapshot | gpqa: base fp8 verified: quantization=fp8, FP8 snapshot; hb: base fp8 verified: quantization=fp8, FP8 snapshot; ref: base fp8 verified: quantization=fp8, FP8 snapshot; ab (serve log): server model = FP8 snapshot, server quantization=fp8 | 12 / 12 |
 
 Accuracy / score (%), pinned grader where one is involved, each arm on the BF16 snapshot and on the FP8 checkpoint; flags as in the full-protocol table.
 
@@ -612,7 +612,7 @@ Main arms:
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
 | GPQA Diamond | 82.3 | 82.8 | +0.5 | 84.3 | 84.3 | +0.0 | 85.3 | 83.3 | -2.0 |
 | HealthBench Professional † | 61.3 | 61.2 | -0.1 | 61.4 | 60.7 | -0.7 | 62.3 | 63.0 | +0.7 |
-| AutomationBench (public) ‡ | 53.0 | 50.8 | -2.2 | 51.2 | — | — | 50.5 | — | — |
+| AutomationBench (public) ‡ | 53.0 | 50.8 | -2.2 | 51.2 | 51.3 | +0.2 | 50.5 | 50.3 | -0.2 |
 | HumanEval+ (direct) | 78.7 | 79.9 | +1.2 | 78.0 | 76.8 | -1.2 | 77.4 | 78.7 | +1.2 |
 | MBPP+ (direct) | 77.8 | 77.8 | +0.0 | 76.7 | 76.5 | -0.3 | 77.2 | 78.6 | +1.3 |
 | HumanEval+ (think) | 78.7 | 81.1 | +2.4 | 78.7 | 78.7 | +0.0 | 80.5 | 76.8 | -3.7 |
@@ -629,7 +629,7 @@ GLM-style and LoopCD arms:
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
 | GPQA Diamond | 81.8 | 84.8 | +3.0 | 83.8 | 84.8 | +1.0 | 84.3 | 80.8 | -3.5 |
 | HealthBench Professional † | 61.3 | 61.8 | +0.5 | 61.3 | 61.4 | +0.1 | 60.8 | 59.2 | -1.5 |
-| AutomationBench (public) ‡ | 50.8 | — | — | 51.5 | — | — | 49.0 | — | — |
+| AutomationBench (public) ‡ | 50.8 | 52.5 | +1.7 | 51.5 | 51.5 | +0.0 | 49.0 | 52.2 | +3.2 |
 | HumanEval+ (direct) | 77.4 | 78.0 | +0.6 | 78.0 | 78.0 | +0.0 | 77.4 | 78.7 | +1.2 |
 | MBPP+ (direct) | 77.0 | 77.0 | +0.0 | 77.5 | 77.5 | +0.0 | 76.5 | 78.3 | +1.9 |
 | HumanEval+ (think) | 78.7 | 76.8 | -1.8 | 75.6 | 75.6 | +0.0 | 78.0 | 76.2 | -1.8 |
@@ -644,20 +644,20 @@ Rapid-MLX lesions:
 
 | benchmark | stock − PLE BF16 | stock − PLE FP8 | Δ FP8−BF16 | stock, QSA 8,192 BF16 | stock, QSA 8,192 FP8 | Δ FP8−BF16 |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: |
-| GPQA Diamond | 22.2 | 30.3 (regex) | +8.1 | 83.8 | 82.3 | -1.5 |
+| GPQA Diamond | 22.2 | 22.7 | +0.5 | 83.8 | 82.3 | -1.5 |
 | HealthBench Professional † | 11.0 | 9.2 | -1.8 | 60.6 | 61.9 | +1.3 |
-| AutomationBench (public) ‡ | — | — | — | 51.5 | — | — |
-| HumanEval+ (direct) | 16.5 | — | — | 78.0 | 79.9 | +1.8 |
-| MBPP+ (direct) | 13.2 | — | — | 77.8 | 77.8 | +0.0 |
-| HumanEval+ (think) | 20.7 | — | — | 79.3 | 80.5 | +1.2 |
-| MBPP+ (think) | 18.2 | — | — | 81.2 | 82.0 | +0.8 |
-| HumanEvalFix (think) | 44.5 | — | — | 96.3 | 97.6 | +1.2 |
-| MMLU-Pro (500) | 29.4 | — | — | 80.2 | 80.6 | +0.4 |
-| LiveCodeBench v6 | 8.0 | — | — | 64.0 | 61.7 | -2.3 |
-| AIME 2024 | 43.3 | — | — | 93.3 | 93.3 | +0.0 |
-| AIME 2025 | 36.7 | — | — | 96.7 | 96.7 | +0.0 |
+| AutomationBench (public) ‡ | 0.8 | 0.5 | -0.3 | 51.5 | 52.5 | +1.0 |
+| HumanEval+ (direct) | 16.5 | 15.8 | -0.6 | 78.0 | 79.9 | +1.8 |
+| MBPP+ (direct) | 13.2 | 12.4 | -0.8 | 77.8 | 77.8 | +0.0 |
+| HumanEval+ (think) | 20.7 | 20.1 | -0.6 | 79.3 | 80.5 | +1.2 |
+| MBPP+ (think) | 18.2 | 19.8 | +1.6 | 81.2 | 82.0 | +0.8 |
+| HumanEvalFix (think) | 44.5 | 37.2 | -7.3 | 96.3 | 97.6 | +1.2 |
+| MMLU-Pro (500) | 29.4 | 30.0 | +0.6 | 80.2 | 80.6 | +0.4 |
+| LiveCodeBench v6 | 8.0 | 8.6 | +0.6 | 64.0 | 61.7 | -2.3 |
+| AIME 2024 | 43.3 | 30.0 | -13.3 | 93.3 | 93.3 | +0.0 |
+| AIME 2025 | 36.7 | 30.0 | -6.7 | 96.7 | 96.7 | +0.0 |
 
-Mean Δ FP8−BF16 per arm (percentage points, benchmarks with both runs): stock (1x): +0.46 over 12 benchmarks (range -2.2 … +2.4); 2x: -0.42 over 11 benchmarks (range -3.3 … +3.3); 3x: -0.14 over 11 benchmarks (range -3.7 … +2.3); 2x GLM-style: -0.09 over 11 benchmarks (range -6.7 … +3.0); 2x + LoopCD: +1.43 over 11 benchmarks (range -3.3 … +9.2); 3x + LoopCD: -0.92 over 11 benchmarks (range -6.7 … +6.7); stock − PLE: +3.14 over 2 benchmarks (range -1.8 … +8.1); stock, QSA 8,192: +0.27 over 11 benchmarks (range -2.3 … +1.8).
+Mean Δ FP8−BF16 per arm (percentage points, benchmarks with both runs): stock (1x): +0.46 over 12 benchmarks (range -2.2 … +2.4); 2x: -0.37 over 12 benchmarks (range -3.3 … +3.3); 3x: -0.14 over 12 benchmarks (range -3.7 … +2.3); 2x GLM-style: +0.06 over 12 benchmarks (range -6.7 … +3.0); 2x + LoopCD: +1.31 over 12 benchmarks (range -3.3 … +9.2); 3x + LoopCD: -0.58 over 12 benchmarks (range -6.7 … +6.7); stock − PLE: -2.35 over 12 benchmarks (range -13.3 … +1.6); stock, QSA 8,192: +0.33 over 12 benchmarks (range -2.3 … +1.8).
 
 
 The question the pass answers for the adapters -- does each arm's gain over stock hold when both are served in FP8 (percentage points, each base's own stock as the reference):
@@ -666,7 +666,7 @@ The question the pass answers for the adapters -- does each arm's gain over stoc
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
 | GPQA Diamond | +2.0 | +1.5 | +3.0 | +0.5 | -0.5 | +2.0 | +1.5 | +2.0 | +2.0 | -2.0 |
 | HealthBench Professional † | +0.1 | -0.5 | +1.0 | +1.9 | -0.0 | +0.6 | +0.0 | +0.2 | -0.5 | -1.9 |
-| AutomationBench (public) ‡ | -1.8 | — | -2.5 | — | -2.2 | — | -1.5 | — | -4.0 | — |
+| AutomationBench (public) ‡ | -1.8 | +0.5 | -2.5 | -0.5 | -2.2 | +1.7 | -1.5 | +0.7 | -4.0 | +1.3 |
 | HumanEval+ (direct) | -0.6 | -3.0 | -1.2 | -1.2 | -1.2 | -1.8 | -0.6 | -1.8 | -1.2 | -1.2 |
 | MBPP+ (direct) | -1.1 | -1.3 | -0.5 | +0.8 | -0.8 | -0.8 | -0.3 | -0.3 | -1.3 | +0.5 |
 | HumanEval+ (think) | +0.0 | -2.4 | +1.8 | -4.3 | +0.0 | -4.3 | -3.0 | -5.5 | -0.6 | -4.9 |
@@ -683,7 +683,7 @@ Mean new tokens per item / answers cut by the length cap (AutomationBench: tasks
 | --- | ---: | ---: | ---: | ---: | ---: | ---: |
 | GPQA Diamond | 6,635 / 20 | 6,387 / 18 | 6,009 / 16 | 5,669 / 13 | 6,462 / 16 | 5,325 / 13 |
 | HealthBench Professional † | 4,283 / 5 | 4,296 / 4 | 4,162 / 4 | 4,134 / 8 | 4,180 / 2 | 4,146 / 6 |
-| AutomationBench (public) ‡ | 9,079 / 1 | 9,007 / 2 | 9,038 / 2 | — | 8,934 / 1 | — |
+| AutomationBench (public) ‡ | 9,079 / 1 | 9,007 / 2 | 9,038 / 2 | 9,118 / 2 | 8,934 / 1 | 9,206 / 0 |
 | HumanEval+ (direct) | 203 / 0 | 205 / 0 | 208 / 0 | 203 / 0 | 208 / 0 | 206 / 0 |
 | MBPP+ (direct) | 140 / 3 | 144 / 3 | 133 / 2 | 129 / 4 | 138 / 3 | 128 / 2 |
 | HumanEval+ (think) | 694 / 0 | 862 / 0 | 600 / 0 | 814 / 0 | 820 / 0 | 593 / 0 |
@@ -704,7 +704,7 @@ HealthBench Professional (%) under both graders, BF16 → FP8:
 | 2x GLM-style | 61.3 | 61.8 | +0.5 | 60.6 | 61.5 | +1.0 |
 | 2x + LoopCD | 61.3 | 61.4 | +0.1 | 60.8 | 60.0 | -0.8 |
 | 3x + LoopCD | 60.8 | 59.2 | -1.5 | 59.8 | 59.3 | -0.4 |
-| stock − PLE | 11.0 | 9.2 | -1.8 | 11.4 | — | — |
+| stock − PLE | 11.0 | 9.2 | -1.8 | 11.4 | 9.6 | -1.8 |
 | stock, QSA 8,192 | 60.6 | 61.9 | +1.3 | 60.7 | 60.3 | -0.3 |
 
 Final-answer extraction for the FP8 arms (accuracy %, both readers and the regex scorer):
@@ -717,7 +717,7 @@ Final-answer extraction for the FP8 arms (accuracy %, both readers and the regex
 | gpqa_diamond | 2x GLM-style | 84.8 | 84.8 | 87.4 | 191/198 |
 | gpqa_diamond | 2x + LoopCD | 84.8 | 84.8 | 88.9 | 190/198 |
 | gpqa_diamond | 3x + LoopCD | 80.8 | 80.8 | 83.3 | 193/198 |
-| gpqa_diamond | stock − PLE | — | — | 30.3 | — |
+| gpqa_diamond | stock − PLE | 22.7 | 22.7 | 30.3 | 183/198 |
 | gpqa_diamond | stock, QSA 8,192 | 82.3 | 82.3 | 85.9 | 191/198 |
 | mmlu_pro_500 | stock (1x) | 83.0 | 83.0 | 83.6 | 497/500 |
 | mmlu_pro_500 | 2x | 81.6 | 81.6 | 82.2 | 497/500 |
@@ -725,6 +725,7 @@ Final-answer extraction for the FP8 arms (accuracy %, both readers and the regex
 | mmlu_pro_500 | 2x GLM-style | 82.6 | 82.6 | 82.6 | 500/500 |
 | mmlu_pro_500 | 2x + LoopCD | 82.0 | 82.0 | 82.6 | 497/500 |
 | mmlu_pro_500 | 3x + LoopCD | 81.4 | 81.4 | 81.6 | 499/500 |
+| mmlu_pro_500 | stock − PLE | 30.0 | 29.8 | 33.8 | 477/500 |
 | mmlu_pro_500 | stock, QSA 8,192 | 80.6 | 80.6 | 81.2 | 497/500 |
 | aime_2024_official | stock (1x) | 93.3 | 93.3 | 93.3 | 30/30 |
 | aime_2024_official | 2x | 93.3 | 93.3 | 93.3 | 30/30 |
@@ -732,6 +733,7 @@ Final-answer extraction for the FP8 arms (accuracy %, both readers and the regex
 | aime_2024_official | 2x GLM-style | 93.3 | 93.3 | 96.7 | 29/30 |
 | aime_2024_official | 2x + LoopCD | 96.7 | 96.7 | 96.7 | 30/30 |
 | aime_2024_official | 3x + LoopCD | 90.0 | 90.0 | 90.0 | 30/30 |
+| aime_2024_official | stock − PLE | 30.0 | 30.0 | 33.3 | 29/30 |
 | aime_2024_official | stock, QSA 8,192 | 93.3 | 93.3 | 93.3 | 30/30 |
 | aime_2025_official | stock (1x) | 96.7 | 96.7 | 96.7 | 30/30 |
 | aime_2025_official | 2x | 93.3 | 93.3 | 93.3 | 30/30 |
@@ -739,6 +741,7 @@ Final-answer extraction for the FP8 arms (accuracy %, both readers and the regex
 | aime_2025_official | 2x GLM-style | 86.7 | 86.7 | 90.0 | 29/30 |
 | aime_2025_official | 2x + LoopCD | 93.3 | 93.3 | 93.3 | 30/30 |
 | aime_2025_official | 3x + LoopCD | 100.0 | 100.0 | 100.0 | 30/30 |
+| aime_2025_official | stock − PLE | 30.0 | 30.0 | 30.0 | 30/30 |
 | aime_2025_official | stock, QSA 8,192 | 96.7 | 96.7 | 96.7 | 30/30 |
 
 ### Parity under FP8: the BF16-trained adapters on FP8 weights
@@ -840,15 +843,6 @@ Share of GPU kernel time by component (%, torch-profiler CUDA kernel durations o
 
 Largest unattributed kernels per row: `stock_fp8`: `void per_token_group_quant_8bit_register_kernel<c1` 1.81%; `_silu_mul_quant_fp8_packed_kernel` 1.16%; `void vllm::act_and_mul_kernel<c10::BFloat16, __nv_` 0.68% · `abl_nople_fp8`: `void per_token_group_quant_8bit_register_kernel<c1` 1.8%; `_silu_mul_quant_fp8_packed_kernel` 1.16%; `void vllm::act_and_mul_kernel<c10::BFloat16, __nv_` 0.69% · `abl_qsa8k_fp8`: `void per_token_group_quant_8bit_register_kernel<c1` 1.81%; `_silu_mul_quant_fp8_packed_kernel` 1.17%; `void vllm::act_and_mul_kernel<c10::BFloat16, __nv_` 0.67% · `loop_t2_fp8`: `void per_token_group_quant_8bit_register_kernel<c1` 1.65%; `_silu_mul_quant_fp8_packed_kernel` 1.1%; `void vllm::act_and_mul_kernel<c10::BFloat16, __nv_` 0.73% · `loop_t3_fp8`: `void per_token_group_quant_8bit_register_kernel<c1` 1.6%; `_silu_mul_quant_fp8_packed_kernel` 1.09%; `void vllm::act_and_mul_kernel<c10::BFloat16, __nv_` 0.75% · `glm_t2_fp8`: `void per_token_group_quant_8bit_register_kernel<c1` 1.68%; `_silu_mul_quant_fp8_packed_kernel` 1.13%; `void vllm::act_and_mul_kernel<c10::BFloat16, __nv_` 0.74% · `stock_mtp1_fp8`: `void per_token_group_quant_8bit_register_kernel<c1` 1.36%; `_silu_mul_quant_fp8_packed_kernel` 1.23%; `void vllm::act_and_mul_kernel<c10::BFloat16, __nv_` 0.56%
 
-
-### FP8 pass completeness and protocol checks
-
-* `gpqa_diamond` / `abl_nople_fp8`: **regex score only** -- the LLM-read grade (`gpqa_diamond_abl_nople_fp8.llm_summary.json`) is missing
-* second grader (GPT-5.4 (low)): HealthBench summary for `abl_nople_fp8` missing (`/dev/shm/bench/adapter_study/healthbench_gpt54low/healthbench_pro_abl_nople_fp8.summary.json`)
-* second grader (GPT-5.4 (low)): `gpqa_diamond` / `abl_nople_fp8` extraction summary missing (`/dev/shm/bench/adapter_study/abl_nople_fp8/gpqa_diamond_gpt54low/gpqa_diamond_abl_nople_fp8.llm_summary.json`)
-* second grader (GPT-5.4 (low)): `mmlu_pro_500` / `abl_nople_fp8` extraction summary missing (`/dev/shm/bench/adapter_study/abl_nople_fp8/ref_suites_gpt54low/mmlu_pro_500_abl_nople_fp8.llm_summary.json`)
-* second grader (GPT-5.4 (low)): `aime_2024_official` / `abl_nople_fp8` extraction summary missing (`/dev/shm/bench/adapter_study/abl_nople_fp8/ref_suites_gpt54low/aime_2024_official_abl_nople_fp8.llm_summary.json`)
-* second grader (GPT-5.4 (low)): `aime_2025_official` / `abl_nople_fp8` extraction summary missing (`/dev/shm/bench/adapter_study/abl_nople_fp8/ref_suites_gpt54low/aime_2025_official_abl_nople_fp8.llm_summary.json`)
 
 ## Strict scoring: every reference-suite output under a 32,768-token budget, stop-only, and the two fixed LiveCodeBench subsets
 

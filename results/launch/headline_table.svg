@@ -79,10 +79,14 @@
 <text x="691.4" y="233.0" text-anchor="middle" font-family="'Figtree', 'Ubuntu Sans', 'DejaVu Sans', Arial, sans-serif" font-size="10" font-weight="600" fill="#d13b2b">-6.4</text>
 <text x="784.6" y="222.0" text-anchor="middle" font-family="'Figtree', 'Ubuntu Sans', 'DejaVu Sans', Arial, sans-serif" font-size="13.5" font-weight="700" fill="#b0750a">49.0</text>
 <text x="784.6" y="233.0" text-anchor="middle" font-family="'Figtree', 'Ubuntu Sans', 'DejaVu Sans', Arial, sans-serif" font-size="10" font-weight="600" fill="#d13b2b">-8.9</text>
-<text x="877.8" y="222.0" text-anchor="middle" font-family="'Figtree', 'Ubuntu Sans', 'DejaVu Sans', Arial, sans-serif" font-size="11.5" font-weight="400" fill="#9a9a9a">pending</text>
-<text x="971.0" y="222.0" text-anchor="middle" font-family="'Figtree', 'Ubuntu Sans', 'DejaVu Sans', Arial, sans-serif" font-size="11.5" font-weight="400" fill="#9a9a9a">pending</text>
-<text x="1064.2" y="222.0" text-anchor="middle" font-family="'Figtree', 'Ubuntu Sans', 'DejaVu Sans', Arial, sans-serif" font-size="11.5" font-weight="400" fill="#9a9a9a">pending</text>
-<text x="1157.4" y="222.0" text-anchor="middle" font-family="'Figtree', 'Ubuntu Sans', 'DejaVu Sans', Arial, sans-serif" font-size="11.5" font-weight="400" fill="#9a9a9a">pending</text>
+<text x="877.8" y="222.0" text-anchor="middle" font-family="'Figtree', 'Ubuntu Sans', 'DejaVu Sans', Arial, sans-serif" font-size="13.5" font-weight="700" fill="#cb3208">51.3</text>
+<text x="877.8" y="233.0" text-anchor="middle" font-family="'Figtree', 'Ubuntu Sans', 'DejaVu Sans', Arial, sans-serif" font-size="10" font-weight="600" fill="#d13b2b">-6.6</text>
+<text x="971.0" y="222.0" text-anchor="middle" font-family="'Figtree', 'Ubuntu Sans', 'DejaVu Sans', Arial, sans-serif" font-size="13.5" font-weight="700" fill="#b0750a">50.3</text>
+<text x="971.0" y="233.0" text-anchor="middle" font-family="'Figtree', 'Ubuntu Sans', 'DejaVu Sans', Arial, sans-serif" font-size="10" font-weight="600" fill="#d13b2b">-7.6</text>
+<text x="1064.2" y="222.0" text-anchor="middle" font-family="'Figtree', 'Ubuntu Sans', 'DejaVu Sans', Arial, sans-serif" font-size="13.5" font-weight="700" fill="#cb3208">51.5</text>
+<text x="1064.2" y="233.0" text-anchor="middle" font-family="'Figtree', 'Ubuntu Sans', 'DejaVu Sans', Arial, sans-serif" font-size="10" font-weight="600" fill="#d13b2b">-6.4</text>
+<text x="1157.4" y="222.0" text-anchor="middle" font-family="'Figtree', 'Ubuntu Sans', 'DejaVu Sans', Arial, sans-serif" font-size="13.5" font-weight="700" fill="#b0750a">52.2</text>
+<text x="1157.4" y="233.0" text-anchor="middle" font-family="'Figtree', 'Ubuntu Sans', 'DejaVu Sans', Arial, sans-serif" font-size="10" font-weight="600" fill="#d13b2b">-5.7</text>
 <text x="36" y="276.0" font-family="'Figtree', 'Ubuntu Sans', 'DejaVu Sans', Arial, sans-serif" font-size="12" fill="#9a9a9a">Qwen&#x27;s published figure: Qwen4-35B-A3B&#x27;s score in its model card&#x27;s benchmark chart (read 2026-12-06; Qwen&#x27;s own harness, precision and budget not stated; AutomationBench-AA cited from</text>
 <text x="36" y="292.0" font-family="'Figtree', 'Ubuntu Sans', 'DejaVu Sans', Arial, sans-serif" font-size="12" fill="#9a9a9a">Artificial Analysis) -- transcribed, not re-run. Stock, measured here: the unmodified official FP8 checkpoint under this study&#x27;s protocol (the BF16 run, flagged, while a benchmark&#x27;s FP8 run</text>
 <text x="36" y="308.0" font-family="'Figtree', 'Ubuntu Sans', 'DejaVu Sans', Arial, sans-serif" font-size="12" fill="#9a9a9a">is still in progress); both snapshots: GPQA Diamond 82.3 BF16 / 82.8 FP8; HealthBench Professional 61.3 BF16 / 61.2 FP8; AutomationBench 53.0 BF16 / 50.8 FP8 (BF16 / FP8). Small print under</text>

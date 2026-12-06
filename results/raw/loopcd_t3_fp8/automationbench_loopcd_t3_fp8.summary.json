@@ -1,0 +1,78 @@
+{
+ "suite": "automationbench_public",
+ "arm": "loopcd_t3_fp8",
+ "mode": "looped",
+ "passes": 3,
+ "ckpt": "/dev/shm/runs/adapter_study/loop_t3/ckpt_best_alesha_v3.safetensors",
+ "cd_omega": 0.15,
+ "cd_ref": "first",
+ "ple": "on",
+ "qsa_budget": null,
+ "max_model_len": 65536,
+ "base": "fp8",
+ "model": "/dev/shm/hf/hub/models--Qwen--Qwen4-35B-A3B-FP8/snapshots/4d35041fcd017a5608bd83bb65388757919d029c",
+ "n": 600,
+ "passed": 313,
+ "acc_pct": 52.17,
+ "avg_score_pct": 83.59,
+ "by_domain": {
+  "finance": {
+   "n": 100,
+   "passed": 57,
+   "acc_pct": 57.0
+  },
+  "hr": {
+   "n": 100,
+   "passed": 59,
+   "acc_pct": 59.0
+  },
+  "marketing": {
+   "n": 100,
+   "passed": 57,
+   "acc_pct": 57.0
+  },
+  "operations": {
+   "n": 100,
+   "passed": 60,
+   "acc_pct": 60.0
+  },
+  "sales": {
+   "n": 100,
+   "passed": 43,
+   "acc_pct": 43.0
+  },
+  "support": {
+   "n": 100,
+   "passed": 37,
+   "acc_pct": 37.0
+  }
+ },
+ "aborted": 1,
+ "tasks_with_errors": 0,
+ "tasks_with_empty_responses": 0,
+ "tasks_with_zero_output": 0,
+ "mean_tokens": 9194.5,
+ "total_output_tokens": 5516693,
+ "mean_steps": 15.26,
+ "hit_step_cap": 0,
+ "total_tool_calls": 17563,
+ "in_world_openai": "real OPENAI_API_KEY from .env for the in-world ChatGPT / Salesforce-LLM tools (upstream default); agent client uses a placeholder via --api-key-var AB_MODEL_API_KEY",
+ "in_world_openai_calls": 22,
+ "in_world_openai_key_errors": 0,
+ "reasoning_effort": "xhigh",
+ "max_steps": 50,
+ "toolset": "api",
+ "max_concurrent": 24,
+ "domains": [
+  "sales",
+  "marketing",
+  "operations",
+  "support",
+  "finance",
+  "hr"
+ ],
+ "duration_seconds": 25790.398718118668,
+ "harness": "UpstageShareSpace/AutomationBench @ 4a8e106 (benchmark_version 1.0.6)",
+ "protocol": "public Zapier set, 6 domains x 100 tasks, simulated in-process tool world, OpenAI chat-completions API with function calling; sampling = model generation_config (temp 1.0 / top_p 0.95 / top_k 20); NOT comparable with the AutomationBench-AA private variant on the published chart; the in-world ChatGPT / Salesforce-LLM tools are described by the in_world_openai field",
+ "export": "/dev/shm/bench/adapter_study/loopcd_t3_fp8/automationbench/automationbench_loopcd_t3_fp8.json"
+}

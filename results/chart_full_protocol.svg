@@ -251,5 +251,5 @@
   <text x="38" y="977" font-family="'Figtree', 'Ubuntu Sans', 'DejaVu Sans', Arial, sans-serif" font-size="11.5" fill="#9a9a9a">† HealthBench: non-official grader (DeepSeek V4.1 Flash) · ‡ AutomationBench: public Zapier set, not AutomationBench-AA · pending: the cell is not measured yet (its sweep or its grading still runs) · * after a value:</text>
   <text x="38" y="994" font-family="'Figtree', 'Ubuntu Sans', 'DejaVu Sans', Arial, sans-serif" font-size="11.5" fill="#9a9a9a">regex-read score, the LLM read of that arm&#x27;s answers is still pending · ⚠ after a value: partial run.</text>
   <text x="38" y="1020" font-family="'Figtree', 'Ubuntu Sans', 'DejaVu Sans', Arial, sans-serif" font-size="11.5" fill="#9a9a9a">Looped Qwen4-35B-A3B · open-channel loop adapters · huggingface.co/Msip/Looped-Qwen4-35B-A3B</text>
-  <text x="1362" y="1020" text-anchor="end" font-family="'Figtree', 'Ubuntu Sans', 'DejaVu Sans', Arial, sans-serif" font-size="11.5" fill="#9a9a9a">results/RESULTS.md · commit 149c24b</text>
+  <text x="1362" y="1020" text-anchor="end" font-family="'Figtree', 'Ubuntu Sans', 'DejaVu Sans', Arial, sans-serif" font-size="11.5" fill="#9a9a9a">results/RESULTS.md · commit 70c225d</text>
 </svg>

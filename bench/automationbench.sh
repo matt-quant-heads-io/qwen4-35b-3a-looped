@@ -139,9 +139,23 @@ n = len(tasks)
 run_meta = json.load(open(run_meta_path)) if os.path.isfile(run_meta_path) else {}
 cd_omega = float(run_meta.get("cd_omega", 0.0) or 0.0)          # LoopCD-Hidden weight the server ran with (0.0 = off)
 cd_ref = (run_meta.get("cd_ref") or None) if cd_omega > 0.0 else None
-# A run whose model side failed still exports with rc=0 (such tasks only show as zero output tokens, score 0),
-# so refuse to summarise an incomplete or failure-ridden export instead of publishing it as a result.
+# A run whose model side failed still exports with rc=0 (such tasks show no assistant message at all, score 0),
+# so refuse to summarise an incomplete or failure-ridden export instead of publishing it as a result.  The harness
+# also logs output_tokens 0 for a task whose single call was cut by the length cap inside its reasoning (no content,
+# no tool call: the PLE-knockout arms do this on 90-110 tasks); that is the model's own failure, not the server's,
+# so the guard counts tasks without ANY model output and both counts are recorded.
 zero_out = sum(1 for t in tasks if int(t.get("output_tokens", 0) or 0) == 0)
+
+
+def model_output(t):
+    """True when the model produced anything for the task: content, reasoning or a tool call."""
+    for m in t.get("messages") or []:
+        if isinstance(m, dict) and m.get("role") == "assistant" and (m.get("content") or m.get("reasoning_content") or m.get("tool_calls")):
+            return True
+    return False
+
+
+no_output = sum(1 for t in tasks if not model_output(t))
 # In-world OpenAI usage: api_fetch calls the agent made to api.openai.com (the harness's ChatGPT tool) and tool results
 # carrying an OpenAI authentication error. A run with a placeholder key shows 401s here; one with the real key must show 0.
 import re
@@ -169,7 +183,7 @@ want = int(run_meta.get("limit", limit) or 0) or 600          # the public set: 
 problems = []
 if n != want: problems.append(f"{n} tasks exported, expected {want}")
 if int(summ.get("total_tasks", n) or n) != n: problems.append("summary.total_tasks != len(tasks)")
-if zero_out > max(1, n // 33): problems.append(f"{zero_out} tasks produced no output tokens (model-side failures)")
+if no_output > max(1, n // 33): problems.append(f"{no_output} tasks got no model output at all (model-side failures)")
 if key_errors and in_world.startswith("real"): problems.append(f"{key_errors} in-world OpenAI key errors although the real key was configured")
 if problems and allow_incomplete != "1":
     sys.exit("[automationbench] REFUSING to write a summary: " + "; ".join(problems) + " (AB_ALLOW_INCOMPLETE=1 overrides)")
@@ -200,7 +214,8 @@ summary = {
     "aborted": len(summ.get("aborted_tasks", []) or []),
     "tasks_with_errors": int(summ.get("tasks_with_errors", 0) or 0),
     "tasks_with_empty_responses": int(summ.get("tasks_with_empty_responses", 0) or 0),
-    "tasks_with_zero_output": zero_out,
+    "tasks_with_zero_output": zero_out,              # the harness's count: output_tokens == 0 (includes a first call cut by the length cap inside its reasoning)
+    "tasks_without_model_output": no_output,         # no assistant content, reasoning or tool call at all (model-side failures)
     "mean_tokens": round(sum(out_tokens) / max(1, n), 1),
     "total_output_tokens": sum(out_tokens),
     "mean_steps": round(sum(steps) / max(1, n), 2),
@@ -225,7 +240,7 @@ summary = {
 json.dump(summary, open(out, "w"), indent=1)
 print(f"[automationbench] {tag}: {passed}/{n} = {summary['acc_pct']}% (aborted {summary['aborted']}, "
       f"errors {summary['tasks_with_errors']}, mean {summary['mean_tokens']} output tok/task, "
-      f"mean {summary['mean_steps']} steps, zero-output {zero_out})", flush=True)
+      f"mean {summary['mean_steps']} steps, zero-output {zero_out}, no model output {no_output})", flush=True)
 PY
 }
 

@@ -1,0 +1,28 @@
+{
+ "kind": "gpqa",
+ "rows": "/dev/shm/bench/adapter_study/abl_nople_fp8/gpqa_diamond/gpqa_diamond_abl_nople_fp8.jsonl",
+ "n": 198,
+ "llm_correct": 45,
+ "llm_acc_pct": 22.73,
+ "prog_correct": 60,
+ "prog_acc_pct": 30.3,
+ "agreement": 183,
+ "no_final_section": 79,
+ "llm_no_answer": 26,
+ "unparsed_or_failed_calls": 0,
+ "grader": {
+  "model": "deepseek/deepseek-v4.1-flash-1017",
+  "provider": "Google",
+  "effort": "max",
+  "role": "final-answer extraction only; gold comparison is exact match"
+ },
+ "api": {
+  "calls": 119,
+  "failed": 0,
+  "cost_usd": 0.0631,
+  "prompt_tokens": 169887,
+  "completion_tokens": 10099,
+  "reasoning_tokens": 7899
+ },
+ "finished_utc": "2026-12-06T15:54:56Z"
+}

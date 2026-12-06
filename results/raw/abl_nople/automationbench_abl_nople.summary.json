@@ -1,0 +1,79 @@
+{
+ "suite": "automationbench_public",
+ "arm": "abl_nople",
+ "mode": "stock",
+ "passes": 1,
+ "ckpt": "none",
+ "cd_omega": 0.0,
+ "cd_ref": null,
+ "ple": "off",
+ "qsa_budget": null,
+ "max_model_len": 65536,
+ "base": "bf16",
+ "model": null,
+ "n": 600,
+ "passed": 5,
+ "acc_pct": 0.83,
+ "avg_score_pct": 5.04,
+ "by_domain": {
+  "finance": {
+   "n": 100,
+   "passed": 1,
+   "acc_pct": 1.0
+  },
+  "hr": {
+   "n": 100,
+   "passed": 1,
+   "acc_pct": 1.0
+  },
+  "marketing": {
+   "n": 100,
+   "passed": 0,
+   "acc_pct": 0.0
+  },
+  "operations": {
+   "n": 100,
+   "passed": 2,
+   "acc_pct": 2.0
+  },
+  "sales": {
+   "n": 100,
+   "passed": 0,
+   "acc_pct": 0.0
+  },
+  "support": {
+   "n": 100,
+   "passed": 1,
+   "acc_pct": 1.0
+  }
+ },
+ "aborted": 0,
+ "tasks_with_errors": 0,
+ "tasks_with_empty_responses": 0,
+ "tasks_with_zero_output": 110,
+ "tasks_without_model_output": 0,
+ "mean_tokens": 12415.1,
+ "total_output_tokens": 7449039,
+ "mean_steps": 6.66,
+ "hit_step_cap": 3,
+ "total_tool_calls": 4150,
+ "in_world_openai": "real OPENAI_API_KEY from .env for the in-world ChatGPT / Salesforce-LLM tools (upstream default); agent client uses a placeholder via --api-key-var AB_MODEL_API_KEY",
+ "in_world_openai_calls": 9,
+ "in_world_openai_key_errors": 0,
+ "reasoning_effort": "xhigh",
+ "max_steps": 50,
+ "toolset": "api",
+ "max_concurrent": 24,
+ "domains": [
+  "sales",
+  "marketing",
+  "operations",
+  "support",
+  "finance",
+  "hr"
+ ],
+ "duration_seconds": 30274.00795173645,
+ "harness": "UpstageShareSpace/AutomationBench @ 4a8e106 (benchmark_version 1.0.6)",
+ "protocol": "public Zapier set, 6 domains x 100 tasks, simulated in-process tool world, OpenAI chat-completions API with function calling; sampling = model generation_config (temp 1.0 / top_p 0.95 / top_k 20); NOT comparable with the AutomationBench-AA private variant on the published chart; the in-world ChatGPT / Salesforce-LLM tools are described by the in_world_openai field",
+ "export": "/dev/shm/bench/adapter_study/abl_nople/automationbench/automationbench_abl_nople.json"
+}
