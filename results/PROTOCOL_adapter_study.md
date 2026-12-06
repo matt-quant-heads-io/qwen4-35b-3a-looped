@@ -500,22 +500,31 @@ timeouts (agent 5,400 s; verifier 1,800 s in a separate fresh container that app
 the task's tests); reward 1 / 0; a trial whose agent timed out or exited non-zero is still verified and graded; a
 trial that ended without a reward is an error, excluded from the mean and counted. `bench/deepswe.sh` writes
 `deepswe_<arm>.summary.json` (pass@1 over graded trials with a 95% Wilson interval, the per-task mean, agent timeouts,
-non-zero exits, errors, agent seconds, output tokens) and refuses an incomplete or error-ridden job (fewer than 113
-tasks, trials ≠ tasks × attempts, more than max(1, trials/33) errors) unless `DS_ALLOW_INCOMPLETE=1`. The server,
-tunnel and key handling are Terminal-Bench's; the throwaway key and the tunnel URL reach Pier only as `OPENAI_API_KEY`
-/ `OPENAI_BASE_URL` / `OPENAI_API_BASE` in its own environment (Pier passes them into the agent sandbox and
-allow-lists the tunnel's host in the sandbox's egress proxy; the tasks otherwise run without network), with the real
-keys removed. mini-swe-agent has no context summarisation: a trial whose conversation fills the 65,536-token window
-ends there (vLLM caps each later output at the remaining room, three consecutive format errors end the run with
-`RepeatedFormatError` and an empty submission, and the verifier grades the sandbox as it stands) -- one context per
-trial. Smoke (2026-12-06 20:17-20:33 UTC, `_ds_smoke`, excluded from the results): one task (`abs-module-cache-flags`)
-through Pier on Modal against the running stock FP8 server: the Responses route worked end to end (47 calls, reasoning
-on every turn), the agent filled the window after 44 steps and exited `RepeatedFormatError`, and the verifier graded
-it 0 (F2P 0/20, P2P 3/3). Qwen's 61.8 names no source and the model is not on the public leaderboard, so the protocol
-behind the published figure is unknown; `make_results.py` reads the suite `deepswe_1_1` as the fifth row of the
-comparison against Qwen's figures (marker ¶), its cells `pending` until each arm's summary exists. The ten published
-arms run DeepSWE on Modal in per-GPU chains (`scripts/study/modal_chain.sh`: a job starts once no launcher names the
-GPU, `nvidia-smi` lists no compute process on it and its memory reads below 2,048 MiB twice 20 s apart).
+non-zero exits, errors, agent seconds, output tokens, and -- read from each trial's mini-swe-agent trajectory, since
+Pier runs the agent through `tee` and an agent that died of an exception still exits 0 and is verified and graded 0 --
+how every run ended: submitted; at the window (`n_context_wall`, by kind: three consecutive responses cut by the
+window, a request the server rejected, or a prompt that fills the window exactly); a format-error exit away from the
+window; or an exception the protocol does not foresee, a connection error or a rate limit, counted apart) and refuses
+an incomplete or error-ridden job (fewer than 113 tasks, trials ≠ tasks × attempts, more than max(1, trials/33) errors
+or unforeseen exits) unless `DS_ALLOW_INCOMPLETE=1`; the exit accounting was added at 22:05 UTC on 2026-12-06 while
+the first jobs ran (their launchers hold the earlier script, so each finished job's summary is rebuilt with
+`--summary-only`). The first seven trials to finish (21:33-21:52 UTC, four arms) all ended at the window after 23-30
+steps and 13-20 min of agent time, peak context 61,376-63,947 tokens, with an empty submission and reward 0. The
+server, tunnel and key handling are Terminal-Bench's; the throwaway key and the tunnel URL reach Pier only as
+`OPENAI_API_KEY` / `OPENAI_BASE_URL` / `OPENAI_API_BASE` in its own environment (Pier passes them into the agent
+sandbox and allow-lists the tunnel's host in the sandbox's egress proxy; the tasks otherwise run without network),
+with the real keys removed. mini-swe-agent has no context summarisation: a trial whose conversation fills the
+65,536-token window ends there (vLLM caps each later output at the remaining room, three consecutive format errors end
+the run with `RepeatedFormatError` and an empty submission, and the verifier grades the sandbox as it stands) -- one
+context per trial. Smoke (2026-12-06 20:17-20:33 UTC, `_ds_smoke`, excluded from the results): one task
+(`abs-module-cache-flags`) through Pier on Modal against the running stock FP8 server: the Responses route worked end
+to end (47 calls, reasoning on every turn), the agent filled the window after 44 steps and exited
+`RepeatedFormatError`, and the verifier graded it 0 (F2P 0/20, P2P 3/3). Qwen's 61.8 names no source and the model is
+not on the public leaderboard, so the protocol behind the published figure is unknown; `make_results.py` reads the
+suite `deepswe_1_1` as the fifth row of the comparison against Qwen's figures (marker ¶), its cells `pending` until
+each arm's summary exists. The ten published arms run DeepSWE on Modal in per-GPU chains
+(`scripts/study/modal_chain.sh`: a job starts once no launcher names the GPU, `nvidia-smi` lists no compute process on
+it and its memory reads below 2,048 MiB twice 20 s apart).
 
 Grading — no verdict comes from Qwen4:
 

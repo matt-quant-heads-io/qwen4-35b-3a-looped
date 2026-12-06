@@ -2692,13 +2692,15 @@ def main() -> None:
         ag_ = [(a, summaries.get((suite, a))) for a in arms]
         if not any(s for _a, s in ag_):
             continue
-        rows = [[lab, str(s.get("n")), str(s.get("n_trials")), str(s.get("n_valid")), str(s.get("n_errors")), str(s.get("n_agent_timeouts", "—")), str(s.get("resolved")),
+        rows = [[lab, str(s.get("n")), str(s.get("n_trials")), str(s.get("n_valid")), str(s.get("n_errors")), str(s.get("n_agent_timeouts", "—")),
+                 str(s.get("n_context_wall", "—")), str(s.get("resolved")),
                  fmt(s.get("acc_pct")), fmt(s.get("acc_pct_task_mean")), ("–".join(f"{x:.1f}" for x in s["ci95_pct"]) if s.get("ci95_pct") else "—"),
                  str(s.get("mean_agent_seconds", "—")), str(s.get("mean_output_tokens", "—")), str(s.get("concurrency", "—"))]
                 for (a, lab), (_a2, s) in zip(ARMS, ag_) if s]
-        md.append(f"{head} ({desc}; a trial whose agent timed out or exited non-zero is verified and graded; errored = ended without a reward):\n")
-        md.append(md_table(["arm", "tasks", "trials", "graded", "errored", "agent timeouts", "resolved", "mean reward %", "per-task mean %", "95% CI", "mean agent s",
-                            "mean output tokens", "concurrency"], rows, ["---"] + ["---:"] * 12))
+        md.append(f"{head} ({desc}; a trial whose agent timed out or exited non-zero is verified and graded; errored = ended without a reward; "
+                  "context wall = ended at the 65,536-token window, graded as it stands):\n")
+        md.append(md_table(["arm", "tasks", "trials", "graded", "errored", "agent timeouts", "context wall", "resolved", "mean reward %", "per-task mean %", "95% CI",
+                            "mean agent s", "mean output tokens", "concurrency"], rows, ["---"] + ["---:"] * 13))
         md.append("")
         h = next((s.get("harness") for _a, s in ag_ if s and s.get("harness")), None)
         if h:

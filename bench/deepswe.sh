@@ -19,7 +19,15 @@
 # --retries R (default 2) is Pier's -r: a trial that raised an infrastructure exception is retried; agent timeouts, non-zero
 # agent exits, verifier timeouts and unreadable rewards are not (Pier's RetryConfig.exclude_exceptions).  A trial whose
 # agent timed out or exited non-zero is still verified and graded (Pier runs the verifier after those two exceptions); the
-# summary counts it as graded, and as an error only a trial that ends without a reward.
+# summary counts it as graded, and as an error only a trial that ends without a reward.  The summary also reads each trial's
+# mini-swe-agent trajectory for how the run ended (exit_status: Submitted, RepeatedFormatError, or the name of the exception
+# that ended it -- Pier runs the agent through `tee`, so an agent that died of an exception still exits 0 and is verified and
+# graded 0): a RepeatedFormatError whose final responses were cut by the window (the server grants a response only the room
+# left in the 65,536-token context, so at the wall every response is cut before an action: incomplete_details.reason
+# max_output_tokens), a ContextWindowExceededError (the request itself exceeded the window; mini-swe-agent aborts at once) or the
+# exact-fit BadRequestError of this vLLM build ("max_tokens must be at least 1, got 0") is the 65,536-token budget closing on the
+# trial (n_context_wall, by kind; graded as it stands), and an exception the protocol does not foresee (a connection error, a
+# rate limit, ...) is counted under n_other_exits -- more than 1 in 33 and the summary refuses.
 #
 # Protocol, identical for every arm (never change it between arms): dataset datacurve/deep-swe-1-1 from the Harbor registry
 # (113 tasks over 91 repositories; every task: agent timeout 5,400 s, no network, the committed patch collected as
@@ -27,8 +35,8 @@
 # <version> with its packaged mini.yaml (step_limit 0 and cost_limit 0 = unlimited, no sampling overrides; model class
 # `auto` = mini-swe-agent's litellm_response class for openai/ models, i.e. the OpenAI Responses API, as Pier runs the
 # leaderboard's OpenAI-compatible models), reasoning_effort <effort> on every request (the Qwen4 chat template honours
-# it), sampling = the model's generation_config.json (temperature 1.0 / top_p 0.95 / top_k 20), 65,536-token context,
-# K attempts per task (default 1: the leaderboard reports pass@1 over completed trials), reward = the task's test suite
+# it), sampling = the model's generation_config.json (temperature 1.0 / top_p 0.95 / top_k 20), 65,536-token context (one per
+# trial: mini-swe-agent does not summarise, so a trial that fills the window ends there, graded as it stands), K attempts per task (default 1: the leaderboard reports pass@1 over completed trials), reward = the task's test suite
 # (1 / 0).  The published figure's protocol is not public (the model is not on the public leaderboard and its card names
 # no run); this is a run under this study's protocol.
 #
@@ -90,10 +98,39 @@ write_summary() {
   [[ -d "${JOB_DIR}" ]] || die "no job directory ${JOB_DIR}"
   local pier_ver; pier_ver="$("${PIER}" --version 2>/dev/null | grep -v -i warning | tr -d '\n' | sed 's/[^0-9A-Za-z. ]//g' || echo unknown)"
   "${PY}" -I - "${JOB_DIR}" "${SUMMARY}" "${TAG}" "${MODE}" "${PASSES}" "${CKPT}" "${RUN_META}" "${pier_ver}" "${DS_ALLOW_INCOMPLETE:-0}" <<'PY'
-import glob, json, os, sys
+import collections, glob, json, os, sys
 job_dir, out, tag, mode, passes, ckpt, run_meta_path, pier_ver, allow_incomplete = sys.argv[1:10]
 job = json.load(open(os.path.join(job_dir, "result.json")))
 run_meta = json.load(open(run_meta_path)) if os.path.isfile(run_meta_path) else {}
+def traj_info(f):
+    # how the agent's run ended, from mini-swe-agent's own trajectory beside the trial result (see the header)
+    p = os.path.join(os.path.dirname(f), "agent", "mini-swe-agent.trajectory.json")
+    r = {"exit_status": None, "submission_empty": None, "n_format_errors_tail": None, "n_truncated_tail": None, "exception_str": None, "api_calls": None}
+    if not os.path.isfile(p):
+        return r
+    try:
+        j = json.load(open(p))
+    except Exception as e:
+        r["exit_status"] = f"(unreadable trajectory: {type(e).__name__})"
+        return r
+    info = j.get("info") or {}; msgs = j.get("messages") or []
+    last = msgs[-1] if msgs else {}; lx = last.get("extra") or {}
+    tail = trunc = 0          # the consecutive FormatError interrupts that end the run, and how many of their responses the window cut
+    for m in reversed(msgs):
+        x = m.get("extra") or {}
+        if m.get("role") == "exit":
+            continue
+        if x.get("interrupt_type") != "FormatError":
+            break
+        tail += 1
+        resp = x.get("response") or {}
+        if ((resp.get("incomplete_details") or {}).get("reason") == "max_output_tokens"
+                or any((c or {}).get("finish_reason") == "length" for c in (resp.get("choices") or []))):
+            trunc += 1
+    r.update({"exit_status": info.get("exit_status") or lx.get("exit_status") or None, "submission_empty": not (info.get("submission") or lx.get("submission")),
+              "n_format_errors_tail": tail, "n_truncated_tail": trunc, "exception_str": ((lx.get("exception_str") or "")[:300] or None),
+              "api_calls": (info.get("model_stats") or {}).get("api_calls")})
+    return r
 trials = []
 for f in sorted(glob.glob(os.path.join(job_dir, "*", "result.json"))):
     t = json.load(open(f))
@@ -109,9 +146,10 @@ for f in sorted(glob.glob(os.path.join(job_dir, "*", "result.json"))):
         "reward": reward, "reward_valid": t.get("reward_valid", True),
         "exception": (ex.get("exception_type") if isinstance(ex, dict) else (str(ex)[:200] if ex else None)),
         "n_input_tokens": ag.get("n_input_tokens"), "n_output_tokens": ag.get("n_output_tokens"), "n_cache_tokens": ag.get("n_cache_tokens"),
-        "n_agent_steps": t.get("n_agent_steps"),
+        "n_agent_steps": t.get("n_agent_steps"), "peak_context_tokens": ag.get("peak_context_tokens"),
         "agent_started": ae.get("started_at"), "agent_finished": ae.get("finished_at"),
         "agent_version": (t.get("agent_info") or {}).get("version"),
+        **traj_info(f),
     })
 def graded(t): return bool(t["reward_valid"]) and t["reward"] is not None
 n_trials = len(trials)
@@ -120,9 +158,25 @@ valid = [t for t in trials if graded(t)]
 errors = [t for t in trials if t["exception"] and not graded(t)]
 timeouts = [t for t in trials if t["exception"] == "AgentTimeoutError"]
 nonzero = [t for t in trials if t["exception"] == "NonZeroAgentExitCodeError"]
+# the 65,536-token window closing on a trial (see the header): the budget, graded as it stands
+KNOWN_EXITS = {"Submitted", "RepeatedFormatError", "LimitsExceeded", "TimeExceeded", "ContextWindowExceededError"}
+def wall_kind(t):
+    es = t["exit_status"] or ""
+    if es == "RepeatedFormatError" and (t["n_truncated_tail"] or 0) > 0: return "truncated"
+    if es == "ContextWindowExceededError": return "rejected"
+    if es == "BadRequestError" and "max_tokens must be at least 1" in (t["exception_str"] or ""): return "exact_fit"
+    return None
+for t in trials:
+    t["context_wall"] = wall_kind(t)
+submitted = [t for t in trials if t["exit_status"] == "Submitted"]
+wall = [t for t in trials if t["context_wall"]]
+format_other = [t for t in trials if t["exit_status"] == "RepeatedFormatError" and not t["context_wall"]]
+other_exits = [t for t in trials if t["exit_status"] is not None and t["exit_status"] not in KNOWN_EXITS and not t["context_wall"]]
+no_traj = [t for t in trials if t["exit_status"] is None and not t["exception"]]
 per_task = {}
 for t in trials:
-    d = per_task.setdefault(t["task"], {"rewards": [], "invalid": 0, "errors": 0, "timeouts": 0})
+    d = per_task.setdefault(t["task"], {"rewards": [], "invalid": 0, "errors": 0, "timeouts": 0, "exits": [], "context_wall": 0})
+    d["exits"].append(t["exit_status"]); d["context_wall"] += 1 if t["context_wall"] else 0
     if graded(t):
         d["rewards"].append(float(t["reward"]))
     else:
@@ -141,6 +195,8 @@ if want_tasks and len(per_task) != want_tasks: problems.append(f"{len(per_task)}
 if attempts and n_trials != len(per_task) * attempts: problems.append(f"{n_trials} trials, expected {len(per_task) * attempts} ({attempts} per task)")
 if job.get("finished_at") is None: problems.append("the job has not finished")
 if len(errors) > max(1, n_trials // 33): problems.append(f"{len(errors)} trials ended without a reward")
+if len(other_exits) > max(1, n_trials // 33): problems.append(f"{len(other_exits)} trials ended in an exception the protocol does not foresee: " + ", ".join(sorted({t["exit_status"] for t in other_exits})))
+if len(no_traj) > max(1, n_trials // 33): problems.append(f"{len(no_traj)} trials have no readable mini-swe-agent trajectory")
 if problems and allow_incomplete != "1":
     sys.exit("[deepswe] REFUSING to write a summary: " + "; ".join(problems) + " (DS_ALLOW_INCOMPLETE=1 overrides)")
 evals = (job.get("stats") or {}).get("evals") or {}
@@ -174,16 +230,23 @@ summary = {
     "max_model_len": run_meta.get("max_model_len"),
     "n": len(per_task), "attempts": attempts or None, "n_trials": n_trials, "n_valid": len(valid), "n_invalid": n_trials - len(valid),
     "n_errors": len(errors), "n_agent_timeouts": len(timeouts), "n_nonzero_agent_exits": len(nonzero),
+    "n_submitted": len(submitted), "n_context_wall": len(wall),
+    "context_wall_kinds": {k: sum(1 for t in wall if t["context_wall"] == k) for k in ("truncated", "rejected", "exact_fit")},
+    "n_format_error_other": len(format_other), "n_other_exits": len(other_exits), "other_exits": sorted({t["exit_status"] for t in other_exits}),
+    "n_no_trajectory": len(no_traj),
+    "exit_statuses": dict(sorted(collections.Counter(t["exit_status"] or "(none)" for t in trials).items())),
     "resolved": int(resolved_f),
     "acc_pct": round(100.0 * resolved_f / max(1, len(valid)), 2),                                    # pass@1 over graded trials (the leaderboard's rule)
     "acc_pct_task_mean": round(100.0 * sum(task_means) / max(1, len(task_means)), 2) if task_means else None,   # per-task means averaged
     "ci95_pct": wilson(resolved_f, len(valid)),                                                     # Wilson interval over graded trials
     "pier_mean": pier_mean,
-    "by_task": {k: {"mean": v["mean"], "rewards": v["rewards"], "invalid": v["invalid"], "errors": v["errors"], "timeouts": v["timeouts"]} for k, v in sorted(per_task.items())},
+    "by_task": {k: {"mean": v["mean"], "rewards": v["rewards"], "invalid": v["invalid"], "errors": v["errors"], "timeouts": v["timeouts"], "exits": v["exits"], "context_wall": v["context_wall"]}
+                for k, v in sorted(per_task.items())},
     "exceptions": sorted({t["exception"] for t in trials if t["exception"]}),
     "mean_agent_seconds": round(sum(durs) / len(durs), 1) if durs else None,
     "mean_agent_steps": mean_of("n_agent_steps"),
     "mean_input_tokens": mean_of("n_input_tokens"), "mean_output_tokens": mean_of("n_output_tokens"),
+    "mean_peak_context_tokens": mean_of("peak_context_tokens"), "mean_api_calls": mean_of("api_calls"),
     "dataset": run_meta.get("dataset"), "dataset_dir": run_meta.get("dataset_dir"), "agent": run_meta.get("agent"),
     "agent_version": run_meta.get("agent_version"), "agent_version_seen": agent_versions, "model_class": run_meta.get("model_class"),
     "effort": run_meta.get("effort"),
@@ -193,7 +256,9 @@ summary = {
     "harness": f"Pier {pier_ver} ({run_meta.get('dataset')}), agent {run_meta.get('agent')} {run_meta.get('agent_version')}, sandboxes on Modal",
     "protocol": ("DeepSWE v1.1 through Pier: mini-swe-agent with its packaged mini.yaml (no step or cost limit, no sampling overrides), "
                  f"model class {run_meta.get('model_class')}, reasoning_effort {run_meta.get('effort')} on every request, sampling = the model's "
-                 "generation_config, 65,536-token context, the dataset's own agent timeout (5,400 s) and separate-container verification of "
+                 "generation_config, 65,536-token context (one per trial, no summarisation: a trial that fills the window ends there -- three "
+                 "consecutive responses cut by the window, or a request the server rejects -- and is graded as it stands), the dataset's own "
+                 "agent timeout (5,400 s) and separate-container verification of "
                  "the collected patch; K attempts per task, pass@1 = mean reward over graded trials (the leaderboard's rule), with the per-task "
                  "mean beside it; a trial whose agent timed out or exited non-zero is verified and graded. The published figure's protocol is "
                  "not public; this is a run under this study's protocol"),
@@ -203,6 +268,8 @@ summary = {
 json.dump(summary, open(out, "w"), indent=1)
 print(f"[deepswe] {tag}: {summary['resolved']}/{len(valid)} graded trials = {summary['acc_pct']}% (95% CI {summary['ci95_pct']}, task-mean {summary['acc_pct_task_mean']}%, "
       f"{len(per_task)} tasks x {attempts or '?'} attempts, invalid {summary['n_invalid']}, errors {len(errors)}, agent timeouts {len(timeouts)}, "
+      f"submitted {len(submitted)}, context wall {len(wall)} {summary['context_wall_kinds']}, other format-error exits {len(format_other)}, "
+      f"unforeseen exits {len(other_exits)}, "
       f"mean agent {summary['mean_agent_seconds']} s)", flush=True)
 PY
 }
