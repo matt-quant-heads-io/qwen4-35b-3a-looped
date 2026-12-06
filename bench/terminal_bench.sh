@@ -1,0 +1,237 @@
+#!/bin/bash
+# bench/terminal_bench.sh -- Terminal-Bench 4.1 for one arm of the study: the model served here (bench/serve_arm.sh), the task
+# sandboxes on Modal through Harbor, the agent Terminus 2 (Harbor's reference agent) talking to the model over a Cloudflare
+# quick tunnel (HTTPS; the server still requires the bearer key).
+#
+#   bench/terminal_bench.sh --arm "<tag>|<mode>|<passes>|<ckpt>[|key=value,...]" --gpu G --port P --out DIR
+#                           [--attempts K] [--concurrency N] [--retries R] [--limit L] [--tasks glob,glob] [--effort xhigh] [--job-name NAME]
+#   bench/terminal_bench.sh --summary-only --arm "..." --out DIR [--job-name NAME]     # rebuild the summary from the job directory
+#
+# Steps: serve_arm.sh start (VLLM_API_KEY from DIR/model_api_key, created 0600 if absent) -> cloudflared quick tunnel to the
+# server, checked end to end with the key -> harbor run -d terminal-bench/terminal-bench@4.1.0 -e modal -a terminus-2
+# -m openai/<tag> --base-url <tunnel>/v1 --api-key-name TB_MODEL_API_KEY --effort <effort> -k K -n N -o DIR/jobs --job-name NAME
+# -> DIR/terminal_bench_<tag>.summary.json in the shape of the other bench/ summaries -> stop the tunnel and the server.
+# --retries R (default 2) is Harbor's -r: a trial that raised an infrastructure exception (sandbox build or start, rate limit)
+# is retried; agent timeouts and non-zero agent exits are graded, not retried (Harbor's error classification).
+#
+# Protocol, identical for every arm (never change it between arms): dataset terminal-bench/terminal-bench@4.1.0 (66 tasks, the
+# dataset's own per-task agent timeouts, no turn cap), agent Terminus 2 with its defaults (json parser, context summarisation
+# on), reasoning_effort xhigh (sent on every request; the Qwen4 chat template honours it), sampling = the model's
+# generation_config.json (temperature 1.0 / top_p 0.95 / top_k 20; the agent sends no sampling overrides), 65,536-token
+# context, K = 3 attempts per task (Artificial Analysis's Terminal-Bench 4.1 protocol, the source Qwen's model card cites:
+# the attempt scores are averaged per task, then across tasks), reward = the task's test suite (1 / 0); a trial whose reward
+# Harbor marks invalid counts in neither numerator nor denominator (Harbor's rule).  The published figure is Artificial
+# Analysis's own run with its own agent configuration; this is a reproduction under this study's protocol.
+#
+# Keys: the model server's bearer key is a throwaway generated here and is the only credential handed to the sandboxes;
+# the real OPENAI / ANTHROPIC / OPENROUTER keys and HF_TOKEN are removed from harbor's environment.
+set -euo pipefail
+
+ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+HARBOR="${HARBOR:-/root/.local/bin/harbor}"
+CLOUDFLARED="${CLOUDFLARED:-/opt/instance-tools/bin/cloudflared}"
+PY="${PY:-/opt/vllm/bin/python}"
+DATASET="${TB_DATASET:-terminal-bench/terminal-bench@4.1.0}"
+AGENT="${TB_AGENT:-terminus-2}"
+export HF_HOME="${HF_HOME:-/dev/shm/hf}" HF_HUB_OFFLINE=1
+
+ARM="" OUT="" GPU="" PORT="" ATTEMPTS=3 CONC=12 RETRIES=2 LIMIT=0 TASKS="" EFFORT=xhigh JOB="" SUMMARY_ONLY=0
+usage() { sed -n '2,/^set -euo pipefail/p' "${BASH_SOURCE[0]}" | sed '$d' | sed 's/^# \{0,1\}//'; exit 2; }
+die() { echo "[terminal_bench] ERROR: $*" >&2; exit 1; }
+log() { echo "[terminal_bench] $(date -u +%H:%M:%S) $*"; }
+
+while [[ $# -gt 0 ]]; do
+  case "$1" in
+    --arm) ARM="$2"; shift 2 ;;
+    --out) OUT="$2"; shift 2 ;;
+    --gpu) GPU="$2"; shift 2 ;;
+    --port) PORT="$2"; shift 2 ;;
+    --attempts) ATTEMPTS="$2"; shift 2 ;;
+    --concurrency) CONC="$2"; shift 2 ;;
+    --retries) RETRIES="$2"; shift 2 ;;
+    --limit) LIMIT="$2"; shift 2 ;;
+    --tasks) TASKS="$2"; shift 2 ;;
+    --effort) EFFORT="$2"; shift 2 ;;
+    --job-name) JOB="$2"; shift 2 ;;
+    --summary-only) SUMMARY_ONLY=1; shift ;;
+    -h|--help) usage ;;
+    *) die "unknown argument: $1" ;;
+  esac
+done
+[[ -n "${ARM}" && -n "${OUT}" ]] || usage
+IFS='|' read -r TAG MODE PASSES CKPT CD <<< "${ARM}"
+[[ "${TAG}" =~ ^[A-Za-z0-9_.-]+$ ]] || die "arm tag must be [A-Za-z0-9_.-]+: '${TAG}'"
+[[ "${ATTEMPTS}" =~ ^[0-9]+$ && "${CONC}" =~ ^[0-9]+$ && "${RETRIES}" =~ ^[0-9]+$ && "${LIMIT}" =~ ^[0-9]+$ ]] || die "--attempts, --concurrency, --retries and --limit must be integers"
+[[ "${EFFORT}" =~ ^(low|high|xhigh)$ ]] || die "effort must be low|high|xhigh (the Qwen4 encoder's reasoning efforts)"
+JOB="${JOB:-${TAG}}"
+mkdir -p "${OUT}/jobs"
+JOB_DIR="${OUT}/jobs/${JOB}"
+SUMMARY="${OUT}/terminal_bench_${TAG}.summary.json"
+RUN_META="${OUT}/terminal_bench_${TAG}.run.json"
+HARBOR_LOG="${OUT}/harbor_${TAG}.log"
+
+# ---- summary: Harbor's job + trial results -> bench/-style summary.json (stdlib only, isolated mode) ----
+write_summary() {
+  [[ -d "${JOB_DIR}" ]] || die "no job directory ${JOB_DIR}"
+  local harbor_ver; harbor_ver="$("${HARBOR}" --version 2>/dev/null | grep -v -i warning | tr -d '\n' | sed 's/[^0-9A-Za-z. ]//g' || echo unknown)"
+  "${PY}" -I - "${JOB_DIR}" "${SUMMARY}" "${TAG}" "${MODE}" "${PASSES}" "${CKPT}" "${RUN_META}" "${harbor_ver}" "${TB_ALLOW_INCOMPLETE:-0}" <<'PY'
+import glob, json, os, sys
+job_dir, out, tag, mode, passes, ckpt, run_meta_path, harbor_ver, allow_incomplete = sys.argv[1:10]
+job = json.load(open(os.path.join(job_dir, "result.json")))
+run_meta = json.load(open(run_meta_path)) if os.path.isfile(run_meta_path) else {}
+trials = []
+for f in sorted(glob.glob(os.path.join(job_dir, "*", "result.json"))):
+    t = json.load(open(f))
+    vr = (t.get("verifier_result") or {}).get("rewards") or {}
+    ag = t.get("agent_result") or {}
+    ex = t.get("exception_info")
+    ae = t.get("agent_execution") or {}
+    trials.append({
+        "trial": t.get("trial_name"), "task": (t.get("task_id") or {}).get("name") or t.get("task_name"),
+        "reward": vr.get("reward"), "reward_valid": t.get("reward_valid"),
+        "exception": (ex.get("exception_type") if isinstance(ex, dict) else (str(ex)[:200] if ex else None)),
+        "n_input_tokens": ag.get("n_input_tokens"), "n_output_tokens": ag.get("n_output_tokens"), "n_cache_tokens": ag.get("n_cache_tokens"),
+        "agent_started": ae.get("started_at"), "agent_finished": ae.get("finished_at"),
+    })
+n_trials = len(trials)
+valid = [t for t in trials if t["reward_valid"] and t["reward"] is not None]
+errors = [t for t in trials if t["exception"]]
+per_task = {}
+for t in trials:
+    d = per_task.setdefault(t["task"], {"rewards": [], "invalid": 0, "errors": 0})
+    if t["reward_valid"] and t["reward"] is not None:
+        d["rewards"].append(float(t["reward"]))
+    else:
+        d["invalid"] += 1
+    if t["exception"]:
+        d["errors"] += 1
+for d in per_task.values():
+    d["mean"] = (sum(d["rewards"]) / len(d["rewards"])) if d["rewards"] else None
+task_means = [d["mean"] for d in per_task.values() if d["mean"] is not None]
+want_tasks = int(run_meta.get("n_tasks_expected") or 0)
+attempts = int(run_meta.get("attempts") or 0)
+problems = []
+if want_tasks and len(per_task) != want_tasks: problems.append(f"{len(per_task)} tasks in the job, expected {want_tasks}")
+if attempts and n_trials != len(per_task) * attempts: problems.append(f"{n_trials} trials, expected {len(per_task) * attempts} ({attempts} per task)")
+if job.get("finished_at") is None: problems.append("the job has not finished")
+if len(errors) > max(1, n_trials // 33): problems.append(f"{len(errors)} trials raised an exception")
+if problems and allow_incomplete != "1":
+    sys.exit("[terminal_bench] REFUSING to write a summary: " + "; ".join(problems) + " (TB_ALLOW_INCOMPLETE=1 overrides)")
+evals = (job.get("stats") or {}).get("evals") or {}
+harbor_mean = None
+for v in evals.values():
+    m = (v.get("metrics") or [{}])[0]
+    harbor_mean = m.get("mean", harbor_mean)
+def dur(t):
+    from datetime import datetime
+    try:
+        a = datetime.fromisoformat(t["agent_started"].replace("Z", "+00:00")); b = datetime.fromisoformat(t["agent_finished"].replace("Z", "+00:00"))
+        return (b - a).total_seconds()
+    except Exception:
+        return None
+durs = [x for x in (dur(t) for t in trials) if x is not None]
+out_tok = [t["n_output_tokens"] for t in trials if isinstance(t.get("n_output_tokens"), (int, float))]
+summary = {
+    "suite": "terminal_bench_4_1",
+    "arm": tag, "mode": mode, "passes": int(passes), "ckpt": ckpt,
+    "cd_omega": run_meta.get("cd_omega", 0.0), "cd_ref": run_meta.get("cd_ref"), "ple": run_meta.get("ple", "on"),
+    "qsa_budget": run_meta.get("qsa_budget"), "base": run_meta.get("base", "bf16"), "model": run_meta.get("model"),
+    "max_model_len": run_meta.get("max_model_len"),
+    "n": len(per_task), "attempts": attempts or None, "n_trials": n_trials, "n_valid": len(valid), "n_invalid": n_trials - len(valid),
+    "n_errors": len(errors), "resolved": int(sum(float(t["reward"]) for t in valid)),
+    "acc_pct": round(100.0 * sum(float(t["reward"]) for t in valid) / max(1, len(valid)), 2),           # mean over valid trials (Harbor's metric)
+    "acc_pct_task_mean": round(100.0 * sum(task_means) / max(1, len(task_means)), 2) if task_means else None,   # per-task means averaged (AA's rule)
+    "harbor_mean": harbor_mean,
+    "by_task": {k: {"mean": v["mean"], "rewards": v["rewards"], "invalid": v["invalid"], "errors": v["errors"]} for k, v in sorted(per_task.items())},
+    "exceptions": sorted({t["exception"] for t in errors}),
+    "mean_agent_seconds": round(sum(durs) / len(durs), 1) if durs else None,
+    "mean_output_tokens": round(sum(out_tok) / len(out_tok), 1) if out_tok else None,
+    "dataset": run_meta.get("dataset"), "agent": run_meta.get("agent"), "effort": run_meta.get("effort"),
+    "concurrency": run_meta.get("concurrency"), "retries": run_meta.get("retries"), "n_retries": (job.get("stats") or {}).get("n_retries"),
+    "limit": run_meta.get("limit"), "tasks_filter": run_meta.get("tasks"),
+    "environment": "modal", "tunnel_host": run_meta.get("tunnel_host"),
+    "harness": f"Harbor {harbor_ver} ({run_meta.get('dataset')}), agent {run_meta.get('agent')}, sandboxes on Modal",
+    "protocol": ("Terminal-Bench 4.1 through Harbor: Terminus 2 with its defaults, reasoning_effort xhigh on every request, sampling = the "
+                 "model's generation_config (no overrides), 65,536-token context, the dataset's own agent timeouts, no turn cap; "
+                 "K attempts per task averaged per task then across tasks (Artificial Analysis's protocol); reward = the task's test "
+                 "suite; invalid rewards excluded as Harbor does. The published figure is Artificial Analysis's own run; this is a "
+                 "reproduction under this study's protocol"),
+    "job_dir": job_dir, "job_id": job.get("id"), "started_at": job.get("started_at"), "finished_at": job.get("finished_at"),
+    "problems": problems,
+}
+json.dump(summary, open(out, "w"), indent=1)
+print(f"[terminal_bench] {tag}: {summary['resolved']}/{len(valid)} valid trials = {summary['acc_pct']}% (task-mean {summary['acc_pct_task_mean']}%, "
+      f"{len(per_task)} tasks x {attempts or '?'} attempts, invalid {summary['n_invalid']}, errors {len(errors)}, mean agent {summary['mean_agent_seconds']} s)", flush=True)
+PY
+}
+if [[ "${SUMMARY_ONLY}" == 1 ]]; then write_summary; exit 0; fi
+
+[[ -n "${GPU}" && -n "${PORT}" ]] || die "--gpu and --port are required (unless --summary-only)"
+[[ -x "${HARBOR}" ]] || die "harbor not found at ${HARBOR} (uv tool install 'harbor[modal]')"
+[[ -x "${CLOUDFLARED}" ]] || die "cloudflared not found at ${CLOUDFLARED}"
+[[ -f "${HOME}/.modal.toml" ]] || die "no ~/.modal.toml (Modal token)"
+[[ -d "${JOB_DIR}" ]] && die "job directory exists: ${JOB_DIR} (pass another --job-name, or --summary-only)"
+umask 077; KEY_FILE="${OUT}/model_api_key"; [[ -f "${KEY_FILE}" ]] || openssl rand -hex 24 > "${KEY_FILE}"; chmod 600 "${KEY_FILE}"; umask 022
+TB_MODEL_API_KEY="$(cat "${KEY_FILE}")"
+
+TUNNEL_PID="" HARBOR_PID=""
+proc_tree() { local p="$1"; echo "${p}"; local c; for c in $(pgrep -P "${p}" 2>/dev/null); do proc_tree "${c}"; done; }
+cleanup() {
+  local rc=$? why="${1:-EXIT}"
+  trap - EXIT INT TERM
+  case "${why}" in INT) rc=130 ;; TERM) rc=143 ;; esac
+  if [[ -n "${HARBOR_PID}" ]] && kill -0 "${HARBOR_PID}" 2>/dev/null; then log "stopping harbor pid ${HARBOR_PID}"; kill -TERM $(proc_tree "${HARBOR_PID}") 2>/dev/null || true; fi
+  if [[ -n "${TUNNEL_PID}" ]] && kill -0 "${TUNNEL_PID}" 2>/dev/null; then log "stopping cloudflared pid ${TUNNEL_PID}"; kill -TERM "${TUNNEL_PID}" 2>/dev/null || true; fi
+  if [[ -f "${OUT}/serve_${TAG}.pid" ]]; then "${ROOT}/bench/serve_arm.sh" stop --out "${OUT}" --tag "${TAG}" || true; fi
+  exit "${rc}"
+}
+trap 'cleanup EXIT' EXIT
+trap 'cleanup INT' INT
+trap 'cleanup TERM' TERM
+
+# ---- 1. the model server ----
+VLLM_API_KEY="${TB_MODEL_API_KEY}" "${ROOT}/bench/serve_arm.sh" start --arm "${ARM}" --gpu "${GPU}" --port "${PORT}" --out "${OUT}" || die "serve_arm.sh start failed"
+SERVE_META="${OUT}/serve_${TAG}.json"
+
+# ---- 2. the tunnel ----
+TUNNEL_LOG="${OUT}/tunnel_${TAG}.log"
+setsid "${CLOUDFLARED}" tunnel --url "http://127.0.0.1:${PORT}" --no-autoupdate > "${TUNNEL_LOG}" 2>&1 < /dev/null &
+TUNNEL_PID=$!
+URL=""
+for i in $(seq 1 24); do URL="$(grep -o -E 'https://[a-z0-9-]+\.trycloudflare\.com' "${TUNNEL_LOG}" | head -n 1 || true)"; [[ -n "${URL}" ]] && break; sleep 5; done
+[[ -n "${URL}" ]] || { tail -n 20 "${TUNNEL_LOG}" >&2; die "no quick-tunnel URL after 120 s (see ${TUNNEL_LOG})"; }
+ok=0
+for i in $(seq 1 18); do
+  if printf 'header = "Authorization: Bearer %s"\nurl = "%s/v1/models"\n' "${TB_MODEL_API_KEY}" "${URL}" | curl -s -m 30 -K - 2>/dev/null | grep -q "\"${TAG}\""; then ok=1; break; fi
+  sleep 10
+done
+[[ "${ok}" == 1 ]] || die "the server does not answer through the tunnel ${URL} (see ${TUNNEL_LOG})"
+code="$(curl -s -m 30 -o /dev/null -w '%{http_code}' "${URL}/v1/models" || true)"
+[[ "${code}" == 401 ]] || die "an unauthenticated request through the tunnel got HTTP ${code}, not 401"
+log "tunnel ${URL} -> 127.0.0.1:${PORT} (bearer key required, verified end to end)"
+
+# ---- 3. harbor ----
+N_TASKS=66
+HARBOR_ARGS=(run -d "${DATASET}" -e modal -a "${AGENT}" -m "openai/${TAG}" --base-url "${URL}/v1" --api-key-name TB_MODEL_API_KEY
+  --effort "${EFFORT}" -k "${ATTEMPTS}" -n "${CONC}" -r "${RETRIES}" -o "${OUT}/jobs" --job-name "${JOB}" -y -q)
+if [[ "${LIMIT}" -gt 0 ]]; then HARBOR_ARGS+=(-l "${LIMIT}"); N_TASKS="${LIMIT}"; fi
+if [[ -n "${TASKS}" ]]; then IFS=',' read -ra TL <<< "${TASKS}"; for t in "${TL[@]}"; do HARBOR_ARGS+=(-i "${t}"); done; N_TASKS=0; fi
+"${PY}" -I - "${SERVE_META}" "${RUN_META}" "${DATASET}" "${AGENT}" "${EFFORT}" "${ATTEMPTS}" "${CONC}" "${LIMIT}" "${TASKS}" "${URL}" "${N_TASKS}" "${JOB_DIR}" "${RETRIES}" <<'PY'
+import json, sys
+from datetime import datetime, timezone
+serve, out, dataset, agent, effort, attempts, conc, limit, tasks, url, n_tasks, job_dir, retries = sys.argv[1:14]
+m = json.load(open(serve))
+m.update({"dataset": dataset, "agent": agent, "effort": effort, "attempts": int(attempts), "concurrency": int(conc), "limit": int(limit), "retries": int(retries),
+          "tasks": tasks or None, "n_tasks_expected": int(n_tasks), "tunnel_host": url.split("//", 1)[-1], "job_dir": job_dir,
+          "run_started_utc": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")})
+json.dump(m, open(out, "w"), indent=1)
+PY
+log "harbor ${HARBOR_ARGS[*]} (log ${HARBOR_LOG})"
+# the real keys never reach harbor or the sandboxes; the throwaway server key is the only credential it gets
+TB_MODEL_API_KEY="${TB_MODEL_API_KEY}" env -u OPENAI_API_KEY -u ANTHROPIC_API_KEY -u OPENROUTER_API_KEY -u HF_TOKEN -u ANTHROPIC_BASE_URL \
+  "${HARBOR}" "${HARBOR_ARGS[@]}" > "${HARBOR_LOG}" 2>&1 < /dev/null &
+HARBOR_PID=$!
+wait "${HARBOR_PID}" && hrc=0 || hrc=$?
+HARBOR_PID=""
+log "harbor finished (rc=${hrc}); job ${JOB_DIR}"
+write_summary
