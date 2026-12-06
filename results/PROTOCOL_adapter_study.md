@@ -976,6 +976,14 @@ tokens to the right) act per token. Files: `/dev/shm/bench/parity/*.json`; the d
   the regex 30 / 30); AIME 2025 96.67 / 96.67 % (29 / 29 of 30; agreement with the regex 30 / 30). HealthBench: 525
   responses generated, graded once the running HealthBench generations end (the finisher waits under the grading
   lock), then the second grader. The chain released GPU {gpu} for its next job at the sweep's end.
+* **Card-protocol reproduction, arm `ap_stock` complete (Stock T=1; GPU 6; 01:02:34–01:43:04 UTC 2026-12-06, 40 min,
+  2,228,667 new tokens).** HumanEval+ direct 127/164 = 77.4 % (card 127); BFCL v3 110/120 = 91.7 % (card 108); planner
+  80/80 = 100.0 % (card 78); HumanEvalFix 163/164 = 99.4 % (card 161); LiveCodeBench-60 35/60 = 58.3 % (card 29, 15
+  cut); AIME 2024 24/30 = 80.0 % (card 26, 5 cut); AIME 2025 24/30 = 80.0 % (card 26, 4 cut); LCB hard-33 12/33 = 36.4
+  % (card 6, 16 cut). 8-suite macro average 77.90 % against the card's 75.37 %; 575/681 problems against the card's
+  561/681. engine evidence: served `4d35041fcd01…` (FP8 snapshot), quantization `fp8`, KV cache `fp8`, vLLM
+  `0.1.dev26393+gf247de72b`, NVIDIA RTX PRO 6000 Blackwell Server Edition; no adapter. Arm ap_t3 (the released adapter
+  at three passes) started 01:43:09 UTC; its engine built in 33 s with the same evidence.
 
 ## 8. Limitations to state with the results
 
