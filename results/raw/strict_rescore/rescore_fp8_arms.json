@@ -1,5 +1,5 @@
 {
- "utc": "2026-12-06T02:53:38Z",
+ "utc": "2026-12-06T05:02:01Z",
  "cap": 28672,
  "arms": [
   "stock_fp8",
@@ -10,7 +10,7 @@
   "glm_t2_fp8"
  ],
  "bench": "/dev/shm/bench/adapter_study",
- "lcb_file": "/dev/shm/data/public_benchmarks/test6.jsonl",
+ "lcb_file": "/workspace/qwen4-35b-3a-looped/third_party/loopedqwen/data/public_benchmarks/test6.jsonl",
  "rule": "an item counts only if passed and tokens <= cap and finish == stop (the strict rule: a fixed thinking budget, no credit for a cut-off answer)",
  "caveat": "re-scoring applies the strict rule and the two fixed LiveCodeBench subsets to this study's outputs (temperature 1.0, this study's adapters and precision); it does not change the sampling, the precision or the adapter. The pass flag is the harness's own (execution / regex); the report's AIME and MMLU-Pro numbers are the LLM-read verdicts, which differ from the regex flag on a few MMLU-Pro items",
  "suites": {
@@ -26,6 +26,18 @@
     "rescored_acc_pct": 93.33,
     "mean_tokens": 10075.3,
     "mean_tokens_capped": 7617.7
+   },
+   "loop_t2_fp8": {
+    "n": 30,
+    "passed": 28,
+    "acc_pct": 93.33,
+    "over_cap": 4,
+    "passed_over_cap": 2,
+    "length_truncated": 2,
+    "rescored_passed": 26,
+    "rescored_acc_pct": 86.67,
+    "mean_tokens": 10649.9,
+    "mean_tokens_capped": 7489.2
    }
   },
   "aime_2025_official": {
@@ -40,6 +52,18 @@
     "rescored_acc_pct": 86.67,
     "mean_tokens": 13029.8,
     "mean_tokens_capped": 10569.3
+   },
+   "loop_t2_fp8": {
+    "n": 30,
+    "passed": 28,
+    "acc_pct": 93.33,
+    "over_cap": 2,
+    "passed_over_cap": 1,
+    "length_truncated": 1,
+    "rescored_passed": 27,
+    "rescored_acc_pct": 90.0,
+    "mean_tokens": 10149.3,
+    "mean_tokens_capped": 8366.7
    }
   },
   "livecodebench_v6_full": {
@@ -54,6 +78,18 @@
     "rescored_acc_pct": 61.71,
     "mean_tokens": 21453.8,
     "mean_tokens_capped": 12745.0
+   },
+   "loop_t2_fp8": {
+    "n": 175,
+    "passed": 119,
+    "acc_pct": 68.0,
+    "over_cap": 55,
+    "passed_over_cap": 17,
+    "length_truncated": 32,
+    "rescored_passed": 102,
+    "rescored_acc_pct": 58.29,
+    "mean_tokens": 21859.8,
+    "mean_tokens_capped": 12641.1
    }
   },
   "humaneval_plus_think": {
@@ -68,6 +104,18 @@
     "rescored_acc_pct": 81.1,
     "mean_tokens": 861.5,
     "mean_tokens_capped": 861.5
+   },
+   "loop_t2_fp8": {
+    "n": 164,
+    "passed": 129,
+    "acc_pct": 78.66,
+    "over_cap": 0,
+    "passed_over_cap": 0,
+    "length_truncated": 0,
+    "rescored_passed": 129,
+    "rescored_acc_pct": 78.66,
+    "mean_tokens": 814.5,
+    "mean_tokens_capped": 814.5
    }
   },
   "mbpp_plus_think": {
@@ -82,6 +130,18 @@
     "rescored_acc_pct": 81.48,
     "mean_tokens": 1006.2,
     "mean_tokens_capped": 995.4
+   },
+   "loop_t2_fp8": {
+    "n": 378,
+    "passed": 313,
+    "acc_pct": 82.8,
+    "over_cap": 2,
+    "passed_over_cap": 0,
+    "length_truncated": 2,
+    "rescored_passed": 313,
+    "rescored_acc_pct": 82.8,
+    "mean_tokens": 1116.6,
+    "mean_tokens_capped": 1094.9
    }
   },
   "humanevalfix_think": {
@@ -96,6 +156,18 @@
     "rescored_acc_pct": 98.78,
     "mean_tokens": 651.3,
     "mean_tokens_capped": 651.3
+   },
+   "loop_t2_fp8": {
+    "n": 164,
+    "passed": 160,
+    "acc_pct": 97.56,
+    "over_cap": 0,
+    "passed_over_cap": 0,
+    "length_truncated": 0,
+    "rescored_passed": 160,
+    "rescored_acc_pct": 97.56,
+    "mean_tokens": 625.4,
+    "mean_tokens_capped": 625.4
    }
   },
   "mmlu_pro_500": {
@@ -110,6 +182,18 @@
     "rescored_acc_pct": 83.0,
     "mean_tokens": 1929.8,
     "mean_tokens_capped": 1880.6
+   },
+   "loop_t2_fp8": {
+    "n": 500,
+    "passed": 411,
+    "acc_pct": 82.2,
+    "over_cap": 8,
+    "passed_over_cap": 4,
+    "length_truncated": 7,
+    "rescored_passed": 407,
+    "rescored_acc_pct": 81.4,
+    "mean_tokens": 1920.1,
+    "mean_tokens_capped": 1854.8
    }
   },
   "humaneval_plus_direct": {
@@ -124,6 +208,18 @@
     "rescored_acc_pct": 79.88,
     "mean_tokens": 205.0,
     "mean_tokens_capped": 205.0
+   },
+   "loop_t2_fp8": {
+    "n": 164,
+    "passed": 126,
+    "acc_pct": 76.83,
+    "over_cap": 0,
+    "passed_over_cap": 0,
+    "length_truncated": 0,
+    "rescored_passed": 126,
+    "rescored_acc_pct": 76.83,
+    "mean_tokens": 203.3,
+    "mean_tokens_capped": 203.3
    }
   },
   "mbpp_plus_direct": {
@@ -138,6 +234,18 @@
     "rescored_acc_pct": 77.51,
     "mean_tokens": 144.5,
     "mean_tokens_capped": 144.5
+   },
+   "loop_t2_fp8": {
+    "n": 378,
+    "passed": 289,
+    "acc_pct": 76.46,
+    "over_cap": 0,
+    "passed_over_cap": 0,
+    "length_truncated": 4,
+    "rescored_passed": 289,
+    "rescored_acc_pct": 76.46,
+    "mean_tokens": 128.8,
+    "mean_tokens_capped": 128.8
    }
   }
  },
@@ -235,6 +343,23 @@
      "medium": 13,
      "hard": 14
     }
+   },
+   "loop_t2_fp8": {
+    "n": 60,
+    "passed": 43,
+    "acc_pct": 71.67,
+    "over_cap": 17,
+    "passed_over_cap": 6,
+    "length_truncated": 10,
+    "rescored_passed": 37,
+    "rescored_acc_pct": 61.67,
+    "mean_tokens": 20613.3,
+    "mean_tokens_capped": 12240.0,
+    "passes_by_difficulty": {
+     "easy": 14,
+     "medium": 15,
+     "hard": 14
+    }
    }
   },
   "paired_vs_stock": {}
@@ -300,6 +425,23 @@
     "rescored_acc_pct": 33.33,
     "mean_tokens": 39646.7,
     "mean_tokens_capped": 20039.6,
+    "passes_by_difficulty": {
+     "easy": 0,
+     "medium": 7,
+     "hard": 6
+    }
+   },
+   "loop_t2_fp8": {
+    "n": 33,
+    "passed": 13,
+    "acc_pct": 39.39,
+    "over_cap": 20,
+    "passed_over_cap": 2,
+    "length_truncated": 17,
+    "rescored_passed": 11,
+    "rescored_acc_pct": 33.33,
+    "mean_tokens": 39516.0,
+    "mean_tokens_capped": 19479.0,
     "passes_by_difficulty": {
      "easy": 0,
      "medium": 7,

@@ -2,7 +2,8 @@
 """CPU check of the published headline table and its chart (scripts/make_results.py hub_table_data / hub_headline_markdown /
 build_hub_chart_svg) on a synthetic bench directory: every cell comes from the strict re-scoring JSONs (per precision family the
 stock column is that family's stock arm), a column whose arm has not been re-scored renders as `pending` and is reported, the
-macro row is the mean of the six rows, and the chart (one per precision family whose stock / 2x / 3x cells exist) is well-formed SVG with a bar, a value and a difference to stock per cell."""
+macro row is the mean of the six rows, and the chart (one panel per precision family, the family's five arms per group) is well-formed SVG with a bar,
+a value and a difference to stock per measured cell and a pending mark per cell not yet re-scored."""
 import json
 import sys
 import tempfile
@@ -27,8 +28,8 @@ def synth(arms, lcb=True):
     return out
 
 
-def chart(data, family="bf16"):
-    svg = MR.build_hub_chart_svg(data, family, title="t", subtitle="s", footer_left="l", footer_right="r", notes=("a", "b"))
+def chart(data, **kw):
+    svg = MR.build_hub_chart_svg(data, title="t", subtitle="s", footer_left="l", footer_right="r", notes=("a", "b"), **kw)
     root = ET.fromstring(svg)
     assert root.tag.endswith("svg"), root.tag
     return svg
@@ -54,21 +55,24 @@ def main() -> None:
         assert [p.name for p in data["raw"]] == ["rescore_bf16_arms.json"], data["raw"]
         assert "this study's own measurement" in md and f"{THINK_CAP:,}" in md and "stock BF16" in md
         svg = chart(data)
-        assert MR.hub_chart_families(data) == ["bf16"], MR.hub_chart_families(data)   # the FP8 family's stock / 2x / 3x cells are not all measured: no FP8 chart
-        assert svg.count('class="bar"') == 21 and svg.count('class="value"') == 21 and svg.count('class="delta"') == 14 and 'class="missing"' not in svg, \
-            "7 groups x 3 bars, a value on each, a difference to stock on each looped bar"
-        assert "Stock Qwen4-35B-A3B (BF16)" in svg and "6-suite macro" in svg and "LoopCD" not in svg
+        assert MR.hub_chart_families(data) == ["bf16"], MR.hub_chart_families(data)   # the FP8 family's stock / 2x / 3x cells are not all measured: no FP8 summary card
+        assert svg.count('class="bar"') == 35 and svg.count('class="value"') == 35 and svg.count('class="delta"') == 28 and svg.count('class="missing"') == 35, \
+            "BF16 panel: 7 groups x 5 bars, a value on each, a difference to stock on each looped bar; FP8 panel: a pending mark per cell"
+        assert "Stock Qwen4-35B-A3B" in svg and "6-suite macro" in svg and "LoopCD" in svg and svg.count('class="caption"') == 2 and "BF16 serving" in svg and "FP8 serving" in svg
+        card = chart(data, families=("bf16",), captions=False, width=1600, height=900)                                              # the summary card: one family, no captions
+        assert card.count('class="bar"') == 35 and card.count('class="delta"') == 28 and 'class="missing"' not in card and 'class="caption"' not in card and "Stock Qwen4-35B-A3B (BF16)" in card
         # the FP8 JSON fills the FP8 columns
         (bench / MR.STRICT_DIR / "rescore_fp8_arms.json").write_text(json.dumps(synth(["stock_fp8", "loop_t2_fp8", "loop_t3_fp8", "loopcd_t2_fp8", "loopcd_t3_fp8"])))
         data = MR.hub_table_data(bench)
         md = MR.hub_headline_markdown(data)
-        assert not data["pending"] and "pending" not in md, data["pending"]
+        assert not data["pending"] and " pending |" not in md, data["pending"]      # no pending cell (the notes may use the word)
         macro = [l for l in md.splitlines() if l.startswith("| 6-suite macro")][0].split("|")[1:-1]
         assert all(c.strip() and c.strip() != "pending" for c in macro[1:]), macro
         svg = chart(data)
         assert MR.hub_chart_families(data) == ["bf16", "fp8"], MR.hub_chart_families(data)
-        svg8 = chart(data, "fp8")
-        assert svg8.count('class="bar"') == 21 and svg8.count('class="delta"') == 14 and 'class="missing"' not in svg8 and "Stock Qwen4-35B-A3B (FP8)" in svg8
+        assert svg.count('class="bar"') == 70 and svg.count('class="value"') == 70 and svg.count('class="delta"') == 56 and 'class="missing"' not in svg, "both panels measured"
+        card8 = chart(data, families=("fp8",), captions=False, width=1600, height=900)
+        assert card8.count('class="bar"') == 35 and card8.count('class="delta"') == 28 and 'class="missing"' not in card8 and "Stock Qwen4-35B-A3B (FP8)" in card8
         md2, pending2, raw2 = MR.hub_headline_table(bench)
         assert md2 == md and not pending2 and len(raw2) == 2
         print("hub headline table + chart: ok (" + ", ".join(c.strip() for c in macro) + ")")

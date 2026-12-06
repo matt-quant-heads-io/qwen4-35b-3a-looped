@@ -1,0 +1,303 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1400" height="1573" viewBox="0 0 1400 1573">
+  <defs>
+    <linearGradient id="gradT2" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#de2d04"/><stop offset="0.45" stop-color="#e78659"/><stop offset="1" stop-color="#fae8d2"/></linearGradient>
+    <linearGradient id="gradT3" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#e39b1c"/><stop offset="0.45" stop-color="#efc36b"/><stop offset="1" stop-color="#fbf0d6"/></linearGradient>
+    <linearGradient id="gradGLM" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#3b4fd8"/><stop offset="0.45" stop-color="#8b97f5"/><stop offset="1" stop-color="#e3e6fb"/></linearGradient>
+  </defs>
+  <rect width="1400" height="1573" fill="#ffffff"/>
+  <text x="36" y="38" font-family="'Figtree', 'Ubuntu Sans', 'DejaVu Sans', Arial, sans-serif" font-size="22" font-weight="700" fill="#111111">Full protocol: the GLM-style adapter and the Rapid-MLX ablations vs stock</text>
+  <text x="36" y="64" font-family="'Figtree', 'Ubuntu Sans', 'DejaVu Sans', Arial, sans-serif" font-size="13" fill="#9a9a9a">This study&#x27;s own protocol · DeepSeek V4.1 Flash reads the GPQA / MMLU-Pro / AIME answers, code is run · one run per cell</text>
+  <rect x="36" y="86" width="1328" height="32" rx="4" fill="#ffffff" stroke="#d4d4d4" stroke-width="1"/>
+  <rect x="52.0" y="96" width="26" height="12" rx="1" fill="#3b4fd8"/>
+  <text x="86.0" y="107" font-family="'Figtree', 'Ubuntu Sans', 'DejaVu Sans', Arial, sans-serif" font-size="14" font-weight="600" fill="#111111">GLM-style adapter, 2 passes</text>
+  <rect x="321.8" y="96" width="26" height="12" rx="1" fill="#d6c48c"/>
+  <text x="355.8" y="107" font-family="'Figtree', 'Ubuntu Sans', 'DejaVu Sans', Arial, sans-serif" font-size="14" font-weight="600" fill="#111111">Stock, PLE knocked out</text>
+  <rect x="554.6" y="96" width="26" height="12" rx="1" fill="#e9dfb9"/>
+  <text x="588.6" y="107" font-family="'Figtree', 'Ubuntu Sans', 'DejaVu Sans', Arial, sans-serif" font-size="14" font-weight="600" fill="#111111">Stock, QSA budget 8,192</text>
+  <rect x="794.8" y="96" width="26" height="12" rx="1" fill="#d3d3d3"/>
+  <text x="828.8" y="107" font-family="'Figtree', 'Ubuntu Sans', 'DejaVu Sans', Arial, sans-serif" font-size="14" font-weight="600" fill="#111111">Stock Qwen4-35B-A3B</text>
+  <text class="caption" x="36" y="138" font-family="'Figtree', 'Ubuntu Sans', 'DejaVu Sans', Arial, sans-serif" font-size="14.5" font-weight="700" fill="#111111">BF16 serving<tspan dx="9" font-weight="400" font-size="12.5" fill="#9a9a9a">· Qwen/Qwen4-35B-A3B</tspan></text>
+  <rect x="82" y="188" width="1272" height="215" fill="none" stroke="#d4d4d4" stroke-width="1"/>
+  <line x1="77" y1="403.0" x2="82" y2="403.0" stroke="#d4d4d4" stroke-width="1"/>
+  <text x="72" y="407.5" text-anchor="end" font-family="'Figtree', 'Ubuntu Sans', 'DejaVu Sans', Arial, sans-serif" font-size="12.5" fill="#878787">0</text>
+  <line x1="77" y1="360.0" x2="82" y2="360.0" stroke="#d4d4d4" stroke-width="1"/>
+  <text x="72" y="364.5" text-anchor="end" font-family="'Figtree', 'Ubuntu Sans', 'DejaVu Sans', Arial, sans-serif" font-size="12.5" fill="#878787">20</text>
+  <line x1="77" y1="317.0" x2="82" y2="317.0" stroke="#d4d4d4" stroke-width="1"/>
+  <text x="72" y="321.5" text-anchor="end" font-family="'Figtree', 'Ubuntu Sans', 'DejaVu Sans', Arial, sans-serif" font-size="12.5" fill="#878787">40</text>
+  <line x1="77" y1="274.0" x2="82" y2="274.0" stroke="#d4d4d4" stroke-width="1"/>
+  <text x="72" y="278.5" text-anchor="end" font-family="'Figtree', 'Ubuntu Sans', 'DejaVu Sans', Arial, sans-serif" font-size="12.5" fill="#878787">60</text>
+  <line x1="77" y1="231.0" x2="82" y2="231.0" stroke="#d4d4d4" stroke-width="1"/>
+  <text x="72" y="235.5" text-anchor="end" font-family="'Figtree', 'Ubuntu Sans', 'DejaVu Sans', Arial, sans-serif" font-size="12.5" fill="#878787">80</text>
+  <line x1="77" y1="188.0" x2="82" y2="188.0" stroke="#d4d4d4" stroke-width="1"/>
+  <text x="72" y="192.5" text-anchor="end" font-family="'Figtree', 'Ubuntu Sans', 'DejaVu Sans', Arial, sans-serif" font-size="12.5" fill="#878787">100</text>
+  <rect class="bar" x="107.2" y="227.1" width="38.2" height="175.9" fill="url(#gradGLM)"/>
+  <text class="value" x="126.3" y="220.1" text-anchor="middle" font-family="'Figtree', 'Ubuntu Sans', 'DejaVu Sans', Arial, sans-serif" font-size="13" font-weight="700" fill="#3346c9">81.8</text>
+  <text class="delta" x="126.3" y="203.1" text-anchor="middle" font-family="'Figtree', 'Ubuntu Sans', 'DejaVu Sans', Arial, sans-serif" font-size="11" font-weight="600" fill="#d13b2b">-0.5</text>
+  <rect class="bar" x="148.3" y="336.8" width="38.2" height="66.2" fill="#d6c48c"/>
+  <text class="value" x="167.4" y="329.8" text-anchor="middle" font-family="'Figtree', 'Ubuntu Sans', 'DejaVu Sans', Arial, sans-serif" font-size="12" font-weight="600" fill="#7a6a2e">30.8*</text>
+  <text class="delta" x="167.4" y="313.8" text-anchor="middle" font-family="'Figtree', 'Ubuntu Sans', 'DejaVu Sans', Arial, sans-serif" font-size="11" font-weight="600" fill="#d13b2b">-51.5</text>
+  <rect class="bar" x="189.5" y="220.6" width="38.2" height="182.4" fill="#e9dfb9"/>
+  <text class="value" x="208.6" y="213.6" text-anchor="middle" font-family="'Figtree', 'Ubuntu Sans', 'DejaVu Sans', Arial, sans-serif" font-size="12" font-weight="600" fill="#6e6a58">84.8*</text>
+  <text class="delta" x="208.6" y="197.6" text-anchor="middle" font-family="'Figtree', 'Ubuntu Sans', 'DejaVu Sans', Arial, sans-serif" font-size="11" font-weight="600" fill="#2a8a3c">+2.5</text>
+  <rect class="bar" x="230.7" y="226.0" width="38.2" height="177.0" fill="#d3d3d3"/>
+  <text class="value" x="249.7" y="219.0" text-anchor="middle" font-family="'Figtree', 'Ubuntu Sans', 'DejaVu Sans', Arial, sans-serif" font-size="12" font-weight="400" fill="#333333">82.3</text>
+  <text x="188.0" y="429" text-anchor="middle" font-family="'Figtree', 'Ubuntu Sans', 'DejaVu Sans', Arial, sans-serif" font-size="13.5" font-weight="700" fill="#111111">GPQA Diamond</text>
+  <text x="188.0" y="447" text-anchor="middle" font-family="'Figtree', 'Ubuntu Sans', 'DejaVu Sans', Arial, sans-serif" font-size="12" fill="#9a9a9a">PhD science · 198 items</text>
+  <rect class="bar" x="319.2" y="271.2" width="38.2" height="131.8" fill="url(#gradGLM)"/>
+  <text class="value" x="338.3" y="264.2" text-anchor="middle" font-family="'Figtree', 'Ubuntu Sans', 'DejaVu Sans', Arial, sans-serif" font-size="13" font-weight="700" fill="#3346c9">61.3</text>
+  <text class="delta" x="338.3" y="247.2" text-anchor="middle" font-family="'Figtree', 'Ubuntu Sans', 'DejaVu Sans', Arial, sans-serif" font-size="11" font-weight="600" fill="#8a8a8a">-0.0</text>
+  <rect class="bar" x="360.3" y="379.3" width="38.2" height="23.7" fill="#d6c48c"/>
+  <text class="value" x="379.4" y="372.3" text-anchor="middle" font-family="'Figtree', 'Ubuntu Sans', 'DejaVu Sans', Arial, sans-serif" font-size="12" font-weight="600" fill="#7a6a2e">11.0</text>
+  <text class="delta" x="379.4" y="356.3" text-anchor="middle" font-family="'Figtree', 'Ubuntu Sans', 'DejaVu Sans', Arial, sans-serif" font-size="11" font-weight="600" fill="#d13b2b">-50.3</text>
+  <rect class="bar" x="401.5" y="272.6" width="38.2" height="130.4" fill="#e9dfb9"/>
+  <text class="value" x="420.6" y="265.6" text-anchor="middle" font-family="'Figtree', 'Ubuntu Sans', 'DejaVu Sans', Arial, sans-serif" font-size="12" font-weight="600" fill="#6e6a58">60.6</text>
+  <text class="delta" x="420.6" y="249.6" text-anchor="middle" font-family="'Figtree', 'Ubuntu Sans', 'DejaVu Sans', Arial, sans-serif" font-size="11" font-weight="600" fill="#d13b2b">-0.7</text>
+  <rect class="bar" x="442.7" y="271.2" width="38.2" height="131.8" fill="#d3d3d3"/>
+  <text class="value" x="461.7" y="264.2" text-anchor="middle" font-family="'Figtree', 'Ubuntu Sans', 'DejaVu Sans', Arial, sans-serif" font-size="12" font-weight="400" fill="#333333">61.3</text>
+  <text x="400.0" y="429" text-anchor="middle" font-family="'Figtree', 'Ubuntu Sans', 'DejaVu Sans', Arial, sans-serif" font-size="13.5" font-weight="700" fill="#111111">HealthBench Pro</text>
+  <text x="400.0" y="447" text-anchor="middle" font-family="'Figtree', 'Ubuntu Sans', 'DejaVu Sans', Arial, sans-serif" font-size="12" fill="#9a9a9a">Health rubric† · 525 items</text>
+  <rect class="bar" x="531.2" y="293.7" width="38.2" height="109.3" fill="url(#gradGLM)"/>
+  <text class="value" x="550.3" y="286.7" text-anchor="middle" font-family="'Figtree', 'Ubuntu Sans', 'DejaVu Sans', Arial, sans-serif" font-size="13" font-weight="700" fill="#3346c9">50.8</text>
+  <text class="delta" x="550.3" y="269.7" text-anchor="middle" font-family="'Figtree', 'Ubuntu Sans', 'DejaVu Sans', Arial, sans-serif" font-size="11" font-weight="600" fill="#d13b2b">-2.2</text>
+  <text class="missing" x="594.8" y="395" transform="rotate(-90 594.8 395)" font-family="'Figtree', 'Ubuntu Sans', 'DejaVu Sans', Arial, sans-serif" font-size="9.5" fill="#9a9a9a">pending</text>
+  <text class="missing" x="636.0" y="395" transform="rotate(-90 636.0 395)" font-family="'Figtree', 'Ubuntu Sans', 'DejaVu Sans', Arial, sans-serif" font-size="9.5" fill="#9a9a9a">pending</text>
+  <rect class="bar" x="654.7" y="289.1" width="38.2" height="114.0" fill="#d3d3d3"/>
+  <text class="value" x="673.7" y="282.1" text-anchor="middle" font-family="'Figtree', 'Ubuntu Sans', 'DejaVu Sans', Arial, sans-serif" font-size="12" font-weight="400" fill="#333333">53.0</text>
+  <text x="612.0" y="429" text-anchor="middle" font-family="'Figtree', 'Ubuntu Sans', 'DejaVu Sans', Arial, sans-serif" font-size="13.5" font-weight="700" fill="#111111">AutomationBench</text>
+  <text x="612.0" y="447" text-anchor="middle" font-family="'Figtree', 'Ubuntu Sans', 'DejaVu Sans', Arial, sans-serif" font-size="12" fill="#9a9a9a">Agentic tools‡ · 600 items</text>
+  <rect class="bar" x="743.2" y="236.5" width="38.2" height="166.5" fill="url(#gradGLM)"/>
+  <text class="value" x="762.3" y="229.5" text-anchor="middle" font-family="'Figtree', 'Ubuntu Sans', 'DejaVu Sans', Arial, sans-serif" font-size="13" font-weight="700" fill="#3346c9">77.4</text>
+  <text class="delta" x="762.3" y="212.5" text-anchor="middle" font-family="'Figtree', 'Ubuntu Sans', 'DejaVu Sans', Arial, sans-serif" font-size="11" font-weight="600" fill="#d13b2b">-1.2</text>
+  <text class="missing" x="806.8" y="395" transform="rotate(-90 806.8 395)" font-family="'Figtree', 'Ubuntu Sans', 'DejaVu Sans', Arial, sans-serif" font-size="9.5" fill="#9a9a9a">pending</text>
+  <rect class="bar" x="825.5" y="235.2" width="38.2" height="167.8" fill="#e9dfb9"/>
+  <text class="value" x="844.6" y="228.2" text-anchor="middle" font-family="'Figtree', 'Ubuntu Sans', 'DejaVu Sans', Arial, sans-serif" font-size="12" font-weight="600" fill="#6e6a58">78.0</text>
+  <text class="delta" x="844.6" y="212.2" text-anchor="middle" font-family="'Figtree', 'Ubuntu Sans', 'DejaVu Sans', Arial, sans-serif" font-size="11" font-weight="600" fill="#d13b2b">-0.6</text>
+  <rect class="bar" x="866.7" y="233.9" width="38.2" height="169.1" fill="#d3d3d3"/>
+  <text class="value" x="885.7" y="226.9" text-anchor="middle" font-family="'Figtree', 'Ubuntu Sans', 'DejaVu Sans', Arial, sans-serif" font-size="12" font-weight="400" fill="#333333">78.7</text>
+  <text x="824.0" y="429" text-anchor="middle" font-family="'Figtree', 'Ubuntu Sans', 'DejaVu Sans', Arial, sans-serif" font-size="13.5" font-weight="700" fill="#111111">HumanEval+ direct</text>
+  <text x="824.0" y="447" text-anchor="middle" font-family="'Figtree', 'Ubuntu Sans', 'DejaVu Sans', Arial, sans-serif" font-size="12" fill="#9a9a9a">No-think code · 164 items</text>
+  <rect class="bar" x="955.2" y="237.5" width="38.2" height="165.5" fill="url(#gradGLM)"/>
+  <text class="value" x="974.3" y="230.5" text-anchor="middle" font-family="'Figtree', 'Ubuntu Sans', 'DejaVu Sans', Arial, sans-serif" font-size="13" font-weight="700" fill="#3346c9">77.0</text>
+  <text class="delta" x="974.3" y="213.5" text-anchor="middle" font-family="'Figtree', 'Ubuntu Sans', 'DejaVu Sans', Arial, sans-serif" font-size="11" font-weight="600" fill="#d13b2b">-0.8</text>
+  <text class="missing" x="1018.8" y="395" transform="rotate(-90 1018.8 395)" font-family="'Figtree', 'Ubuntu Sans', 'DejaVu Sans', Arial, sans-serif" font-size="9.5" fill="#9a9a9a">pending</text>
+  <rect class="bar" x="1037.5" y="235.8" width="38.2" height="167.2" fill="#e9dfb9"/>
+  <text class="value" x="1056.6" y="228.8" text-anchor="middle" font-family="'Figtree', 'Ubuntu Sans', 'DejaVu Sans', Arial, sans-serif" font-size="12" font-weight="600" fill="#6e6a58">77.8</text>
+  <text class="delta" x="1056.6" y="212.8" text-anchor="middle" font-family="'Figtree', 'Ubuntu Sans', 'DejaVu Sans', Arial, sans-serif" font-size="11" font-weight="600" fill="#8a8a8a">+0.0</text>
+  <rect class="bar" x="1078.7" y="235.8" width="38.2" height="167.2" fill="#d3d3d3"/>
+  <text class="value" x="1097.7" y="228.8" text-anchor="middle" font-family="'Figtree', 'Ubuntu Sans', 'DejaVu Sans', Arial, sans-serif" font-size="12" font-weight="400" fill="#333333">77.8</text>
+  <text x="1036.0" y="429" text-anchor="middle" font-family="'Figtree', 'Ubuntu Sans', 'DejaVu Sans', Arial, sans-serif" font-size="13.5" font-weight="700" fill="#111111">MBPP+ direct</text>
+  <text x="1036.0" y="447" text-anchor="middle" font-family="'Figtree', 'Ubuntu Sans', 'DejaVu Sans', Arial, sans-serif" font-size="12" fill="#9a9a9a">No-think code · 378 items</text>
+  <rect class="bar" x="1167.2" y="233.9" width="38.2" height="169.1" fill="url(#gradGLM)"/>
+  <text class="value" x="1186.3" y="226.9" text-anchor="middle" font-family="'Figtree', 'Ubuntu Sans', 'DejaVu Sans', Arial, sans-serif" font-size="13" font-weight="700" fill="#3346c9">78.7</text>
+  <text class="delta" x="1186.3" y="209.9" text-anchor="middle" font-family="'Figtree', 'Ubuntu Sans', 'DejaVu Sans', Arial, sans-serif" font-size="11" font-weight="600" fill="#8a8a8a">+0.0</text>
+  <text class="missing" x="1230.8" y="395" transform="rotate(-90 1230.8 395)" font-family="'Figtree', 'Ubuntu Sans', 'DejaVu Sans', Arial, sans-serif" font-size="9.5" fill="#9a9a9a">pending</text>
+  <rect class="bar" x="1249.5" y="232.6" width="38.2" height="170.4" fill="#e9dfb9"/>
+  <text class="value" x="1268.6" y="225.6" text-anchor="middle" font-family="'Figtree', 'Ubuntu Sans', 'DejaVu Sans', Arial, sans-serif" font-size="12" font-weight="600" fill="#6e6a58">79.3</text>
+  <text class="delta" x="1268.6" y="209.6" text-anchor="middle" font-family="'Figtree', 'Ubuntu Sans', 'DejaVu Sans', Arial, sans-serif" font-size="11" font-weight="600" fill="#2a8a3c">+0.6</text>
+  <rect class="bar" x="1290.7" y="233.9" width="38.2" height="169.1" fill="#d3d3d3"/>
+  <text class="value" x="1309.7" y="226.9" text-anchor="middle" font-family="'Figtree', 'Ubuntu Sans', 'DejaVu Sans', Arial, sans-serif" font-size="12" font-weight="400" fill="#333333">78.7</text>
+  <text x="1248.0" y="429" text-anchor="middle" font-family="'Figtree', 'Ubuntu Sans', 'DejaVu Sans', Arial, sans-serif" font-size="13.5" font-weight="700" fill="#111111">HumanEval+ think</text>
+  <text x="1248.0" y="447" text-anchor="middle" font-family="'Figtree', 'Ubuntu Sans', 'DejaVu Sans', Arial, sans-serif" font-size="12" fill="#9a9a9a">CoT code · 164 items</text>
+  <rect x="82" y="505" width="1272" height="215" fill="none" stroke="#d4d4d4" stroke-width="1"/>
+  <line x1="77" y1="720.0" x2="82" y2="720.0" stroke="#d4d4d4" stroke-width="1"/>
+  <text x="72" y="724.5" text-anchor="end" font-family="'Figtree', 'Ubuntu Sans', 'DejaVu Sans', Arial, sans-serif" font-size="12.5" fill="#878787">0</text>
+  <line x1="77" y1="677.0" x2="82" y2="677.0" stroke="#d4d4d4" stroke-width="1"/>
+  <text x="72" y="681.5" text-anchor="end" font-family="'Figtree', 'Ubuntu Sans', 'DejaVu Sans', Arial, sans-serif" font-size="12.5" fill="#878787">20</text>
+  <line x1="77" y1="634.0" x2="82" y2="634.0" stroke="#d4d4d4" stroke-width="1"/>
+  <text x="72" y="638.5" text-anchor="end" font-family="'Figtree', 'Ubuntu Sans', 'DejaVu Sans', Arial, sans-serif" font-size="12.5" fill="#878787">40</text>
+  <line x1="77" y1="591.0" x2="82" y2="591.0" stroke="#d4d4d4" stroke-width="1"/>
+  <text x="72" y="595.5" text-anchor="end" font-family="'Figtree', 'Ubuntu Sans', 'DejaVu Sans', Arial, sans-serif" font-size="12.5" fill="#878787">60</text>
+  <line x1="77" y1="548.0" x2="82" y2="548.0" stroke="#d4d4d4" stroke-width="1"/>
+  <text x="72" y="552.5" text-anchor="end" font-family="'Figtree', 'Ubuntu Sans', 'DejaVu Sans', Arial, sans-serif" font-size="12.5" fill="#878787">80</text>
+  <line x1="77" y1="505.0" x2="82" y2="505.0" stroke="#d4d4d4" stroke-width="1"/>
+  <text x="72" y="509.5" text-anchor="end" font-family="'Figtree', 'Ubuntu Sans', 'DejaVu Sans', Arial, sans-serif" font-size="12.5" fill="#878787">100</text>
+  <rect class="bar" x="107.2" y="543.7" width="38.2" height="176.3" fill="url(#gradGLM)"/>
+  <text class="value" x="126.3" y="536.7" text-anchor="middle" font-family="'Figtree', 'Ubuntu Sans', 'DejaVu Sans', Arial, sans-serif" font-size="13" font-weight="700" fill="#3346c9">82.0</text>
+  <text class="delta" x="126.3" y="519.7" text-anchor="middle" font-family="'Figtree', 'Ubuntu Sans', 'DejaVu Sans', Arial, sans-serif" font-size="11" font-weight="600" fill="#8a8a8a">+0.0</text>
+  <text class="missing" x="170.8" y="712" transform="rotate(-90 170.8 712)" font-family="'Figtree', 'Ubuntu Sans', 'DejaVu Sans', Arial, sans-serif" font-size="9.5" fill="#9a9a9a">pending</text>
+  <rect class="bar" x="189.5" y="545.4" width="38.2" height="174.6" fill="#e9dfb9"/>
+  <text class="value" x="208.6" y="538.4" text-anchor="middle" font-family="'Figtree', 'Ubuntu Sans', 'DejaVu Sans', Arial, sans-serif" font-size="12" font-weight="600" fill="#6e6a58">81.2</text>
+  <text class="delta" x="208.6" y="522.4" text-anchor="middle" font-family="'Figtree', 'Ubuntu Sans', 'DejaVu Sans', Arial, sans-serif" font-size="11" font-weight="600" fill="#d13b2b">-0.8</text>
+  <rect class="bar" x="230.7" y="543.7" width="38.2" height="176.3" fill="#d3d3d3"/>
+  <text class="value" x="249.7" y="536.7" text-anchor="middle" font-family="'Figtree', 'Ubuntu Sans', 'DejaVu Sans', Arial, sans-serif" font-size="12" font-weight="400" fill="#333333">82.0</text>
+  <text x="188.0" y="746" text-anchor="middle" font-family="'Figtree', 'Ubuntu Sans', 'DejaVu Sans', Arial, sans-serif" font-size="13.5" font-weight="700" fill="#111111">MBPP+ think</text>
+  <text x="188.0" y="764" text-anchor="middle" font-family="'Figtree', 'Ubuntu Sans', 'DejaVu Sans', Arial, sans-serif" font-size="12" fill="#9a9a9a">CoT code · 378 items</text>
+  <rect class="bar" x="319.2" y="514.2" width="38.2" height="205.8" fill="url(#gradGLM)"/>
+  <text class="value" x="338.3" y="507.2" text-anchor="middle" font-family="'Figtree', 'Ubuntu Sans', 'DejaVu Sans', Arial, sans-serif" font-size="13" font-weight="700" fill="#3346c9">95.7</text>
+  <text class="delta" x="338.3" y="490.2" text-anchor="middle" font-family="'Figtree', 'Ubuntu Sans', 'DejaVu Sans', Arial, sans-serif" font-size="11" font-weight="600" fill="#d13b2b">-1.2</text>
+  <text class="missing" x="382.8" y="712" transform="rotate(-90 382.8 712)" font-family="'Figtree', 'Ubuntu Sans', 'DejaVu Sans', Arial, sans-serif" font-size="9.5" fill="#9a9a9a">pending</text>
+  <rect class="bar" x="401.5" y="512.9" width="38.2" height="207.1" fill="#e9dfb9"/>
+  <text class="value" x="420.6" y="505.9" text-anchor="middle" font-family="'Figtree', 'Ubuntu Sans', 'DejaVu Sans', Arial, sans-serif" font-size="12" font-weight="600" fill="#6e6a58">96.3</text>
+  <text class="delta" x="420.6" y="489.9" text-anchor="middle" font-family="'Figtree', 'Ubuntu Sans', 'DejaVu Sans', Arial, sans-serif" font-size="11" font-weight="600" fill="#d13b2b">-0.6</text>
+  <rect class="bar" x="442.7" y="511.6" width="38.2" height="208.4" fill="#d3d3d3"/>
+  <text class="value" x="461.7" y="504.6" text-anchor="middle" font-family="'Figtree', 'Ubuntu Sans', 'DejaVu Sans', Arial, sans-serif" font-size="12" font-weight="400" fill="#333333">97.0</text>
+  <text x="400.0" y="746" text-anchor="middle" font-family="'Figtree', 'Ubuntu Sans', 'DejaVu Sans', Arial, sans-serif" font-size="13.5" font-weight="700" fill="#111111">HumanEvalFix think</text>
+  <text x="400.0" y="764" text-anchor="middle" font-family="'Figtree', 'Ubuntu Sans', 'DejaVu Sans', Arial, sans-serif" font-size="12" fill="#9a9a9a">Bug repair · 164 items</text>
+  <rect class="bar" x="531.2" y="544.1" width="38.2" height="175.9" fill="url(#gradGLM)"/>
+  <text class="value" x="550.3" y="537.1" text-anchor="middle" font-family="'Figtree', 'Ubuntu Sans', 'DejaVu Sans', Arial, sans-serif" font-size="13" font-weight="700" fill="#3346c9">81.8</text>
+  <text class="delta" x="550.3" y="520.1" text-anchor="middle" font-family="'Figtree', 'Ubuntu Sans', 'DejaVu Sans', Arial, sans-serif" font-size="11" font-weight="600" fill="#2a8a3c">+0.6</text>
+  <text class="missing" x="594.8" y="712" transform="rotate(-90 594.8 712)" font-family="'Figtree', 'Ubuntu Sans', 'DejaVu Sans', Arial, sans-serif" font-size="9.5" fill="#9a9a9a">pending</text>
+  <rect class="bar" x="613.5" y="546.3" width="38.2" height="173.7" fill="#e9dfb9"/>
+  <text class="value" x="632.6" y="539.3" text-anchor="middle" font-family="'Figtree', 'Ubuntu Sans', 'DejaVu Sans', Arial, sans-serif" font-size="12" font-weight="600" fill="#6e6a58">80.8*</text>
+  <text class="delta" x="632.6" y="523.3" text-anchor="middle" font-family="'Figtree', 'Ubuntu Sans', 'DejaVu Sans', Arial, sans-serif" font-size="11" font-weight="600" fill="#d13b2b">-0.4</text>
+  <rect class="bar" x="654.7" y="545.4" width="38.2" height="174.6" fill="#d3d3d3"/>
+  <text class="value" x="673.7" y="538.4" text-anchor="middle" font-family="'Figtree', 'Ubuntu Sans', 'DejaVu Sans', Arial, sans-serif" font-size="12" font-weight="400" fill="#333333">81.2</text>
+  <text x="612.0" y="746" text-anchor="middle" font-family="'Figtree', 'Ubuntu Sans', 'DejaVu Sans', Arial, sans-serif" font-size="13.5" font-weight="700" fill="#111111">MMLU-Pro</text>
+  <text x="612.0" y="764" text-anchor="middle" font-family="'Figtree', 'Ubuntu Sans', 'DejaVu Sans', Arial, sans-serif" font-size="12" fill="#9a9a9a">Knowledge · 500 items</text>
+  <rect class="bar" x="743.2" y="576.3" width="38.2" height="143.7" fill="url(#gradGLM)"/>
+  <text class="value" x="762.3" y="569.3" text-anchor="middle" font-family="'Figtree', 'Ubuntu Sans', 'DejaVu Sans', Arial, sans-serif" font-size="13" font-weight="700" fill="#3346c9">66.9</text>
+  <text class="delta" x="762.3" y="552.3" text-anchor="middle" font-family="'Figtree', 'Ubuntu Sans', 'DejaVu Sans', Arial, sans-serif" font-size="11" font-weight="600" fill="#d13b2b">-1.1</text>
+  <text class="missing" x="806.8" y="712" transform="rotate(-90 806.8 712)" font-family="'Figtree', 'Ubuntu Sans', 'DejaVu Sans', Arial, sans-serif" font-size="9.5" fill="#9a9a9a">pending</text>
+  <rect class="bar" x="825.5" y="582.4" width="38.2" height="137.6" fill="#e9dfb9"/>
+  <text class="value" x="844.6" y="575.4" text-anchor="middle" font-family="'Figtree', 'Ubuntu Sans', 'DejaVu Sans', Arial, sans-serif" font-size="12" font-weight="600" fill="#6e6a58">64.0</text>
+  <text class="delta" x="844.6" y="559.4" text-anchor="middle" font-family="'Figtree', 'Ubuntu Sans', 'DejaVu Sans', Arial, sans-serif" font-size="11" font-weight="600" fill="#d13b2b">-4.0</text>
+  <rect class="bar" x="866.7" y="573.8" width="38.2" height="146.2" fill="#d3d3d3"/>
+  <text class="value" x="885.7" y="566.8" text-anchor="middle" font-family="'Figtree', 'Ubuntu Sans', 'DejaVu Sans', Arial, sans-serif" font-size="12" font-weight="400" fill="#333333">68.0</text>
+  <text x="824.0" y="746" text-anchor="middle" font-family="'Figtree', 'Ubuntu Sans', 'DejaVu Sans', Arial, sans-serif" font-size="13.5" font-weight="700" fill="#111111">LiveCodeBench v6</text>
+  <text x="824.0" y="764" text-anchor="middle" font-family="'Figtree', 'Ubuntu Sans', 'DejaVu Sans', Arial, sans-serif" font-size="12" fill="#9a9a9a">Competitive coding · 175 items</text>
+  <rect class="bar" x="955.2" y="519.3" width="38.2" height="200.7" fill="url(#gradGLM)"/>
+  <text class="value" x="974.3" y="512.3" text-anchor="middle" font-family="'Figtree', 'Ubuntu Sans', 'DejaVu Sans', Arial, sans-serif" font-size="13" font-weight="700" fill="#3346c9">93.3</text>
+  <text class="delta" x="974.3" y="495.3" text-anchor="middle" font-family="'Figtree', 'Ubuntu Sans', 'DejaVu Sans', Arial, sans-serif" font-size="11" font-weight="600" fill="#8a8a8a">+0.0</text>
+  <text class="missing" x="1018.8" y="712" transform="rotate(-90 1018.8 712)" font-family="'Figtree', 'Ubuntu Sans', 'DejaVu Sans', Arial, sans-serif" font-size="9.5" fill="#9a9a9a">pending</text>
+  <rect class="bar" x="1037.5" y="519.3" width="38.2" height="200.7" fill="#e9dfb9"/>
+  <text class="value" x="1056.6" y="512.3" text-anchor="middle" font-family="'Figtree', 'Ubuntu Sans', 'DejaVu Sans', Arial, sans-serif" font-size="12" font-weight="600" fill="#6e6a58">93.3*</text>
+  <text class="delta" x="1056.6" y="496.3" text-anchor="middle" font-family="'Figtree', 'Ubuntu Sans', 'DejaVu Sans', Arial, sans-serif" font-size="11" font-weight="600" fill="#8a8a8a">+0.0</text>
+  <rect class="bar" x="1078.7" y="519.3" width="38.2" height="200.7" fill="#d3d3d3"/>
+  <text class="value" x="1097.7" y="512.3" text-anchor="middle" font-family="'Figtree', 'Ubuntu Sans', 'DejaVu Sans', Arial, sans-serif" font-size="12" font-weight="400" fill="#333333">93.3</text>
+  <text x="1036.0" y="746" text-anchor="middle" font-family="'Figtree', 'Ubuntu Sans', 'DejaVu Sans', Arial, sans-serif" font-size="13.5" font-weight="700" fill="#111111">AIME 2024</text>
+  <text x="1036.0" y="764" text-anchor="middle" font-family="'Figtree', 'Ubuntu Sans', 'DejaVu Sans', Arial, sans-serif" font-size="12" fill="#9a9a9a">Math · 30 items</text>
+  <rect class="bar" x="1167.2" y="519.3" width="38.2" height="200.7" fill="url(#gradGLM)"/>
+  <text class="value" x="1186.3" y="512.3" text-anchor="middle" font-family="'Figtree', 'Ubuntu Sans', 'DejaVu Sans', Arial, sans-serif" font-size="13" font-weight="700" fill="#3346c9">93.3</text>
+  <text class="delta" x="1186.3" y="495.3" text-anchor="middle" font-family="'Figtree', 'Ubuntu Sans', 'DejaVu Sans', Arial, sans-serif" font-size="11" font-weight="600" fill="#d13b2b">-3.3</text>
+  <text class="missing" x="1230.8" y="712" transform="rotate(-90 1230.8 712)" font-family="'Figtree', 'Ubuntu Sans', 'DejaVu Sans', Arial, sans-serif" font-size="9.5" fill="#9a9a9a">pending</text>
+  <rect class="bar" x="1249.5" y="505.0" width="38.2" height="215.0" fill="#e9dfb9"/>
+  <text class="value" x="1268.6" y="498.0" text-anchor="middle" font-family="'Figtree', 'Ubuntu Sans', 'DejaVu Sans', Arial, sans-serif" font-size="12" font-weight="600" fill="#6e6a58">100.0*</text>
+  <text class="delta" x="1268.6" y="482.0" text-anchor="middle" font-family="'Figtree', 'Ubuntu Sans', 'DejaVu Sans', Arial, sans-serif" font-size="11" font-weight="600" fill="#2a8a3c">+3.3</text>
+  <rect class="bar" x="1290.7" y="512.2" width="38.2" height="207.8" fill="#d3d3d3"/>
+  <text class="value" x="1309.7" y="505.2" text-anchor="middle" font-family="'Figtree', 'Ubuntu Sans', 'DejaVu Sans', Arial, sans-serif" font-size="12" font-weight="400" fill="#333333">96.7</text>
+  <text x="1248.0" y="746" text-anchor="middle" font-family="'Figtree', 'Ubuntu Sans', 'DejaVu Sans', Arial, sans-serif" font-size="13.5" font-weight="700" fill="#111111">AIME 2025</text>
+  <text x="1248.0" y="764" text-anchor="middle" font-family="'Figtree', 'Ubuntu Sans', 'DejaVu Sans', Arial, sans-serif" font-size="12" fill="#9a9a9a">Math · 30 items</text>
+  <text class="caption" x="36" y="798" font-family="'Figtree', 'Ubuntu Sans', 'DejaVu Sans', Arial, sans-serif" font-size="14.5" font-weight="700" fill="#111111">FP8 serving<tspan dx="9" font-weight="400" font-size="12.5" fill="#9a9a9a">· the official Qwen/Qwen4-35B-A3B-FP8 checkpoint, the same adapter and switches, nothing retrained</tspan></text>
+  <rect x="82" y="848" width="1272" height="215" fill="none" stroke="#d4d4d4" stroke-width="1"/>
+  <line x1="77" y1="1063.0" x2="82" y2="1063.0" stroke="#d4d4d4" stroke-width="1"/>
+  <text x="72" y="1067.5" text-anchor="end" font-family="'Figtree', 'Ubuntu Sans', 'DejaVu Sans', Arial, sans-serif" font-size="12.5" fill="#878787">0</text>
+  <line x1="77" y1="1020.0" x2="82" y2="1020.0" stroke="#d4d4d4" stroke-width="1"/>
+  <text x="72" y="1024.5" text-anchor="end" font-family="'Figtree', 'Ubuntu Sans', 'DejaVu Sans', Arial, sans-serif" font-size="12.5" fill="#878787">20</text>
+  <line x1="77" y1="977.0" x2="82" y2="977.0" stroke="#d4d4d4" stroke-width="1"/>
+  <text x="72" y="981.5" text-anchor="end" font-family="'Figtree', 'Ubuntu Sans', 'DejaVu Sans', Arial, sans-serif" font-size="12.5" fill="#878787">40</text>
+  <line x1="77" y1="934.0" x2="82" y2="934.0" stroke="#d4d4d4" stroke-width="1"/>
+  <text x="72" y="938.5" text-anchor="end" font-family="'Figtree', 'Ubuntu Sans', 'DejaVu Sans', Arial, sans-serif" font-size="12.5" fill="#878787">60</text>
+  <line x1="77" y1="891.0" x2="82" y2="891.0" stroke="#d4d4d4" stroke-width="1"/>
+  <text x="72" y="895.5" text-anchor="end" font-family="'Figtree', 'Ubuntu Sans', 'DejaVu Sans', Arial, sans-serif" font-size="12.5" fill="#878787">80</text>
+  <line x1="77" y1="848.0" x2="82" y2="848.0" stroke="#d4d4d4" stroke-width="1"/>
+  <text x="72" y="852.5" text-anchor="end" font-family="'Figtree', 'Ubuntu Sans', 'DejaVu Sans', Arial, sans-serif" font-size="12.5" fill="#878787">100</text>
+  <rect class="bar" x="107.2" y="875.2" width="38.2" height="187.8" fill="url(#gradGLM)"/>
+  <text class="value" x="126.3" y="868.2" text-anchor="middle" font-family="'Figtree', 'Ubuntu Sans', 'DejaVu Sans', Arial, sans-serif" font-size="13" font-weight="700" fill="#3346c9">87.4*</text>
+  <text class="delta" x="126.3" y="851.2" text-anchor="middle" font-family="'Figtree', 'Ubuntu Sans', 'DejaVu Sans', Arial, sans-serif" font-size="11" font-weight="600" fill="#2a8a3c">+4.5</text>
+  <rect class="bar" x="148.3" y="997.9" width="38.2" height="65.1" fill="#d6c48c"/>
+  <text class="value" x="167.4" y="990.9" text-anchor="middle" font-family="'Figtree', 'Ubuntu Sans', 'DejaVu Sans', Arial, sans-serif" font-size="12" font-weight="600" fill="#7a6a2e">30.3*</text>
+  <text class="delta" x="167.4" y="974.9" text-anchor="middle" font-family="'Figtree', 'Ubuntu Sans', 'DejaVu Sans', Arial, sans-serif" font-size="11" font-weight="600" fill="#d13b2b">-52.5</text>
+  <text class="missing" x="212.0" y="1055" transform="rotate(-90 212.0 1055)" font-family="'Figtree', 'Ubuntu Sans', 'DejaVu Sans', Arial, sans-serif" font-size="9.5" fill="#9a9a9a">pending</text>
+  <rect class="bar" x="230.7" y="884.9" width="38.2" height="178.1" fill="#d3d3d3"/>
+  <text class="value" x="249.7" y="877.9" text-anchor="middle" font-family="'Figtree', 'Ubuntu Sans', 'DejaVu Sans', Arial, sans-serif" font-size="12" font-weight="400" fill="#333333">82.8</text>
+  <text x="188.0" y="1089" text-anchor="middle" font-family="'Figtree', 'Ubuntu Sans', 'DejaVu Sans', Arial, sans-serif" font-size="13.5" font-weight="700" fill="#111111">GPQA Diamond</text>
+  <text x="188.0" y="1107" text-anchor="middle" font-family="'Figtree', 'Ubuntu Sans', 'DejaVu Sans', Arial, sans-serif" font-size="12" fill="#9a9a9a">PhD science · 198 items</text>
+  <rect class="bar" x="319.2" y="930.2" width="38.2" height="132.8" fill="url(#gradGLM)"/>
+  <text class="value" x="338.3" y="923.2" text-anchor="middle" font-family="'Figtree', 'Ubuntu Sans', 'DejaVu Sans', Arial, sans-serif" font-size="13" font-weight="700" fill="#3346c9">61.8</text>
+  <text class="delta" x="338.3" y="906.2" text-anchor="middle" font-family="'Figtree', 'Ubuntu Sans', 'DejaVu Sans', Arial, sans-serif" font-size="11" font-weight="600" fill="#2a8a3c">+0.6</text>
+  <text class="missing" x="382.8" y="1055" transform="rotate(-90 382.8 1055)" font-family="'Figtree', 'Ubuntu Sans', 'DejaVu Sans', Arial, sans-serif" font-size="9.5" fill="#9a9a9a">pending</text>
+  <text class="missing" x="424.0" y="1055" transform="rotate(-90 424.0 1055)" font-family="'Figtree', 'Ubuntu Sans', 'DejaVu Sans', Arial, sans-serif" font-size="9.5" fill="#9a9a9a">pending</text>
+  <rect class="bar" x="442.7" y="931.5" width="38.2" height="131.5" fill="#d3d3d3"/>
+  <text class="value" x="461.7" y="924.5" text-anchor="middle" font-family="'Figtree', 'Ubuntu Sans', 'DejaVu Sans', Arial, sans-serif" font-size="12" font-weight="400" fill="#333333">61.2</text>
+  <text x="400.0" y="1089" text-anchor="middle" font-family="'Figtree', 'Ubuntu Sans', 'DejaVu Sans', Arial, sans-serif" font-size="13.5" font-weight="700" fill="#111111">HealthBench Pro</text>
+  <text x="400.0" y="1107" text-anchor="middle" font-family="'Figtree', 'Ubuntu Sans', 'DejaVu Sans', Arial, sans-serif" font-size="12" fill="#9a9a9a">Health rubric† · 525 items</text>
+  <text class="missing" x="553.7" y="1055" transform="rotate(-90 553.7 1055)" font-family="'Figtree', 'Ubuntu Sans', 'DejaVu Sans', Arial, sans-serif" font-size="9.5" fill="#9a9a9a">pending</text>
+  <text class="missing" x="594.8" y="1055" transform="rotate(-90 594.8 1055)" font-family="'Figtree', 'Ubuntu Sans', 'DejaVu Sans', Arial, sans-serif" font-size="9.5" fill="#9a9a9a">pending</text>
+  <text class="missing" x="636.0" y="1055" transform="rotate(-90 636.0 1055)" font-family="'Figtree', 'Ubuntu Sans', 'DejaVu Sans', Arial, sans-serif" font-size="9.5" fill="#9a9a9a">pending</text>
+  <text class="missing" x="677.1" y="1055" transform="rotate(-90 677.1 1055)" font-family="'Figtree', 'Ubuntu Sans', 'DejaVu Sans', Arial, sans-serif" font-size="9.5" fill="#9a9a9a">pending</text>
+  <text x="612.0" y="1089" text-anchor="middle" font-family="'Figtree', 'Ubuntu Sans', 'DejaVu Sans', Arial, sans-serif" font-size="13.5" font-weight="700" fill="#111111">AutomationBench</text>
+  <text x="612.0" y="1107" text-anchor="middle" font-family="'Figtree', 'Ubuntu Sans', 'DejaVu Sans', Arial, sans-serif" font-size="12" fill="#9a9a9a">Agentic tools‡ · 600 items</text>
+  <text class="missing" x="765.7" y="1055" transform="rotate(-90 765.7 1055)" font-family="'Figtree', 'Ubuntu Sans', 'DejaVu Sans', Arial, sans-serif" font-size="9.5" fill="#9a9a9a">pending</text>
+  <text class="missing" x="806.8" y="1055" transform="rotate(-90 806.8 1055)" font-family="'Figtree', 'Ubuntu Sans', 'DejaVu Sans', Arial, sans-serif" font-size="9.5" fill="#9a9a9a">pending</text>
+  <text class="missing" x="848.0" y="1055" transform="rotate(-90 848.0 1055)" font-family="'Figtree', 'Ubuntu Sans', 'DejaVu Sans', Arial, sans-serif" font-size="9.5" fill="#9a9a9a">pending</text>
+  <rect class="bar" x="866.7" y="891.3" width="38.2" height="171.7" fill="#d3d3d3"/>
+  <text class="value" x="885.7" y="884.3" text-anchor="middle" font-family="'Figtree', 'Ubuntu Sans', 'DejaVu Sans', Arial, sans-serif" font-size="12" font-weight="400" fill="#333333">79.9</text>
+  <text x="824.0" y="1089" text-anchor="middle" font-family="'Figtree', 'Ubuntu Sans', 'DejaVu Sans', Arial, sans-serif" font-size="13.5" font-weight="700" fill="#111111">HumanEval+ direct</text>
+  <text x="824.0" y="1107" text-anchor="middle" font-family="'Figtree', 'Ubuntu Sans', 'DejaVu Sans', Arial, sans-serif" font-size="12" fill="#9a9a9a">No-think code · 164 items</text>
+  <text class="missing" x="977.7" y="1055" transform="rotate(-90 977.7 1055)" font-family="'Figtree', 'Ubuntu Sans', 'DejaVu Sans', Arial, sans-serif" font-size="9.5" fill="#9a9a9a">pending</text>
+  <text class="missing" x="1018.8" y="1055" transform="rotate(-90 1018.8 1055)" font-family="'Figtree', 'Ubuntu Sans', 'DejaVu Sans', Arial, sans-serif" font-size="9.5" fill="#9a9a9a">pending</text>
+  <text class="missing" x="1060.0" y="1055" transform="rotate(-90 1060.0 1055)" font-family="'Figtree', 'Ubuntu Sans', 'DejaVu Sans', Arial, sans-serif" font-size="9.5" fill="#9a9a9a">pending</text>
+  <rect class="bar" x="1078.7" y="895.8" width="38.2" height="167.2" fill="#d3d3d3"/>
+  <text class="value" x="1097.7" y="888.8" text-anchor="middle" font-family="'Figtree', 'Ubuntu Sans', 'DejaVu Sans', Arial, sans-serif" font-size="12" font-weight="400" fill="#333333">77.8</text>
+  <text x="1036.0" y="1089" text-anchor="middle" font-family="'Figtree', 'Ubuntu Sans', 'DejaVu Sans', Arial, sans-serif" font-size="13.5" font-weight="700" fill="#111111">MBPP+ direct</text>
+  <text x="1036.0" y="1107" text-anchor="middle" font-family="'Figtree', 'Ubuntu Sans', 'DejaVu Sans', Arial, sans-serif" font-size="12" fill="#9a9a9a">No-think code · 378 items</text>
+  <text class="missing" x="1189.7" y="1055" transform="rotate(-90 1189.7 1055)" font-family="'Figtree', 'Ubuntu Sans', 'DejaVu Sans', Arial, sans-serif" font-size="9.5" fill="#9a9a9a">pending</text>
+  <text class="missing" x="1230.8" y="1055" transform="rotate(-90 1230.8 1055)" font-family="'Figtree', 'Ubuntu Sans', 'DejaVu Sans', Arial, sans-serif" font-size="9.5" fill="#9a9a9a">pending</text>
+  <text class="missing" x="1272.0" y="1055" transform="rotate(-90 1272.0 1055)" font-family="'Figtree', 'Ubuntu Sans', 'DejaVu Sans', Arial, sans-serif" font-size="9.5" fill="#9a9a9a">pending</text>
+  <rect class="bar" x="1290.7" y="888.6" width="38.2" height="174.4" fill="#d3d3d3"/>
+  <text class="value" x="1309.7" y="881.6" text-anchor="middle" font-family="'Figtree', 'Ubuntu Sans', 'DejaVu Sans', Arial, sans-serif" font-size="12" font-weight="400" fill="#333333">81.1</text>
+  <text x="1248.0" y="1089" text-anchor="middle" font-family="'Figtree', 'Ubuntu Sans', 'DejaVu Sans', Arial, sans-serif" font-size="13.5" font-weight="700" fill="#111111">HumanEval+ think</text>
+  <text x="1248.0" y="1107" text-anchor="middle" font-family="'Figtree', 'Ubuntu Sans', 'DejaVu Sans', Arial, sans-serif" font-size="12" fill="#9a9a9a">CoT code · 164 items</text>
+  <rect x="82" y="1165" width="1272" height="215" fill="none" stroke="#d4d4d4" stroke-width="1"/>
+  <line x1="77" y1="1380.0" x2="82" y2="1380.0" stroke="#d4d4d4" stroke-width="1"/>
+  <text x="72" y="1384.5" text-anchor="end" font-family="'Figtree', 'Ubuntu Sans', 'DejaVu Sans', Arial, sans-serif" font-size="12.5" fill="#878787">0</text>
+  <line x1="77" y1="1337.0" x2="82" y2="1337.0" stroke="#d4d4d4" stroke-width="1"/>
+  <text x="72" y="1341.5" text-anchor="end" font-family="'Figtree', 'Ubuntu Sans', 'DejaVu Sans', Arial, sans-serif" font-size="12.5" fill="#878787">20</text>
+  <line x1="77" y1="1294.0" x2="82" y2="1294.0" stroke="#d4d4d4" stroke-width="1"/>
+  <text x="72" y="1298.5" text-anchor="end" font-family="'Figtree', 'Ubuntu Sans', 'DejaVu Sans', Arial, sans-serif" font-size="12.5" fill="#878787">40</text>
+  <line x1="77" y1="1251.0" x2="82" y2="1251.0" stroke="#d4d4d4" stroke-width="1"/>
+  <text x="72" y="1255.5" text-anchor="end" font-family="'Figtree', 'Ubuntu Sans', 'DejaVu Sans', Arial, sans-serif" font-size="12.5" fill="#878787">60</text>
+  <line x1="77" y1="1208.0" x2="82" y2="1208.0" stroke="#d4d4d4" stroke-width="1"/>
+  <text x="72" y="1212.5" text-anchor="end" font-family="'Figtree', 'Ubuntu Sans', 'DejaVu Sans', Arial, sans-serif" font-size="12.5" fill="#878787">80</text>
+  <line x1="77" y1="1165.0" x2="82" y2="1165.0" stroke="#d4d4d4" stroke-width="1"/>
+  <text x="72" y="1169.5" text-anchor="end" font-family="'Figtree', 'Ubuntu Sans', 'DejaVu Sans', Arial, sans-serif" font-size="12.5" fill="#878787">100</text>
+  <text class="missing" x="129.7" y="1372" transform="rotate(-90 129.7 1372)" font-family="'Figtree', 'Ubuntu Sans', 'DejaVu Sans', Arial, sans-serif" font-size="9.5" fill="#9a9a9a">pending</text>
+  <text class="missing" x="170.8" y="1372" transform="rotate(-90 170.8 1372)" font-family="'Figtree', 'Ubuntu Sans', 'DejaVu Sans', Arial, sans-serif" font-size="9.5" fill="#9a9a9a">pending</text>
+  <text class="missing" x="212.0" y="1372" transform="rotate(-90 212.0 1372)" font-family="'Figtree', 'Ubuntu Sans', 'DejaVu Sans', Arial, sans-serif" font-size="9.5" fill="#9a9a9a">pending</text>
+  <rect class="bar" x="230.7" y="1204.8" width="38.2" height="175.2" fill="#d3d3d3"/>
+  <text class="value" x="249.7" y="1197.8" text-anchor="middle" font-family="'Figtree', 'Ubuntu Sans', 'DejaVu Sans', Arial, sans-serif" font-size="12" font-weight="400" fill="#333333">81.5</text>
+  <text x="188.0" y="1406" text-anchor="middle" font-family="'Figtree', 'Ubuntu Sans', 'DejaVu Sans', Arial, sans-serif" font-size="13.5" font-weight="700" fill="#111111">MBPP+ think</text>
+  <text x="188.0" y="1424" text-anchor="middle" font-family="'Figtree', 'Ubuntu Sans', 'DejaVu Sans', Arial, sans-serif" font-size="12" fill="#9a9a9a">CoT code · 378 items</text>
+  <text class="missing" x="341.7" y="1372" transform="rotate(-90 341.7 1372)" font-family="'Figtree', 'Ubuntu Sans', 'DejaVu Sans', Arial, sans-serif" font-size="9.5" fill="#9a9a9a">pending</text>
+  <text class="missing" x="382.8" y="1372" transform="rotate(-90 382.8 1372)" font-family="'Figtree', 'Ubuntu Sans', 'DejaVu Sans', Arial, sans-serif" font-size="9.5" fill="#9a9a9a">pending</text>
+  <text class="missing" x="424.0" y="1372" transform="rotate(-90 424.0 1372)" font-family="'Figtree', 'Ubuntu Sans', 'DejaVu Sans', Arial, sans-serif" font-size="9.5" fill="#9a9a9a">pending</text>
+  <rect class="bar" x="442.7" y="1167.6" width="38.2" height="212.4" fill="#d3d3d3"/>
+  <text class="value" x="461.7" y="1160.6" text-anchor="middle" font-family="'Figtree', 'Ubuntu Sans', 'DejaVu Sans', Arial, sans-serif" font-size="12" font-weight="400" fill="#333333">98.8</text>
+  <text x="400.0" y="1406" text-anchor="middle" font-family="'Figtree', 'Ubuntu Sans', 'DejaVu Sans', Arial, sans-serif" font-size="13.5" font-weight="700" fill="#111111">HumanEvalFix think</text>
+  <text x="400.0" y="1424" text-anchor="middle" font-family="'Figtree', 'Ubuntu Sans', 'DejaVu Sans', Arial, sans-serif" font-size="12" fill="#9a9a9a">Bug repair · 164 items</text>
+  <text class="missing" x="553.7" y="1372" transform="rotate(-90 553.7 1372)" font-family="'Figtree', 'Ubuntu Sans', 'DejaVu Sans', Arial, sans-serif" font-size="9.5" fill="#9a9a9a">pending</text>
+  <text class="missing" x="594.8" y="1372" transform="rotate(-90 594.8 1372)" font-family="'Figtree', 'Ubuntu Sans', 'DejaVu Sans', Arial, sans-serif" font-size="9.5" fill="#9a9a9a">pending</text>
+  <text class="missing" x="636.0" y="1372" transform="rotate(-90 636.0 1372)" font-family="'Figtree', 'Ubuntu Sans', 'DejaVu Sans', Arial, sans-serif" font-size="9.5" fill="#9a9a9a">pending</text>
+  <rect class="bar" x="654.7" y="1201.5" width="38.2" height="178.4" fill="#d3d3d3"/>
+  <text class="value" x="673.7" y="1194.5" text-anchor="middle" font-family="'Figtree', 'Ubuntu Sans', 'DejaVu Sans', Arial, sans-serif" font-size="12" font-weight="400" fill="#333333">83.0</text>
+  <text x="612.0" y="1406" text-anchor="middle" font-family="'Figtree', 'Ubuntu Sans', 'DejaVu Sans', Arial, sans-serif" font-size="13.5" font-weight="700" fill="#111111">MMLU-Pro</text>
+  <text x="612.0" y="1424" text-anchor="middle" font-family="'Figtree', 'Ubuntu Sans', 'DejaVu Sans', Arial, sans-serif" font-size="12" fill="#9a9a9a">Knowledge · 500 items</text>
+  <text class="missing" x="765.7" y="1372" transform="rotate(-90 765.7 1372)" font-family="'Figtree', 'Ubuntu Sans', 'DejaVu Sans', Arial, sans-serif" font-size="9.5" fill="#9a9a9a">pending</text>
+  <text class="missing" x="806.8" y="1372" transform="rotate(-90 806.8 1372)" font-family="'Figtree', 'Ubuntu Sans', 'DejaVu Sans', Arial, sans-serif" font-size="9.5" fill="#9a9a9a">pending</text>
+  <text class="missing" x="848.0" y="1372" transform="rotate(-90 848.0 1372)" font-family="'Figtree', 'Ubuntu Sans', 'DejaVu Sans', Arial, sans-serif" font-size="9.5" fill="#9a9a9a">pending</text>
+  <rect class="bar" x="866.7" y="1232.6" width="38.2" height="147.4" fill="#d3d3d3"/>
+  <text class="value" x="885.7" y="1225.6" text-anchor="middle" font-family="'Figtree', 'Ubuntu Sans', 'DejaVu Sans', Arial, sans-serif" font-size="12" font-weight="400" fill="#333333">68.6</text>
+  <text x="824.0" y="1406" text-anchor="middle" font-family="'Figtree', 'Ubuntu Sans', 'DejaVu Sans', Arial, sans-serif" font-size="13.5" font-weight="700" fill="#111111">LiveCodeBench v6</text>
+  <text x="824.0" y="1424" text-anchor="middle" font-family="'Figtree', 'Ubuntu Sans', 'DejaVu Sans', Arial, sans-serif" font-size="12" fill="#9a9a9a">Competitive coding · 175 items</text>
+  <text class="missing" x="977.7" y="1372" transform="rotate(-90 977.7 1372)" font-family="'Figtree', 'Ubuntu Sans', 'DejaVu Sans', Arial, sans-serif" font-size="9.5" fill="#9a9a9a">pending</text>
+  <text class="missing" x="1018.8" y="1372" transform="rotate(-90 1018.8 1372)" font-family="'Figtree', 'Ubuntu Sans', 'DejaVu Sans', Arial, sans-serif" font-size="9.5" fill="#9a9a9a">pending</text>
+  <text class="missing" x="1060.0" y="1372" transform="rotate(-90 1060.0 1372)" font-family="'Figtree', 'Ubuntu Sans', 'DejaVu Sans', Arial, sans-serif" font-size="9.5" fill="#9a9a9a">pending</text>
+  <rect class="bar" x="1078.7" y="1179.3" width="38.2" height="200.7" fill="#d3d3d3"/>
+  <text class="value" x="1097.7" y="1172.3" text-anchor="middle" font-family="'Figtree', 'Ubuntu Sans', 'DejaVu Sans', Arial, sans-serif" font-size="12" font-weight="400" fill="#333333">93.3</text>
+  <text x="1036.0" y="1406" text-anchor="middle" font-family="'Figtree', 'Ubuntu Sans', 'DejaVu Sans', Arial, sans-serif" font-size="13.5" font-weight="700" fill="#111111">AIME 2024</text>
+  <text x="1036.0" y="1424" text-anchor="middle" font-family="'Figtree', 'Ubuntu Sans', 'DejaVu Sans', Arial, sans-serif" font-size="12" fill="#9a9a9a">Math · 30 items</text>
+  <text class="missing" x="1189.7" y="1372" transform="rotate(-90 1189.7 1372)" font-family="'Figtree', 'Ubuntu Sans', 'DejaVu Sans', Arial, sans-serif" font-size="9.5" fill="#9a9a9a">pending</text>
+  <text class="missing" x="1230.8" y="1372" transform="rotate(-90 1230.8 1372)" font-family="'Figtree', 'Ubuntu Sans', 'DejaVu Sans', Arial, sans-serif" font-size="9.5" fill="#9a9a9a">pending</text>
+  <text class="missing" x="1272.0" y="1372" transform="rotate(-90 1272.0 1372)" font-family="'Figtree', 'Ubuntu Sans', 'DejaVu Sans', Arial, sans-serif" font-size="9.5" fill="#9a9a9a">pending</text>
+  <rect class="bar" x="1290.7" y="1172.2" width="38.2" height="207.8" fill="#d3d3d3"/>
+  <text class="value" x="1309.7" y="1165.2" text-anchor="middle" font-family="'Figtree', 'Ubuntu Sans', 'DejaVu Sans', Arial, sans-serif" font-size="12" font-weight="400" fill="#333333">96.7</text>
+  <text x="1248.0" y="1406" text-anchor="middle" font-family="'Figtree', 'Ubuntu Sans', 'DejaVu Sans', Arial, sans-serif" font-size="13.5" font-weight="700" fill="#111111">AIME 2025</text>
+  <text x="1248.0" y="1424" text-anchor="middle" font-family="'Figtree', 'Ubuntu Sans', 'DejaVu Sans', Arial, sans-serif" font-size="12" fill="#9a9a9a">Math · 30 items</text>
+  <text x="38" y="1465" font-family="'Figtree', 'Ubuntu Sans', 'DejaVu Sans', Arial, sans-serif" font-size="11.5" fill="#9a9a9a">GLM-style adapter, 2 passes: a separately trained adapter of a different recurrence (plain recurrence with damp gates and LoRA, mode residual_refine), the same self-distilled data and recipe · PLE knocked out: the stock</text>
+  <text x="38" y="1482" font-family="'Figtree', 'Ubuntu Sans', 'DejaVu Sans', Arial, sans-serif" font-size="11.5" fill="#9a9a9a">model with the PLE n-gram table&#x27;s contribution dropped at inference (the layer runs, its output is replaced by its input) · QSA budget 8,192: the stock model with the sparse-attention indexer budget raised from 2,048 to</text>
+  <text x="38" y="1499" font-family="'Figtree', 'Ubuntu Sans', 'DejaVu Sans', Arial, sans-serif" font-size="11.5" fill="#9a9a9a">8,192 tokens (the largest the shipped kernels support).</text>
+  <text x="38" y="1516" font-family="'Figtree', 'Ubuntu Sans', 'DejaVu Sans', Arial, sans-serif" font-size="11.5" fill="#9a9a9a">† HealthBench: non-official grader (DeepSeek V4.1 Flash) · ‡ AutomationBench: public Zapier set, not AutomationBench-AA · above each non-stock bar: its difference to stock in points · pending: the cell is not measured</text>
+  <text x="38" y="1533" font-family="'Figtree', 'Ubuntu Sans', 'DejaVu Sans', Arial, sans-serif" font-size="11.5" fill="#9a9a9a">yet (its sweep or its grading still runs) · * after a value: regex-read score, the LLM read of that arm&#x27;s answers is still pending · ⚠ after a value: partial run.</text>
+  <text x="38" y="1559" font-family="'Figtree', 'Ubuntu Sans', 'DejaVu Sans', Arial, sans-serif" font-size="11.5" fill="#9a9a9a">Looped Qwen4-35B-A3B · open-channel loop adapters · huggingface.co/Msip/Looped-Qwen4-35B-A3B</text>
+  <text x="1362" y="1559" text-anchor="end" font-family="'Figtree', 'Ubuntu Sans', 'DejaVu Sans', Arial, sans-serif" font-size="11.5" fill="#9a9a9a">results/RESULTS.md · commit 3617023</text>
+</svg>

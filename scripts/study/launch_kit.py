@@ -3,8 +3,9 @@
 
   results/launch/headline_table.md            the published table, identical to RESULTS.md's
   results/launch/headline_table.{svg,png}     the table as an image (for a post or a thread)
-  results/launch/summary_card.{svg,png}       a 1200 x 675 (16:9) card per precision family whose stock, 2x and 3x cells are all
-  results/launch/summary_card_fp8.{svg,png}   measured: the published comparison as grouped bars (macro + six suites, looped vs stock)
+  results/launch/summary_card.{svg,png}       a 1600 x 900 (16:9) card per precision family whose stock, 2x and 3x cells are all
+  results/launch/summary_card_fp8.{svg,png}   measured: the published comparison as grouped bars (macro + six suites; the family's five
+                                              arms: looped 2 / 3 passes, each with and without LoopCD, stock; pending cells marked)
   results/launch/LAUNCH_COPY.md               the post text and the model-card blurb, every number filled from the data
 
     /opt/vllm/bin/python scripts/study/launch_kit.py [--bench /dev/shm/bench/adapter_study] [--out results/launch]
@@ -105,15 +106,17 @@ def family_complete(data: Dict[str, Any], fam: tuple) -> bool:
 
 
 def card_svg(data: Dict[str, Any], fam: tuple) -> str:
-    """The published comparison as a 16:9 card: the hero chart's groups (macro + six suites) and series at 1200 x 675."""
-    _key, flab, stock, t2, t3, _cd2, _cd3 = fam
-    return MR.grouped_bars_svg(
-        MR.hub_chart_groups(data, stock, t2, t3), MR.hero_series(t2, t3, stock, stock_label=f"Stock Qwen4-35B-A3B ({flab})"),
-        width=1200, height=675, title_size=26, deltas_vs=stock,
+    """The published comparison of one precision family as a 16:9 card (1600 x 900): the macro and the six suites, the family's five
+    arms per group (looped 2 passes, 2 passes + LoopCD, looped 3 passes, 3 passes + LoopCD, stock), the difference to stock above each
+    looped bar; a LoopCD cell not yet re-scored is marked pending."""
+    key, flab, *_ = fam
+    return MR.build_hub_chart_svg(
+        data, families=(key,), captions=False, width=1600, height=900, title_size=26,
         title="Looped Qwen4-35B-A3B: the core layers run 2× or 3× per token",
         subtitle=f"Two small adapters (one per depth) re-run layers 12–27 of the stock model; base weights untouched, training data self-distilled from it · "
                  f"strict scoring, one run per cell · {flab} serving",
         notes=(f"Strict rule: a completion counts only if correct, stopped by itself and at most {data['cap']:,} new tokens; every cell measured here (RTX PRO 6000 Blackwell, vLLM). "
+               "+ LoopCD: the same adapters with inference-time LoopCD-Hidden (ω 0.20 at 2 passes, 0.15 at 3), nothing retrained. "
                "Above each looped bar: its difference to stock in points; one problem = 1.7 / 3.0 / 3.3 / 3.3 / 0.6 / 0.6 points on the six suites, so a one-problem move is noise.",),
         footer_left=HUB_REPO.split("//")[1] + " · full table, protocol, raw per-item records",
         footer_right="open-channel loop adapters · each adapter trained at one depth and served at that depth",
@@ -174,13 +177,13 @@ def copy_md(data: Dict[str, Any], cards: List[str]) -> str:
                  f"on the official FP8 checkpoint stock {fmt(m[fp[0]])} / 2x {fmt(m[fp[1]])} / 3x {fmt(m[fp[2]])}. Every figure is this study's own measurement; the full table, protocol, "
                  f"deviations and raw records are in `results/`.")
     lines += ["", "## Files", ""]
-    lines.append("* `results/chart.png` -- the published comparison on BF16 as a chart (the Hub card's hero image)")
-    if (ROOT / "results" / "chart_fp8.png").exists():
-        lines.append("* `results/chart_fp8.png` -- the same comparison on the official FP8 checkpoint")
+    lines.append("* `results/chart.png` -- the published table as a chart: both precision families, the five arms of each, the six suites and the macro (the Hub card's hero image)")
     lines.append("* `results/launch/headline_table.png` -- the published table as an image")
     for c in cards:
         lines.append(f"* `results/launch/{c}` -- 16:9 summary card")
-    lines.append("* `results/chart_full_protocol.png` -- this study's own protocol, 12 benchmarks x 3 arms")
+    lines.append("* `results/chart_full_protocol.png` -- this study's own protocol, 12 benchmarks x the five BF16 arms")
+    lines.append("* `results/chart_full_protocol_fp8.png` -- the same five arms served from the official FP8 checkpoint")
+    lines.append("* `results/chart_full_protocol_other_arms.png` -- the GLM-style adapter and the two Rapid-MLX ablations vs stock, both families")
     return "\n".join(lines) + "\n"
 
 
@@ -205,7 +208,7 @@ def main() -> None:
                     (out / (name + ext)).unlink()
             continue
         (out / f"{name}.svg").write_text(card_svg(data, fam), encoding="utf-8")
-        png(out / f"{name}.svg", out / f"{name}.png", zoom=1.5)
+        png(out / f"{name}.svg", out / f"{name}.png", zoom=1.25)
         cards.append(f"{name}.png")
     (out / "LAUNCH_COPY.md").write_text(copy_md(data, cards), encoding="utf-8")
     print(f"[launch] wrote {out}: headline_table.{{md,svg,png}}, {', '.join(cards) or 'no summary card yet'}, LAUNCH_COPY.md; "

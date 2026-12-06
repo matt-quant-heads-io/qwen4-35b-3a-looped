@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
-"""Build results/RESULTS.md, results/chart.png (the published comparison as a chart), results/chart_full_protocol.png (this study's own
-protocol, 12 benchmarks x 3 arms) and results/raw/ for the open-channel loop-depth study (stock vs T=2 vs T=3).
+"""Build results/RESULTS.md, results/chart.png (the published comparison as a chart), the full-protocol charts (results/chart_full_protocol*.png:
+12 benchmarks x every measured arm) and results/raw/ for the open-channel loop-depth study (stock vs T=2 vs T=3).
 
     /opt/vllm/bin/python scripts/make_results.py [--bench /dev/shm/bench/adapter_study] [--runs /dev/shm/runs/adapter_study]
         [--data /dev/shm/data/v3_teacher] [--logs /dev/shm/logs/adapter_study] [--parity /dev/shm/bench/parity] [--out results]
@@ -14,17 +14,20 @@ two readers are shown beside it, and a suite whose LLM grade is missing is flagg
 reported.  Arms or suites without a summary render as "—"; a summary whose item count differs from the full suite is
 flagged (⚠) under "Completeness".  Raw summaries and training logs are copied under results/raw/.  Directories named
 smoke* / run1_* / _* under the bench root are never read.  results/NOTES.md, when present, is appended verbatim.
-The LoopCD arms (the trained adapters with inference-time LoopCD-Hidden on) and the GLM-5.4-style arm (a separately trained
-adapter of a different recurrence) are reported in sections of their own; the chart and the full-protocol table carry the three
-main arms.
+The LoopCD arms (the trained adapters with inference-time LoopCD-Hidden on), the GLM-5.4-style arm (a separately trained adapter of a
+different recurrence), the Rapid-MLX ablations and the FP8 serving pass are reported in sections of their own; the full-protocol table
+carries the three main arms, the charts carry every measured arm.
 
 Charts (the look of the Qwen team's release charts: grouped vertical bars, the value above every bar, the looped arms in warm
-gradients, stock flat grey): results/chart.png draws the published comparison on BF16 -- the 6-suite macro, then each suite: looped
-2 passes, looped 3 passes, stock, with the difference to stock above each looped bar; results/chart_fp8.png is the same for the FP8
-family once its stock / 2x / 3x cells are measured; results/chart_full_protocol.png is this study's own protocol (12 benchmarks x
-3 arms, two rows).  All are built as SVG and rasterised with rsvg-convert (apt-get install -y librsvg2-bin; the Figtree font installed
-for fontconfig).  `--demo-layout` renders chart_demo.{svg,png} and chart_demo_published.{svg,png} from synthetic numbers (never
-chart.png, never RESULTS.md).
+gradients, their LoopCD variants in the flat lighter tone of the same hue, stock flat grey; a cell not measured yet is marked
+"pending"): results/chart.png draws the published 10-column table -- one panel per precision family (BF16, FP8), the 6-suite macro
+then each suite, the five arms of the family side by side (looped 2 passes, 2 passes + LoopCD, looped 3 passes, 3 passes + LoopCD,
+stock) with the difference to stock above each looped bar; results/chart_full_protocol.png is this study's own protocol (12
+benchmarks x the five BF16 arms, two rows), results/chart_full_protocol_fp8.png the same five arms served from the FP8 checkpoint, and
+results/chart_full_protocol_other_arms.png the GLM-style adapter and the two ablations against stock (one panel per family).  All are
+built as SVG and rasterised with rsvg-convert (apt-get install -y librsvg2-bin; the Figtree font installed for fontconfig).
+`--demo-layout` renders chart_demo.{svg,png} and chart_demo_published.{svg,png} from synthetic numbers (never chart.png, never
+RESULTS.md).
 """
 from __future__ import annotations
 
@@ -1685,8 +1688,8 @@ def hub_headline_markdown(data: Dict[str, Any]) -> str:
              "(HumanEval+ direct: greedy, no thinking); the generation cap was 65,536 new tokens on LiveCodeBench and AIME and 32,768 on HumanEvalFix, and "
              f"the strict rule is applied afterwards to the recorded token counts. One problem is worth {one} points. The 6-suite macro is the unweighted "
              "mean of the six rows. Under this study's own scoring rule (its larger caps, AIME read by an LLM grader) the same outputs give the full-protocol "
-             "table below. The chart `chart.png` draws this table's BF16 columns (looped 2 passes, looped 3 passes and stock side by side per suite, the "
-             "difference to stock above each looped bar); `chart_fp8.png` does the same for the FP8 columns once they are measured. Full "
+             "table below. The chart `chart.png` draws this table: both precision families, the five arms of each side by side per suite (looped 2 passes, "
+             "looped 3 passes, each with and without LoopCD, and stock) with the difference to stock above every looped bar; a cell not yet re-scored is marked pending. Full "
              "protocol: `results/PROTOCOL_adapter_study.md`; the re-scoring JSONs are under `results/raw/strict_rescore/`.")
     return table + "\n\n" + notes + "\n"
 
@@ -1699,15 +1702,19 @@ def hub_headline_table(bench: Path) -> Tuple[str, List[str], List[Path]]:
 
 SVG_W = 1060
 # ---- chart style: the look of the Qwen team's release charts (the QwQ-32B and Qwen2.5-Max posts) -- white ground, the legend in a
-# thin boxed strip at the top, grouped vertical bars with the value printed above each bar, the model under test in a warm red-orange
-# top-to-bottom gradient with its value in the same tone, the comparison bars flat, a 0-100 axis in a thin frame, the benchmark
+# thin boxed strip at the top, grouped vertical bars with the value printed above each bar, the models under test in warm
+# top-to-bottom gradients with their values in the same tone, the comparison bars flat, a 0-100 axis in a thin frame, the benchmark
 # names in bold under the groups with a grey sub-label.  The colours were sampled from those charts; no logo or wordmark is drawn
-# (the style is borrowed, not the brand).  Here the two looped arms are the models under test (2 passes red-orange, 3 passes
-# amber) and the stock model is the flat grey comparison bar; above each looped bar its difference to stock is printed in
-# green / red, which is what the chart is for.
+# (the style is borrowed, not the brand).  Every measured arm is drawn: the two looped arms are the models under test (2 passes
+# red-orange, 3 passes amber), their LoopCD variants take the flat, lighter tone of the same hue, the GLM-style adapter a blue
+# gradient, the two Rapid-MLX ablations tan / cream, and the stock model is the flat grey comparison bar; above each non-stock bar
+# its difference to stock is printed in green / red, which is what the charts are for.  A cell not measured yet is marked
+# "pending" where its bar would stand, never left blank.
 QS = dict(bg="#ffffff", frame="#d4d4d4", ink="#111111", axis="#878787", sub="#9a9a9a", stock="#d3d3d3", stock_text="#333333",
-          t2_top="#de2d04", t2_mid="#e78659", t2_bot="#fae8d2", t2_text="#cb3208",
-          t3_top="#e39b1c", t3_mid="#efc36b", t3_bot="#fbf0d6", t3_text="#b0750a",
+          t2_top="#de2d04", t2_mid="#e78659", t2_bot="#fae8d2", t2_text="#cb3208", cd2="#f3a27f", cd2_text="#c94a22",
+          t3_top="#e39b1c", t3_mid="#efc36b", t3_bot="#fbf0d6", t3_text="#b0750a", cd3="#f3d078", cd3_text="#a37a12",
+          glm_top="#3b4fd8", glm_mid="#8b97f5", glm_bot="#e3e6fb", glm_text="#3346c9", nople="#d6c48c", nople_text="#7a6a2e",
+          qsa="#e9dfb9", qsa_text="#6e6a58",
           up="#2a8a3c", down="#d13b2b", flat="#8a8a8a", zebra="#f7f7f7", band="#f2f2f2")
 # The PNGs are rendered by rsvg-convert, which takes its fonts from fontconfig: Figtree (OFL; an Avenir-like geometric sans close to
 # those charts' lettering) is installed under ~/.local/share/fonts/ on the rendering machine; without it the stack falls through to
@@ -1721,16 +1728,51 @@ def _grad(gid: str, top: str, mid: str, bot: str) -> str:
 
 
 def svg_defs() -> str:
-    """Shared <defs>: the two hero gradients (top-to-bottom, saturated to pale, as in the reference charts)."""
-    return _grad("gradT2", QS["t2_top"], QS["t2_mid"], QS["t2_bot"]) + "\n    " + _grad("gradT3", QS["t3_top"], QS["t3_mid"], QS["t3_bot"])
+    """Shared <defs>: the hero gradients (top-to-bottom, saturated to pale, as in the reference charts)."""
+    return "\n    ".join([_grad("gradT2", QS["t2_top"], QS["t2_mid"], QS["t2_bot"]), _grad("gradT3", QS["t3_top"], QS["t3_mid"], QS["t3_bot"]),
+                          _grad("gradGLM", QS["glm_top"], QS["glm_mid"], QS["glm_bot"])])
 
 
-def hero_series(t2_key: str, t3_key: str, stock_key: str, *, t2_label: str = "Looped 2 passes", t3_label: str = "Looped 3 passes",
-                stock_label: str = "Stock Qwen4-35B-A3B") -> List[Dict[str, Any]]:
-    """The three series of every chart, in drawing order: the two looped arms (hero bars) then the stock comparison bar."""
-    return [dict(key=t2_key, label=t2_label, fill="url(#gradT2)", swatch=QS["t2_top"], text=QS["t2_text"], hero=True),
-            dict(key=t3_key, label=t3_label, fill="url(#gradT3)", swatch=QS["t3_top"], text=QS["t3_text"], hero=True),
-            dict(key=stock_key, label=stock_label, fill=QS["stock"], swatch=QS["stock"], text=QS["stock_text"], hero=False)]
+def _series(key: str, label: str, fill: str, swatch: str, text: str, *, hero: bool = False, weight: Optional[int] = None) -> Dict[str, Any]:
+    return dict(key=key, label=label, fill=fill, swatch=swatch, text=text, hero=hero, weight=weight if weight is not None else (700 if hero else 400))
+
+
+def hero_series(stock_label: str = "Stock Qwen4-35B-A3B", *, loopcd: bool = True) -> List[Dict[str, Any]]:
+    """The series of the published charts, in drawing order (left to right within a group): looped 2 passes (hero gradient), its
+    LoopCD variant (flat, lighter, same hue), looped 3 passes, its variant, then the stock comparison bar.  The keys are generic
+    (t2 / cd2 / t3 / cd3 / stock); family_arms() maps them to the arm tags of a precision family."""
+    s = [_series("t2", "Looped 2 passes", "url(#gradT2)", QS["t2_top"], QS["t2_text"], hero=True)]
+    if loopcd:
+        s.append(_series("cd2", "2 passes + LoopCD", QS["cd2"], QS["cd2"], QS["cd2_text"], weight=600))
+    s.append(_series("t3", "Looped 3 passes", "url(#gradT3)", QS["t3_top"], QS["t3_text"], hero=True))
+    if loopcd:
+        s.append(_series("cd3", "3 passes + LoopCD", QS["cd3"], QS["cd3"], QS["cd3_text"], weight=600))
+    s.append(_series("stock", stock_label, QS["stock"], QS["stock"], QS["stock_text"]))
+    return s
+
+
+def other_series(stock_label: str = "Stock Qwen4-35B-A3B") -> List[Dict[str, Any]]:
+    """The series of the other-arms chart: the GLM-style adapter (hero gradient, blue), the two Rapid-MLX ablations of the stock
+    model (flat tan / cream) and stock."""
+    return [_series("glm", "GLM-style adapter, 2 passes", "url(#gradGLM)", QS["glm_top"], QS["glm_text"], hero=True),
+            _series("nople", "Stock, PLE knocked out", QS["nople"], QS["nople"], QS["nople_text"], weight=600),
+            _series("qsa8k", "Stock, QSA budget 8,192", QS["qsa"], QS["qsa"], QS["qsa_text"], weight=600),
+            _series("stock", stock_label, QS["stock"], QS["stock"], QS["stock_text"])]
+
+
+# ---- the arm tags behind the generic series keys, per precision family
+HUB_FAMILIES = {"bf16": ("BF16", "stock", "loop_t2", "loop_t3", "loopcd_t2", "loopcd_t3"),                      # label, then the arms in SERIES_KEYS order
+                "fp8": ("FP8", "stock_fp8", "loop_t2_fp8", "loop_t3_fp8", "loopcd_t2_fp8", "loopcd_t3_fp8")}
+SERIES_KEYS = ("stock", "t2", "t3", "cd2", "cd3")
+OTHER_FAMILIES = {"bf16": {"stock": "stock", "glm": "glm_t2", "nople": "abl_nople", "qsa8k": "abl_qsa8k"},
+                  "fp8": {"stock": "stock_fp8", "glm": "glm_t2_fp8", "nople": "abl_nople_fp8", "qsa8k": "abl_qsa8k_fp8"}}
+HUB_PANEL = {"bf16": ("BF16 serving", "Qwen/Qwen4-35B-A3B, the checkpoint the adapters were trained on"),
+             "fp8": ("FP8 serving", "the official Qwen/Qwen4-35B-A3B-FP8 checkpoint with the same adapters, nothing retrained")}
+
+
+def family_arms(family: str) -> Dict[str, str]:
+    """Generic series key -> arm tag, for the five published arms of a precision family."""
+    return dict(zip(SERIES_KEYS, HUB_FAMILIES[family][1:]))
 
 
 CATEGORY = {
@@ -1753,26 +1795,39 @@ def _fmt_tok(v: Optional[float]) -> str:
     return f"{v / 1000:.1f}k" if v >= 10000 else f"{v:,.0f}"
 
 
-def grouped_bars_svg(groups: List[Dict[str, Any]], series: List[Dict[str, Any]], *, title: str = "", subtitle: str = "",
+def grouped_bars_svg(panels: List[Dict[str, Any]], series: List[Dict[str, Any]], *, title: str = "", subtitle: str = "",
                      per_row: Optional[int] = None, width: int = SVG_W, height: Optional[int] = None, deltas_vs: Optional[str] = None,
                      notes: Tuple[str, ...] = (), footer_left: str = "", footer_right: str = "", y_max: float = 100.0,
-                     plot_h: int = 360, title_size: int = 22, label_size: float = 15) -> str:
-    """Grouped vertical bars in the release-chart style.  groups: [{"label", "sub", "values": {series key: pct or None}}]; series:
-    hero_series()'s dicts in drawing order (left to right within a group).  deltas_vs names the series the others are compared
-    with: their signed difference is printed above their value.  per_row splits the groups into stacked panels, each with its own
-    frame and axis.  height forces the SVG height (the plot shrinks to fit); otherwise the height follows the content."""
+                     plot_h: int = 360, title_size: int = 22, label_size: float = 15, pending: str = "pending") -> str:
+    """Grouped vertical bars in the release-chart style.  panels: [{"title", "sub", "groups": [{"label", "sub", "values": {series
+    key: pct or None}}]}] -- a panel with a title gets a bold caption, and its groups are split into rows of per_row groups, each
+    row with its own frame and axis (one untitled panel is the plain chart).  series: hero_series() / other_series() dicts in
+    drawing order (left to right within a group).  deltas_vs names the series the others are compared with: their signed
+    difference is printed above their value.  A group's optional "flags" ({series key: suffix}) is appended to that bar's value
+    (protocol_groups: "*" for a regex-read score, "⚠" for a partial run).  A None value draws no bar: `pending` is written
+    upright where the bar would stand.
+    height forces the SVG height (the plots shrink to fit); otherwise the height follows the content.  Bar widths follow the
+    group width, and the value / difference type sizes step down with narrower bars so neighbouring labels never touch."""
     m = 36
-    chunks = [groups] if not per_row else [groups[i:i + per_row] for i in range(0, len(groups), per_row)]
+    chunks: List[Tuple[str, str, List[Dict[str, Any]]]] = []
+    for p in panels:
+        gs = p["groups"]
+        for i, c in enumerate([gs] if not per_row else [gs[k:k + per_row] for k in range(0, len(gs), per_row)]):
+            chunks.append((p.get("title", "") if i == 0 else "", p.get("sub", "") if i == 0 else "", c))
     n_rows = len(chunks)
-    note_lines = [l for n_ in notes for l in textwrap.wrap(n_, 170 if width <= SVG_W else 195, break_on_hyphens=False)]
+    caption_h = 26
+    n_caps = sum(1 for cap, _s, _c in chunks if cap)
+    note_lines = [l for n_ in notes for l in textwrap.wrap(n_, max(80, int((width - 2 * m - 4) / 6.0)), break_on_hyphens=False)]
     parts: List[str] = []
     top = 0
     if title:
         parts.append(f'<text x="{m}" y="{title_size + 16}" font-family="{FONT_SANS}" font-size="{title_size}" font-weight="700" fill="{QS["ink"]}">{_esc(title)}</text>')
         top = title_size + 26
         if subtitle:
-            parts.append(f'<text x="{m}" y="{top + 16}" font-family="{FONT_SANS}" font-size="13" fill="{QS["sub"]}">{_esc(subtitle)}</text>')
-            top += 24
+            for sl in textwrap.wrap(subtitle, max(60, int((width - 2 * m) / 6.6)), break_on_hyphens=False):
+                parts.append(f'<text x="{m}" y="{top + 16}" font-family="{FONT_SANS}" font-size="13" fill="{QS["sub"]}">{_esc(sl)}</text>')
+                top += 20
+            top += 4
     ly = top + 14                                              # the boxed legend strip
     parts.append(f'<rect x="{m}" y="{ly}" width="{width - 2 * m}" height="32" rx="4" fill="{QS["bg"]}" stroke="{QS["frame"]}" stroke-width="1"/>')
     x = m + 16.0
@@ -1785,15 +1840,19 @@ def grouped_bars_svg(groups: List[Dict[str, Any]], series: List[Dict[str, Any]],
     notes_h = 17 * len(note_lines) + (14 if note_lines else 0)
     footer_h = 36 if (footer_left or footer_right) else 16
     if height is not None:
-        plot_h = int((height - top - n_rows * panel_extra - notes_h - footer_h) / n_rows)
+        plot_h = int((height - top - n_rows * panel_extra - n_caps * caption_h - notes_h - footer_h) / n_rows)
         if plot_h < 120:
             raise ValueError(f"height {height} leaves {plot_h} px for each plot")
-    H = height if height is not None else top + n_rows * (panel_extra + plot_h) + notes_h + footer_h
+    H = height if height is not None else top + n_rows * (panel_extra + plot_h) + n_caps * caption_h + notes_h + footer_h
     plot_l, plot_r = m + 46, width - m - 10
     plot_w = plot_r - plot_l
     n_s = len(series)
     cursor = top
-    for chunk in chunks:
+    for cap, cap_sub, chunk in chunks:
+        if cap:
+            span = f'<tspan dx="9" font-weight="400" font-size="12.5" fill="{QS["sub"]}">·\u00a0{_esc(cap_sub)}</tspan>' if cap_sub else ""   # dx: a leading space in a tspan is collapsed
+            parts.append(f'<text class="caption" x="{m}" y="{cursor + 20}" font-family="{FONT_SANS}" font-size="14.5" font-weight="700" fill="{QS["ink"]}">{_esc(cap)}{span}</text>')
+            cursor += caption_h
         pt = cursor + 44
         pb = pt + plot_h
         parts.append(f'<rect x="{plot_l}" y="{pt}" width="{plot_w}" height="{plot_h}" fill="none" stroke="{QS["frame"]}" stroke-width="1"/>')
@@ -1804,6 +1863,7 @@ def grouped_bars_svg(groups: List[Dict[str, Any]], series: List[Dict[str, Any]],
         gw = plot_w / (per_row or len(chunk))
         bw = min(44.0, gw * 0.72 / n_s)
         gap = 3.0
+        vs_hero, vs_other, ds = (13, 12, 11) if bw >= 36 else ((12, 11, 10.5) if bw >= 30 else (11, 10, 9.5))
         for i, g in enumerate(chunk):
             cx = plot_l + gw * (i + 0.5)
             x0 = cx - (n_s * bw + (n_s - 1) * gap) / 2
@@ -1812,18 +1872,21 @@ def grouped_bars_svg(groups: List[Dict[str, Any]], series: List[Dict[str, Any]],
                 bx = x0 + j * (bw + gap)
                 v = g["values"].get(s["key"])
                 if v is None:
-                    parts.append(f'<text class="missing" x="{bx + bw / 2:.1f}" y="{pb - 6}" text-anchor="middle" font-family="{FONT_SANS}" font-size="11" fill="{QS["sub"]}">—</text>')
+                    tx = bx + bw / 2 + 3.4                     # the glyphs of a rotated text sit left of its baseline: shift it so they centre on the bar's axis
+                    parts.append(f'<text class="missing" x="{tx:.1f}" y="{pb - 8}" transform="rotate(-90 {tx:.1f} {pb - 8})" font-family="{FONT_SANS}" '
+                                 f'font-size="9.5" fill="{QS["sub"]}">{_esc(pending)}</text>')
                     continue
                 h = max(1.0, v / y_max * plot_h)
                 by = pb - h
+                vs = vs_hero if s["hero"] else vs_other
                 parts.append(f'<rect class="bar" x="{bx:.1f}" y="{by:.1f}" width="{bw:.1f}" height="{h:.1f}" fill="{s["fill"]}"/>')
                 parts.append(f'<text class="value" x="{bx + bw / 2:.1f}" y="{by - 7:.1f}" text-anchor="middle" font-family="{FONT_SANS}" '
-                             f'font-size="{13 if s["hero"] else 12}" font-weight="{700 if s["hero"] else 400}" fill="{s["text"]}">{v:.1f}</text>')
+                             f'font-size="{vs}" font-weight="{s["weight"]}" fill="{s["text"]}">{v:.1f}{_esc(g.get("flags", {}).get(s["key"], ""))}</text>')
                 if deltas_vs and s["key"] != deltas_vs and base_v is not None:
                     d = v - base_v
                     col = QS["up"] if d >= 0.05 else (QS["down"] if d <= -0.05 else QS["flat"])
-                    parts.append(f'<text class="delta" x="{bx + bw / 2:.1f}" y="{by - 22:.1f}" text-anchor="middle" font-family="{FONT_SANS}" '
-                                 f'font-size="11" font-weight="600" fill="{col}">{d:+.1f}</text>')
+                    parts.append(f'<text class="delta" x="{bx + bw / 2:.1f}" y="{by - 11 - vs:.1f}" text-anchor="middle" font-family="{FONT_SANS}" '
+                                 f'font-size="{ds}" font-weight="600" fill="{col}">{d:+.1f}</text>')
             parts.append(f'<text x="{cx:.1f}" y="{pb + 26}" text-anchor="middle" font-family="{FONT_SANS}" font-size="{label_size}" font-weight="700" fill="{QS["ink"]}">{_esc(g["label"])}</text>')
             if g.get("sub"):
                 parts.append(f'<text x="{cx:.1f}" y="{pb + 44}" text-anchor="middle" font-family="{FONT_SANS}" font-size="12" fill="{QS["sub"]}">{_esc(g["sub"])}</text>')
@@ -1854,47 +1917,80 @@ def svg_to_png(svg: str, out_svg: Path, out_png: Path, zoom: float = 2.0) -> Non
     subprocess.run(["rsvg-convert", "-z", str(zoom), str(out_svg), "-o", str(out_png)], check=True)
 
 
-# ----------------------------------------------------------------------------- the full-protocol chart (12 benchmarks x 3 arms)
+# ----------------------------------------------------------------------------- the full-protocol charts (12 benchmarks x every measured arm)
 
 PROTOCOL_GROUP_LABELS = {   # full-protocol row label -> the shorter group label under the bars (six groups share a row)
     "HealthBench Professional †": "HealthBench Pro", "AutomationBench (public) ‡": "AutomationBench", "HumanEval+ (direct)": "HumanEval+ direct",
     "MBPP+ (direct)": "MBPP+ direct", "HumanEval+ (think)": "HumanEval+ think", "MBPP+ (think)": "MBPP+ think", "HumanEvalFix (think)": "HumanEvalFix think",
     "MMLU-Pro (500)": "MMLU-Pro",
 }
+PROTOCOL_FOOTER = "Looped Qwen4-35B-A3B · open-channel loop adapters · huggingface.co/Msip/Looped-Qwen4-35B-A3B"
 
 
-def protocol_groups(rows: List[Tuple[str, str, str]], summaries: Dict[Tuple[str, str], dict]) -> List[Dict[str, Any]]:
-    arms = [a for a, _ in ARMS]
+def protocol_groups(rows: List[Tuple[str, str, str]], summaries: Dict[Tuple[str, str], dict], arm_of: Dict[str, str]) -> List[Dict[str, Any]]:
+    """One group per benchmark: the score of each arm behind arm_of (generic series key -> arm tag; None where no summary exists),
+    the category and item count as the sub-label, and per bar a flag appended to its value: "*" when an LLM-read suite has only the
+    regex score of that arm so far (its LLM read is pending), "⚠" when that arm's run is partial."""
     groups = []
     for suite, label, _note in rows:
         label = PROTOCOL_GROUP_LABELS.get(label, label)
-        vals = {a: score_of(summaries.get((suite, a))) for a in arms}
-        ns = {s.get("n") for a in arms if (s := summaries.get((suite, a))) is not None}
+        present = {k: s for k, a in arm_of.items() if (s := summaries.get((suite, a))) is not None}
+        vals = {k: score_of(present.get(k)) for k in arm_of}
+        ns = {s.get("n") for s in present.values()}
         n = EXPECTED_N.get(suite) or (next(iter(ns)) if ns else None)
-        incomplete = any(not s.get("_complete", True) for a in arms if (s := summaries.get((suite, a))) is not None)
-        regex_only = suite in LLM_READ_SUITES and any(s.get("_llm") is None for a in arms if (s := summaries.get((suite, a))) is not None)
-        sub = CATEGORY.get(suite, "") + (f" · {n} items" if n else "") + (" ⚠ partial" if incomplete else "") + (" ⚠ regex only" if regex_only else "")
-        groups.append({"label": label, "sub": sub.strip(" ·"), "values": vals})
+        flags = {}
+        for k, s in present.items():
+            f = ("*" if suite in LLM_READ_SUITES and s.get("_llm") is None else "") + ("" if s.get("_complete", True) else "⚠")
+            if f:
+                flags[k] = f
+        sub = CATEGORY.get(suite, "") + (f" · {n} items" if n else "")
+        groups.append({"label": label, "sub": sub.strip(" ·"), "values": vals, "flags": flags})
     return groups
 
 
-def render_chart(rows: List[Tuple[str, str, str]], summaries: Dict[Tuple[str, str], dict], out_svg: Path, out_png: Path, *, demo: bool = False) -> None:
+def render_protocol_chart(rows: List[Tuple[str, str, str]], summaries: Dict[Tuple[str, str], dict], out_svg: Path, out_png: Path, *,
+                          family: str = "bf16", demo: bool = False) -> None:
+    """results/chart_full_protocol.png (BF16) and chart_full_protocol_fp8.png: the 12 benchmarks x the five published arms of one
+    precision family (stock, 2 and 3 passes, each with and without LoopCD); summaries holds the (suite, arm) summaries of those arms."""
+    flab = HUB_FAMILIES[family][0]
+    served = "BF16 (Qwen/Qwen4-35B-A3B)" if family == "bf16" else "the official FP8 checkpoint (Qwen/Qwen4-35B-A3B-FP8) with the same adapters, nothing retrained"
     svg = grouped_bars_svg(
-        protocol_groups(rows, summaries), hero_series("loop_t2", "loop_t3", "stock", stock_label="Stock Qwen4-35B-A3B (1 pass)"), per_row=6, plot_h=300,
-        deltas_vs="stock", label_size=13.5,
-        title="Full protocol: 12 benchmarks, stock vs 2 and 3 passes" + (" (demo layout, synthetic numbers)" if demo else ""),
-        subtitle=f"This study's own protocol on BF16 · {JUDGE_SHORT} reads the GPQA / MMLU-Pro / AIME answers, code is run · LoopCD off (omega 0.0) · one run per cell",
-        notes=(f"† HealthBench: non-official grader ({JUDGE_SHORT}) · ‡ AutomationBench: public Zapier set, not AutomationBench-AA · two isolated adapters (T=2, T=3): "
-               "entry + 4 mixers, no LoRA; same self-distilled data, recipe, base and sampling · above each looped bar: its difference to stock in points.",),
-        footer_left="Looped Qwen4-35B-A3B · open-channel loop adapters · huggingface.co/Msip/Looped-Qwen4-35B-A3B",
-        footer_right=f"results/RESULTS.md · commit {git_rev()}",
+        [{"groups": protocol_groups(rows, summaries, family_arms(family))}], hero_series(stock_label=f"Stock Qwen4-35B-A3B ({flab})"),
+        per_row=6, plot_h=280, width=1400, deltas_vs="stock", label_size=13.5,
+        title=f"Full protocol on {flab}: 12 benchmarks, stock vs 2 and 3 passes, with and without LoopCD" + (" (demo layout, synthetic numbers)" if demo else ""),
+        subtitle=f"This study's own protocol, every arm served from {served} · {JUDGE_SHORT} reads the GPQA / MMLU-Pro / AIME answers, code is run · one run per cell",
+        notes=("Looped 2 / 3 passes: two isolated adapters (T=2, T=3; entry + 4 mixers, no LoRA) on the unchanged stock weights, the same self-distilled data, recipe, base and sampling · "
+               "+ LoopCD: the same adapters with inference-time LoopCD-Hidden (ω 0.20 at 2 passes, 0.15 at 3; nothing retrained) · above each non-stock bar: its difference to stock in points.",
+               f"† HealthBench: non-official grader ({JUDGE_SHORT}) · ‡ AutomationBench: public Zapier set, not AutomationBench-AA · pending: the cell is not measured yet "
+               "(its sweep or its grading still runs) · * after a value: regex-read score, the LLM read of that arm's answers is still pending · ⚠ after a value: partial run."),
+        footer_left=PROTOCOL_FOOTER, footer_right=f"results/RESULTS.md · commit {git_rev()}",
+    )
+    svg_to_png(svg, out_svg, out_png)
+
+
+def render_other_arms_chart(rows: List[Tuple[str, str, str]], summaries: Dict[Tuple[str, str], dict], out_svg: Path, out_png: Path, *, demo: bool = False) -> None:
+    """results/chart_full_protocol_other_arms.png: the 12 benchmarks x the GLM-style adapter, the two Rapid-MLX ablations and stock, one
+    panel per precision family (the FP8 panel fills in as its sweeps finish); summaries holds the (suite, arm) summaries of those arms."""
+    panels = [{"title": HUB_PANEL["bf16"][0], "sub": "Qwen/Qwen4-35B-A3B", "groups": protocol_groups(rows, summaries, OTHER_FAMILIES["bf16"])},
+              {"title": HUB_PANEL["fp8"][0], "sub": "the official Qwen/Qwen4-35B-A3B-FP8 checkpoint, the same adapter and switches, nothing retrained",
+               "groups": protocol_groups(rows, summaries, OTHER_FAMILIES["fp8"])}]
+    svg = grouped_bars_svg(
+        panels, other_series(), per_row=6, plot_h=215, width=1400, deltas_vs="stock", label_size=13.5,
+        title="Full protocol: the GLM-style adapter and the Rapid-MLX ablations vs stock" + (" (demo layout, synthetic numbers)" if demo else ""),
+        subtitle=f"This study's own protocol · {JUDGE_SHORT} reads the GPQA / MMLU-Pro / AIME answers, code is run · one run per cell",
+        notes=("GLM-style adapter, 2 passes: a separately trained adapter of a different recurrence (plain recurrence with damp gates and LoRA, mode residual_refine), the same "
+               "self-distilled data and recipe · PLE knocked out: the stock model with the PLE n-gram table's contribution dropped at inference (the layer runs, its output is replaced "
+               "by its input) · QSA budget 8,192: the stock model with the sparse-attention indexer budget raised from 2,048 to 8,192 tokens (the largest the shipped kernels support).",
+               f"† HealthBench: non-official grader ({JUDGE_SHORT}) · ‡ AutomationBench: public Zapier set, not AutomationBench-AA · above each non-stock bar: its difference to stock "
+               "in points · pending: the cell is not measured yet (its sweep or its grading still runs) · * after a value: regex-read score, the LLM read of that arm's answers is "
+               "still pending · ⚠ after a value: partial run."),
+        footer_left=PROTOCOL_FOOTER, footer_right=f"results/RESULTS.md · commit {git_rev()}",
     )
     svg_to_png(svg, out_svg, out_png)
 
 
 # ----------------------------------------------------------------------------- the published comparison (the Hub card's chart)
 
-HUB_FAMILIES = {"bf16": ("BF16", "stock", "loop_t2", "loop_t3"), "fp8": ("FP8", "stock_fp8", "loop_t2_fp8", "loop_t3_fp8")}
 HUB_GROUP_LABELS = {   # published-table row label -> (group label, sub-label) under the bars
     "LiveCodeBench v6, stratified 60": ("LiveCodeBench", "v6, stratified 60"), "LiveCodeBench v6, hard 33": ("LiveCodeBench", "v6, hard 33"),
     "AIME 2024 (30)": ("AIME 2024", "30 problems"), "AIME 2025 (30)": ("AIME 2025", "30 problems"),
@@ -1903,13 +1999,15 @@ HUB_GROUP_LABELS = {   # published-table row label -> (group label, sub-label) u
 
 
 def hub_chart_families(data: Dict[str, Any]) -> List[str]:
-    """The precision families whose stock / 2x / 3x cells are all measured (a chart is drawn only for those)."""
-    return [f for f, (_lab, *arms) in HUB_FAMILIES.items() if all(data["macro"].get(a) is not None for a in arms)]
+    """The precision families whose stock / 2x / 3x cells are all measured: the summary card is drawn only for those (chart.png
+    always draws both families, a cell not yet re-scored marked pending)."""
+    return [f for f, (_lab, *arms) in HUB_FAMILIES.items() if all(data["macro"].get(a) is not None for a in arms[:3])]
 
 
-def hub_chart_groups(data: Dict[str, Any], stock: str, t2: str, t3: str) -> List[Dict[str, Any]]:
-    """The 6-suite macro first, then each published row, with the three arms' values."""
-    pick = lambda pct: {a: pct.get(a) for a in (t2, t3, stock)}   # noqa: E731
+def hub_chart_groups(data: Dict[str, Any], family: str) -> List[Dict[str, Any]]:
+    """The 6-suite macro first, then each published row, with the family's five arms under the generic series keys."""
+    arm_of = family_arms(family)
+    pick = lambda pct: {k: pct.get(a) for k, a in arm_of.items()}   # noqa: E731
     groups = [{"label": "6-suite macro", "sub": "unweighted mean", "values": pick(data["macro"])}]
     for r in data["rows"]:
         lab, sub = HUB_GROUP_LABELS.get(r["label"], (r["label"], ""))
@@ -1917,27 +2015,33 @@ def hub_chart_groups(data: Dict[str, Any], stock: str, t2: str, t3: str) -> List
     return groups
 
 
-def build_hub_chart_svg(data: Dict[str, Any], family: str = "bf16", *, title: str, subtitle: str, footer_left: str, footer_right: str,
-                        notes: Tuple[str, ...]) -> str:
-    flab, stock, t2, t3 = HUB_FAMILIES[family]
-    return grouped_bars_svg(hub_chart_groups(data, stock, t2, t3), hero_series(t2, t3, stock, stock_label=f"Stock Qwen4-35B-A3B ({flab})"),
-                            deltas_vs=stock, title=title, subtitle=subtitle, notes=notes, footer_left=footer_left, footer_right=footer_right)
+def build_hub_chart_svg(data: Dict[str, Any], *, title: str, subtitle: str, footer_left: str, footer_right: str, notes: Tuple[str, ...],
+                        families: Tuple[str, ...] = ("bf16", "fp8"), captions: bool = True, width: int = 1400, **kw: Any) -> str:
+    """The published table as grouped bars: one panel per precision family (the 6-suite macro, then the six suites; the five arms of
+    the family side by side per group, the difference to stock above each looped bar, pending cells marked).  kw goes to
+    grouped_bars_svg (height, plot_h, title_size)."""
+    panels = [{"title": HUB_PANEL[f][0] if captions else "", "sub": HUB_PANEL[f][1] if captions else "", "groups": hub_chart_groups(data, f)} for f in families]
+    stock_label = "Stock Qwen4-35B-A3B" + (f" ({HUB_FAMILIES[families[0]][0]})" if len(families) == 1 else "")
+    return grouped_bars_svg(panels, hero_series(stock_label=stock_label), deltas_vs="stock", width=width, title=title, subtitle=subtitle, notes=notes,
+                            footer_left=footer_left, footer_right=footer_right, **kw)
 
 
-def render_hub_chart(data: Dict[str, Any], out_svg: Path, out_png: Path, *, demo: bool = False, family: str = "bf16") -> None:
-    flab = HUB_FAMILIES[family][0]
+def render_hub_chart(data: Dict[str, Any], out_svg: Path, out_png: Path, *, demo: bool = False) -> None:
+    """results/chart.png: the published 10-column table as a chart -- both precision families, every arm, every suite and the macro."""
     svg = build_hub_chart_svg(
-        data, family,
-        title="Looped Qwen4-35B-A3B vs the stock model" + (" (demo layout, synthetic numbers)" if demo else ""),
-        subtitle=f"Six public suites, strict scoring (correct, stopped by itself, at most {data['cap']:,} new tokens) · one run per cell, every cell measured here · {flab} serving",
-        notes=("Looped = this study's open-channel adapters (one per depth) on the unchanged stock weights, the core layers run 2 or 3 times per token; "
-               "stock = the unmodified model measured the same way. Above each looped bar: its difference to stock in points.",
+        data,
+        title="Looped Qwen4-35B-A3B vs the stock model: six public suites, both precision families" + (" (demo layout, synthetic numbers)" if demo else ""),
+        subtitle=f"Strict scoring (correct, stopped by itself, at most {data['cap']:,} new tokens) · one run per cell, every cell measured here · "
+                 "each adapter trained at one depth and served at that depth",
+        notes=("Looped = this study's open-channel adapters (one per depth) on the unchanged stock weights, the core layers run 2 or 3 times per token; + LoopCD = the same adapters "
+               "with inference-time LoopCD-Hidden (ω 0.20 at 2 passes, 0.15 at 3; nothing retrained); stock = the unmodified model measured the same way. Above each looped bar: its "
+               "difference to stock in points; pending = not yet re-scored under the strict rule.",
                "Sampling for every cell: temperature 1.0 / top_p 0.95 / top_k 20, seed 42 + item, effort xhigh (HumanEval+ direct greedy); caps 65,536 (LCB, AIME) / "
                "32,768 (HumanEvalFix) before the strict rule. One problem = 1.7 (stratified 60), 3.0 (hard 33), 3.3 (AIME), 0.6 (HumanEval+ / HumanEvalFix) points; a one-problem move is noise."),
-        footer_left="Looped Qwen4-35B-A3B · open-channel loop adapters · huggingface.co/Msip/Looped-Qwen4-35B-A3B",
-        footer_right=f"results/RESULTS.md · commit {git_rev()}",
+        footer_left=PROTOCOL_FOOTER, footer_right=f"results/RESULTS.md · commit {git_rev()}", plot_h=250,
     )
     svg_to_png(svg, out_svg, out_png)
+
 
 def hub_demo_data(rng) -> Dict[str, Any]:
     """Synthetic data in hub_table_data()'s shape for --demo-layout (never for the real chart)."""
@@ -2032,10 +2136,10 @@ def main() -> None:
         demo: Dict[Tuple[str, str], dict] = {}
         for suite, _l, _n in all_rows:
             base = rng.uniform(35, 92)
-            for a in arms:
+            for a in arms + loopcd_arms:
                 demo[(suite, a)] = {"suite": suite, "arm": a, "acc_pct": round(min(100.0, base + rng.uniform(-6, 6)), 2), "_llm": {},
                                     "mean_tokens": round(rng.uniform(300, 30000), 1), "n": EXPECTED_N.get(suite, 100), "_path": "demo", "_complete": True}
-        render_chart(all_rows, demo, out / "chart_demo.svg", out / "chart_demo.png", demo=True)
+        render_protocol_chart(all_rows, demo, out / "chart_demo.svg", out / "chart_demo.png", demo=True)
         render_hub_chart(hub_demo_data(rng), out / "chart_demo_published.svg", out / "chart_demo_published.png", demo=True)
         print(f"[results] demo layouts written to {out / 'chart_demo.png'} and {out / 'chart_demo_published.png'} (synthetic numbers; no RESULTS.md, chart.png untouched)")
         return
@@ -2129,13 +2233,12 @@ def main() -> None:
                 (raw / "parity").mkdir(parents=True, exist_ok=True)
                 shutil.copy2(extra, raw / "parity" / extra.name)
 
-    render_chart(all_rows, summaries, out / "chart_full_protocol.svg", out / "chart_full_protocol.png")   # this study's own protocol, 12 benchmarks x 3 arms
-    render_hub_chart(hub_data, out / "chart.svg", out / "chart.png")                                         # the published comparison on BF16 (the Hub card's chart)
-    if "fp8" in hub_chart_families(hub_data):                                                                # its FP8 twin, once that family's stock / 2x / 3x cells are measured
-        render_hub_chart(hub_data, out / "chart_fp8.svg", out / "chart_fp8.png", family="fp8")
-    else:
-        for stale in ("chart_fp8.svg", "chart_fp8.png"):
-            (out / stale).unlink(missing_ok=True)
+    render_protocol_chart(all_rows, {**summaries, **lc}, out / "chart_full_protocol.svg", out / "chart_full_protocol.png")          # this study's own protocol, 12 benchmarks x the five BF16 arms
+    render_protocol_chart(all_rows, fp8, out / "chart_full_protocol_fp8.svg", out / "chart_full_protocol_fp8.png", family="fp8")   # the same five arms served from the FP8 checkpoint (pending cells marked)
+    render_other_arms_chart(all_rows, {**summaries, **glm, **abl, **fp8}, out / "chart_full_protocol_other_arms.svg", out / "chart_full_protocol_other_arms.png")   # GLM-style adapter + ablations vs stock, both families
+    render_hub_chart(hub_data, out / "chart.svg", out / "chart.png")                                                                 # the published 10-column table as a chart (the Hub card's chart)
+    for stale in ("chart_fp8.svg", "chart_fp8.png"):                                                                                 # superseded: chart.png carries the FP8 family itself
+        (out / stale).unlink(missing_ok=True)
 
     # ---- markdown
     now = dt.datetime.now(dt.timezone.utc).strftime("%Y-%m-%d %H:%M UTC")
@@ -2282,12 +2385,14 @@ def main() -> None:
     md.append(loopcd_section(summaries, lc, second, lc_second, all_rows, logs, lc_problems))
     md.append("")
     md.append("## GLM-5.4-style arm (plain recurrence with damp gates and LoRA, trained separately)\n")
+    md.append("![full-protocol chart: the GLM-style adapter and the Rapid-MLX ablations vs stock](chart_full_protocol_other_arms.png)\n")
     md.append(glm_section(summaries, glm, second, glm_second, all_rows, logs, runs, parity, glm_problems))
     md.append("")
     md.append("## Rapid-MLX ablation (PLE table knocked out, QSA budget 8,192; batch-1 decode profile)\n")
     md.append(ablation_section(summaries, abl, second, abl_second, all_rows, logs, bench, abl_problems))
     md.append("")
     md.append("## FP8 serving pass (every arm served from the official FP8 checkpoint with the same adapters)\n")
+    md.append("![full-protocol chart on FP8](chart_full_protocol_fp8.png)\n")
     md.append(fp8_section(bf16_all, fp8, bf16_second_all, fp8_second, all_rows, logs, bench, parity, fp8_problems))
     md.append("")
     md.append("## Strict scoring: every reference-suite output under a 28,672-token budget, stop-only, and the two fixed LiveCodeBench subsets\n")
@@ -2324,7 +2429,7 @@ def main() -> None:
         md.append(notes.read_text(encoding="utf-8").rstrip())
         md.append("")
     (out / "RESULTS.md").write_text("\n".join(md) + "\n", encoding="utf-8")
-    print(f"[results] wrote {out / 'RESULTS.md'}, {out / 'chart.png'} (published), {out / 'chart_full_protocol.png'}, {len(list(raw.rglob('*')))} raw files; {len(summaries)} (suite, arm) summaries "
+    print(f"[results] wrote {out / 'RESULTS.md'}, {out / 'chart.png'} (published), {out / 'chart_full_protocol.png'} (+ _fp8, _other_arms), {len(list(raw.rglob('*')))} raw files; {len(summaries)} (suite, arm) summaries "
           f"over {len(all_rows)} benchmarks x {len(ARMS)} arms; {len(problems)} completeness / protocol problem(s); LoopCD arms: {len(lc)} summaries, "
           f"{len(lc_problems)} problem(s); GLM-style arm: {len(glm)} summaries, {len(glm_problems)} problem(s); ablation arms: {len(abl)} summaries, "
           f"{len(abl_problems)} problem(s); FP8 pass: {len(fp8)} summaries, {len(fp8_problems)} problem(s); strict re-scoring: "

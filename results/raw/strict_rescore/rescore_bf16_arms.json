@@ -1,5 +1,5 @@
 {
- "utc": "2026-12-06T02:53:36Z",
+ "utc": "2026-12-06T05:01:59Z",
  "cap": 28672,
  "arms": [
   "stock",
@@ -10,7 +10,7 @@
   "glm_t2"
  ],
  "bench": "/dev/shm/bench/adapter_study",
- "lcb_file": "/dev/shm/data/public_benchmarks/test6.jsonl",
+ "lcb_file": "/workspace/qwen4-35b-3a-looped/third_party/loopedqwen/data/public_benchmarks/test6.jsonl",
  "rule": "an item counts only if passed and tokens <= cap and finish == stop (the strict rule: a fixed thinking budget, no credit for a cut-off answer)",
  "caveat": "re-scoring applies the strict rule and the two fixed LiveCodeBench subsets to this study's outputs (temperature 1.0, this study's adapters and precision); it does not change the sampling, the precision or the adapter. The pass flag is the harness's own (execution / regex); the report's AIME and MMLU-Pro numbers are the LLM-read verdicts, which differ from the regex flag on a few MMLU-Pro items",
  "suites": {

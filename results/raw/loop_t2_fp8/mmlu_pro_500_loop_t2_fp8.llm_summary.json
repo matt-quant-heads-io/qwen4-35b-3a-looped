@@ -1,0 +1,28 @@
+{
+ "kind": "mmlu_pro",
+ "rows": "/dev/shm/bench/adapter_study/loop_t2_fp8/ref_suites/mmlu_pro_500_loop_t2_fp8.jsonl",
+ "n": 500,
+ "llm_correct": 408,
+ "llm_acc_pct": 81.6,
+ "prog_correct": 411,
+ "prog_acc_pct": 82.2,
+ "agreement": 497,
+ "no_final_section": 7,
+ "llm_no_answer": 0,
+ "unparsed_or_failed_calls": 0,
+ "grader": {
+  "model": "deepseek/deepseek-v4.1-flash-1017",
+  "provider": "Google",
+  "effort": "max",
+  "role": "final-answer extraction only; gold comparison is exact match"
+ },
+ "api": {
+  "calls": 493,
+  "failed": 0,
+  "cost_usd": 0.1238,
+  "prompt_tokens": 294675,
+  "completion_tokens": 29499,
+  "reasoning_tokens": 20892
+ },
+ "finished_utc": "2026-12-06T03:51:46Z"
+}

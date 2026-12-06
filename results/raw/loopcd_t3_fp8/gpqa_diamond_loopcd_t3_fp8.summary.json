@@ -1,0 +1,41 @@
+{
+ "suite": "gpqa_diamond",
+ "arm": "loopcd_t3_fp8",
+ "mode": "looped",
+ "passes": 3,
+ "ckpt": "/dev/shm/runs/adapter_study/loop_t3/ckpt_best_alesha_v3.safetensors",
+ "cd_omega": 0.15,
+ "cd_ref": "first",
+ "ple": "on",
+ "qsa_budget": null,
+ "base": "fp8",
+ "kv_cache_dtype": "auto",
+ "model_dir": "/dev/shm/hf/hub/models--Qwen--Qwen4-35B-A3B-FP8/snapshots/4d35041fcd017a5608bd83bb65388757919d029c",
+ "n": 198,
+ "correct": 165,
+ "acc_pct": 83.33,
+ "by_domain": {
+  "Biology": {
+   "n": 19,
+   "correct": 12,
+   "acc_pct": 63.16
+  },
+  "Chemistry": {
+   "n": 93,
+   "correct": 72,
+   "acc_pct": 77.42
+  },
+  "Physics": {
+   "n": 86,
+   "correct": 81,
+   "acc_pct": 94.19
+  }
+ },
+ "mean_tokens": 5833.3,
+ "length_truncated": 17,
+ "thinking": true,
+ "effort": "xhigh",
+ "max_tokens": 32768,
+ "max_model_len": 40960,
+ "data_source": "hendrydong/gpqa_diamond_mc (ungated mirror of Idavidrein/gpqa diamond, fixed option order)"
+}
