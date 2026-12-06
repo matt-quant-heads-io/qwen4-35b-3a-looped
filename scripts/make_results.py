@@ -19,7 +19,7 @@ adapter of a different recurrence) are reported in sections of their own; the ch
 main arms.
 
 Charts: results/chart.png draws the published headline table (one panel per row, ten bars each: per precision family the stock
-model measured here, then the T=2 / T=3 adapters plain and with LoopCD); results/chart_full_protocol.png is the dark scorecard of
+model measured here, then the T=2 / T=3 adapters plain and with LoopCD); results/chart_full_protocol.png is the scorecard of
 this study's own protocol (one row per benchmark: stock / 2-pass / 3-pass bars, average tokens and a gain pill).  Both are built
 as SVG and rasterised with rsvg-convert (apt-get install -y librsvg2-bin).  `--demo-layout` renders chart_demo.{svg,png} and
 chart_demo_published.{svg,png} from synthetic numbers (never chart.png, never RESULTS.md).
@@ -1695,11 +1695,54 @@ def hub_headline_table(bench: Path) -> Tuple[str, List[str], List[Path]]:
 
 
 SVG_W = 1060
-BG_PANEL, BG_PANEL_ALT, BORDER, GRIDC = "#111A2E", "#16223B", "#28395E", "#1E2D4D"
-TXT, LIGHT, SUB = "#F8FAFC", "#E2E8F0", "#CBD5E1"
-C_STOCK_BAR, C_T2, C_T3, C_GREEN, C_CORAL = "#475569", "#38BDF8", "#A78BFA", "#34D399", "#FB7185"
-FONT_SANS = "Inter, SF Pro Display, Ubuntu Sans, Ubuntu, DejaVu Sans, Helvetica Neue, Arial, sans-serif"
-FONT_MONO = "JetBrains Mono, SF Mono, Ubuntu Mono, DejaVu Sans Mono, Menlo, monospace"
+# Visual theme: the Nof1 design system ("paper, ink, and two tones of accent"), alpha-chat values -- its sand neutral scale for
+# grounds, ink and chart furniture, its serif (Signifier) for all copy and figures, JetBrains Mono for axis ticks only, the alpha-chat
+# primary green for the 2-pass series and the complementary orange for the 3-pass series, nof1-up / nof1-down for signed differences.
+# Token values are copied from the system's tokens.json; `light` is the primary theme, `dark` its dark set (set_theme()).
+NOF1_THEMES = {
+    "light": dict(bg="#fdfdfc", card="#fdfdfc", surface="#f1f0ef", ring="rgba(33, 32, 28, 0.08)", border="#dad9d6", grid="#dad9d6",
+                  axis="#bcbbb5", zero="#82827c", fg="#21201c", fg2="#21201c", muted="#63635e", stock="#8d8d86", stock_edge="#63635e",
+                  t2="#3d6652", t2_text="#3d6652", t2_tint="#5a9e78", t3="#f26a2e", t3_text="#a94613", t3_tint="#ffb88d",
+                  up="#2a7e3b", down="#ce2c31"),
+    "dark": dict(bg="#111110", card="#222221", surface="#191918", ring="rgba(238, 238, 236, 0.08)", border="#3b3a37", grid="#3b3a37",
+                 axis="#62605b", zero="#7c7b74", fg="#eeeeec", fg2="#eeeeec", muted="#b5b3ad", stock="#6f6d66", stock_edge="#b5b3ad",
+                 t2="#3d6652", t2_text="#5a9e78", t2_tint="#5a9e78", t3="#c56a39", t3_text="#f5a57e", t3_tint="#4c2b1a",
+                 up="#71d083", down="#ff9592"),
+}
+THEME = "light"
+BG = BG_PANEL = BG_PANEL_ALT = BORDER = RING = GRIDC = AXISC = ZEROC = TXT = LIGHT = SUB = ""
+C_STOCK_BAR = C_STOCK_EDGE = C_T2 = C_T2_TXT = C_T2_TINT = C_T3 = C_T3_TXT = C_T3_TINT = C_GREEN = C_CORAL = ""
+# The PNGs are rendered by rsvg-convert, which takes its fonts from fontconfig: install the design system's Signifier VF and JetBrains
+# Mono as TTF under ~/.local/share/fonts/ (its woff2 files are not loaded by this librsvg; convert with fontTools) or the serif falls
+# back to the system's. Single-quoted stacks: they sit inside double-quoted SVG attributes.
+FONT_SANS = "'Signifier VF', Signifier, Georgia, 'Times New Roman', serif"      # the system's one family, copy and figures alike
+FONT_MONO = "'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace"    # axis tick labels only (chart-tick)
+W_DISPLAY, W_REGULAR, W_MEDIUM, W_SEMI = 450, 400, 460, 540                       # the system's variable-font weights
+
+
+def set_theme(name: str) -> None:
+    """Bind the module's colour names to one of the Nof1 themes (light is the primary)."""
+    global THEME, BG, BG_PANEL, BG_PANEL_ALT, BORDER, RING, GRIDC, AXISC, ZEROC, TXT, LIGHT, SUB
+    global C_STOCK_BAR, C_STOCK_EDGE, C_T2, C_T2_TXT, C_T2_TINT, C_T3, C_T3_TXT, C_T3_TINT, C_GREEN, C_CORAL
+    t = NOF1_THEMES[name]
+    THEME = name
+    BG, BG_PANEL, BG_PANEL_ALT, BORDER, RING, GRIDC, AXISC, ZEROC = t["bg"], t["card"], t["surface"], t["border"], t["ring"], t["grid"], t["axis"], t["zero"]
+    TXT, LIGHT, SUB = t["fg"], t["fg2"], t["muted"]
+    C_STOCK_BAR, C_STOCK_EDGE, C_T2, C_T2_TXT, C_T2_TINT = t["stock"], t["stock_edge"], t["t2"], t["t2_text"], t["t2_tint"]
+    C_T3, C_T3_TXT, C_T3_TINT, C_GREEN, C_CORAL = t["t3"], t["t3_text"], t["t3_tint"], t["up"], t["down"]
+
+
+set_theme(THEME)
+
+
+def svg_defs() -> str:
+    """Shared <defs>: hatch patterns for the FP8 family (the series tone over the card ground); no gradients."""
+    return (f'<pattern id="t2Hatch" patternUnits="userSpaceOnUse" width="6" height="6"><rect width="6" height="6" fill="{BG_PANEL}"/>'
+            f'<path d="M-1 7 L7 -1 M-1 1 L1 -1 M5 7 L7 5" stroke="{C_T2}" stroke-width="1.6"/></pattern>\n'
+            f'    <pattern id="t3Hatch" patternUnits="userSpaceOnUse" width="6" height="6"><rect width="6" height="6" fill="{BG_PANEL}"/>'
+            f'<path d="M-1 7 L7 -1 M-1 1 L1 -1 M5 7 L7 5" stroke="{C_T3}" stroke-width="1.6"/></pattern>\n'
+            f'    <pattern id="stockHatch" patternUnits="userSpaceOnUse" width="6" height="6"><rect width="6" height="6" fill="{BG_PANEL}"/>'
+            f'<path d="M-1 7 L7 -1 M-1 1 L1 -1 M5 7 L7 5" stroke="{C_STOCK_BAR}" stroke-width="1.5"/></pattern>')
 CATEGORY = {
     "gpqa_diamond": "PhD science", "healthbench_professional": "Health rubric†", "automationbench_public": "Agentic tools‡",
     "humaneval_plus_direct": "No-think code", "mbpp_plus_direct": "No-think code", "humaneval_plus_think": "CoT code",
@@ -1740,24 +1783,26 @@ def build_scorecard_svg(rows: List[Tuple[str, str, str]], summaries: Dict[Tuple[
     px, py, pw = 36, 178, SVG_W - 72
     hy = py + 34
     ph = 34 + 16 + 46 + row_h * len(data) + 10
-    H = py + ph + 36 + 44 + 60
+    note_lines = textwrap.wrap(note, 150, break_on_hyphens=False) or [""]
+    nb_h = 36 + 18 * (len(note_lines) - 1)        # the note bar grows with its wrapped lines
+    H = py + ph + nb_h + 44 + 60
     col_bench, bar_x, bar_w, col_tok, col_delta = 58, 284, 300, 700, 906
 
     def w_for(v: float) -> float:
         return max(10.0, (v - vmin) / (vmax - vmin) * bar_w)
 
     parts: List[str] = []
-    legend = [(36, C_STOCK_BAR, TXT, "Stock Qwen4-35B-A3B (1x)"), (268, "url(#t2Grad)", TXT, "Looped (2 passes)"),
-              (456, "url(#t3Grad)", TXT, "Looped (3 passes)")]
+    legend = [(36, C_STOCK_BAR, TXT, "Stock Qwen4-35B-A3B (1x)"), (300, C_T2, TXT, "Looped (2 passes)"),
+              (500, C_T3, TXT, "Looped (3 passes)")]
     ly = 156
     for lx, fill, tc, lab in legend:
-        stroke = ' stroke="#94A3B8" stroke-width="1"' if fill == C_STOCK_BAR else ""
+        stroke = f' stroke="{C_STOCK_EDGE}" stroke-width="1"' if fill == C_STOCK_BAR else ""
         parts.append(f'<rect x="{lx}" y="{ly - 12}" width="17" height="15" rx="4" fill="{fill}"{stroke}/>')
-        parts.append(f'<text x="{lx + 24}" y="{ly + 1}" font-family="{FONT_SANS}" font-size="15" font-weight="600" fill="{tc}">{_esc(lab)}</text>')
-    parts.append(f'<rect x="{px}" y="{py}" width="{pw}" height="{ph}" rx="14" fill="{BG_PANEL}" stroke="{BORDER}" stroke-width="1.2"/>')
-    for x, lab, col, anchor in ((col_bench, "BENCHMARK", C_T2, "start"), (bar_x, f"ACCURACY ({vmin:.0f}%–100%)", C_T2, "start"),
-                                (col_tok, "AVG TOKENS", C_GREEN, "start"), (col_delta + 49, "GAIN", TXT, "middle")):
-        parts.append(f'<text x="{x}" y="{hy}" text-anchor="{anchor}" font-family="{FONT_MONO}" font-size="12.5" font-weight="700" letter-spacing="1" fill="{col}">{_esc(lab)}</text>')
+        parts.append(f'<text x="{lx + 24}" y="{ly + 1}" font-family="{FONT_SANS}" font-size="15" font-weight="{W_MEDIUM}" fill="{tc}">{_esc(lab)}</text>')
+    parts.append(f'<rect x="{px}" y="{py}" width="{pw}" height="{ph}" rx="11" fill="{BG_PANEL}" stroke="{RING}" stroke-width="1"/>')
+    for x, lab, col, anchor in ((col_bench, "Benchmark", SUB, "start"), (bar_x, f"Accuracy ({vmin:.0f}–100 %)", SUB, "start"),
+                                (col_tok, "Avg tokens", SUB, "start"), (col_delta + 49, "Gain", SUB, "middle")):
+        parts.append(f'<text x="{x}" y="{hy}" text-anchor="{anchor}" font-family="{FONT_SANS}" font-size="13" font-weight="{W_MEDIUM}" fill="{col}">{_esc(lab)}</text>')
     parts.append(f'<line x1="{px + 18}" y1="{hy + 14}" x2="{px + pw - 18}" y2="{hy + 14}" stroke="{BORDER}" stroke-width="1.2"/>')
     tick = int(vmin) + 10
     while tick <= 100:
@@ -1777,69 +1822,61 @@ def build_scorecard_svg(rows: List[Tuple[str, str, str]], summaries: Dict[Tuple[
         if d["regex_only"]:
             cat_line += " · ⚠ regex score (LLM grade pending)"
         warn = d["incomplete"] or d["regex_only"]
-        parts.append(f'<text x="{col_bench}" y="{ry + 8}" font-family="{FONT_SANS}" font-size="17" font-weight="700" fill="{TXT}">{_esc(d["label"].replace(" †", "").replace(" ‡", ""))}</text>')
+        parts.append(f'<text x="{col_bench}" y="{ry + 8}" font-family="{FONT_SANS}" font-size="17" font-weight="{W_SEMI}" fill="{TXT}">{_esc(d["label"].replace(" †", "").replace(" ‡", ""))}</text>')
         parts.append(f'<text x="{col_bench}" y="{ry + 29}" font-family="{FONT_SANS}" font-size="13.5" fill="{C_CORAL if warn else SUB}">{_esc(cat_line)}</text>')
         v = d["vals"]
-        bars = [("stock", C_STOCK_BAR, LIGHT, "", ry - 14), ("loop_t2", "url(#t2Grad)", C_T2, " (2p)", ry + 4), ("loop_t3", "url(#t3Grad)", C_T3, " (3p)", ry + 22)]
+        bars = [("stock", C_STOCK_BAR, LIGHT, "", ry - 14), ("loop_t2", C_T2, C_T2_TXT, " (2p)", ry + 4), ("loop_t3", C_T3, C_T3_TXT, " (3p)", ry + 22)]
         for arm, fill, tcol, tag, by in bars:
             val = v.get(arm)
             if val is None:
-                parts.append(f'<text x="{bar_x}" y="{by + 12}" font-family="{FONT_MONO}" font-size="13" fill="{SUB}">— {tag.strip() or "stock"} pending</text>')
+                parts.append(f'<text x="{bar_x}" y="{by + 12}" font-family="{FONT_SANS}" font-size="13" fill="{SUB}">— {tag.strip() or "stock"} pending</text>')
                 continue
             wv = w_for(val)
             parts.append(f'<rect x="{bar_x}" y="{by}" width="{wv:.1f}" height="15" rx="4" fill="{fill}"/>')
-            parts.append(f'<text x="{bar_x + wv + 8:.1f}" y="{by + 12}" font-family="{FONT_MONO}" font-size="13.5" font-weight="{700 if arm != "stock" else 600}" fill="{tcol}">{val:.1f}%{tag}</text>')
+            parts.append(f'<text x="{bar_x + wv + 8:.1f}" y="{by + 12}" font-family="{FONT_SANS}" font-size="13.5" font-weight="{W_SEMI if arm != "stock" else W_MEDIUM}" fill="{tcol}">{val:.1f}%{tag}</text>')
         looped = [(a, v[a]) for a in ("loop_t2", "loop_t3") if v.get(a) is not None]
         best = max(looped, key=lambda t: (t[1], t[0] == "loop_t2")) if looped else None
         st, sv = d["toks"].get("stock"), v.get("stock")
         if best and st is not None and d["toks"].get(best[0]) is not None:
             lt = d["toks"][best[0]]
             tag = "2p" if best[0] == "loop_t2" else "3p"
-            parts.append(f'<text x="{col_tok}" y="{ry + 8}" font-family="{FONT_MONO}" font-size="13.5" font-weight="600" fill="{LIGHT}">{_esc(_fmt_tok(st))} → {_esc(_fmt_tok(lt))}</text>')
+            parts.append(f'<text x="{col_tok}" y="{ry + 8}" font-family="{FONT_SANS}" font-size="13.5" font-weight="{W_MEDIUM}" fill="{LIGHT}">{_esc(_fmt_tok(st))} → {_esc(_fmt_tok(lt))}</text>')
             pct = (lt - st) / st * 100.0 if st else 0.0
-            parts.append(f'<text x="{col_tok}" y="{ry + 27}" font-family="{FONT_MONO}" font-size="13" font-weight="700" fill="{C_GREEN if pct <= 0 else C_T2}">{pct:+.0f}% tok ({tag})</text>')
+            parts.append(f'<text x="{col_tok}" y="{ry + 27}" font-family="{FONT_SANS}" font-size="13" font-weight="{W_SEMI}" fill="{C_GREEN if pct <= 0 else SUB}">{pct:+.0f}% tok ({tag})</text>')
         elif st is not None:
-            parts.append(f'<text x="{col_tok}" y="{ry + 8}" font-family="{FONT_MONO}" font-size="13.5" font-weight="600" fill="{LIGHT}">{_esc(_fmt_tok(st))} tok</text>')
-            parts.append(f'<text x="{col_tok}" y="{ry + 27}" font-family="{FONT_MONO}" font-size="12.5" fill="{SUB}">looped pending</text>')
+            parts.append(f'<text x="{col_tok}" y="{ry + 8}" font-family="{FONT_SANS}" font-size="13.5" font-weight="{W_MEDIUM}" fill="{LIGHT}">{_esc(_fmt_tok(st))} tok</text>')
+            parts.append(f'<text x="{col_tok}" y="{ry + 27}" font-family="{FONT_SANS}" font-size="12.5" fill="{SUB}">looped pending</text>')
         else:
-            parts.append(f'<text x="{col_tok}" y="{ry + 18}" font-family="{FONT_MONO}" font-size="15" fill="{SUB}">—</text>')
+            parts.append(f'<text x="{col_tok}" y="{ry + 18}" font-family="{FONT_SANS}" font-size="15" fill="{SUB}">—</text>')
         if best and sv is not None:
             delta = best[1] - sv
             pos = delta >= 0
-            p_bg, p_fg = ("#063E31", C_GREEN) if pos else ("#2C1424", C_CORAL)
+            p_fg = C_GREEN if pos else C_CORAL
             label = f"{delta:+.1f} pts" if abs(delta) >= 0.05 else "ties"
-            parts.append(f'<rect x="{col_delta}" y="{ry - 4}" width="98" height="36" rx="8" fill="{p_bg}" stroke="{p_fg}" stroke-opacity="0.7" stroke-width="1.3"/>')
-            parts.append(f'<text x="{col_delta + 49}" y="{ry + 19}" text-anchor="middle" font-family="{FONT_MONO}" font-size="14" font-weight="700" fill="{p_fg}">{_esc(label)}</text>')
+            parts.append(f'<rect x="{col_delta}" y="{ry - 4}" width="98" height="36" rx="8" fill="{BG_PANEL_ALT}" stroke="{RING}" stroke-width="1"/>')
+            parts.append(f'<text x="{col_delta + 49}" y="{ry + 19}" text-anchor="middle" font-family="{FONT_SANS}" font-size="14" font-weight="{W_SEMI}" fill="{p_fg}">{_esc(label)}</text>')
         else:
-            parts.append(f'<rect x="{col_delta}" y="{ry - 4}" width="98" height="36" rx="8" fill="{BG_PANEL_ALT}" stroke="{BORDER}" stroke-width="1.3"/>')
-            parts.append(f'<text x="{col_delta + 49}" y="{ry + 19}" text-anchor="middle" font-family="{FONT_MONO}" font-size="13" fill="{SUB}">pending</text>')
+            parts.append(f'<rect x="{col_delta}" y="{ry - 4}" width="98" height="36" rx="8" fill="{BG_PANEL_ALT}" stroke="{RING}" stroke-width="1"/>')
+            parts.append(f'<text x="{col_delta + 49}" y="{ry + 19}" text-anchor="middle" font-family="{FONT_SANS}" font-size="13" fill="{SUB}">pending</text>')
 
     ny = py + ph + 12
-    parts.append(f'<rect x="36" y="{ny}" width="{pw}" height="36" rx="8" fill="{BG_PANEL_ALT}" stroke="{BORDER}" stroke-width="1"/>')
-    parts.append(f'<text x="54" y="{ny + 23}" font-family="{FONT_SANS}" font-size="13.5" fill="{LIGHT}">{_esc(note)}</text>')
+    parts.append(f'<rect x="36" y="{ny}" width="{pw}" height="{nb_h}" rx="8" fill="{BG_PANEL_ALT}"/>')
+    for k, nl in enumerate(note_lines):
+        parts.append(f'<text x="54" y="{ny + 23 + 18 * k}" font-family="{FONT_SANS}" font-size="13" fill="{SUB}">{_esc(nl)}</text>')
     body = "\n".join(parts)
     return f"""<svg xmlns="http://www.w3.org/2000/svg" width="{SVG_W}" height="{H}" viewBox="0 0 {SVG_W} {H}">
   <defs>
-    <linearGradient id="bgGrad" x1="0" y1="0" x2="1" y2="1">
-      <stop offset="0%" stop-color="#090F1D"/><stop offset="55%" stop-color="#0E172B"/><stop offset="100%" stop-color="#091020"/>
-    </linearGradient>
-    <radialGradient id="topGlow" cx="18%" cy="0%" r="58%">
-      <stop offset="0%" stop-color="#38BDF8" stop-opacity="0.13"/><stop offset="100%" stop-color="#38BDF8" stop-opacity="0"/>
-    </radialGradient>
-    <linearGradient id="t2Grad" x1="0" y1="0" x2="1" y2="0"><stop offset="0%" stop-color="#0284C7"/><stop offset="100%" stop-color="#38BDF8"/></linearGradient>
-    <linearGradient id="t3Grad" x1="0" y1="0" x2="1" y2="0"><stop offset="0%" stop-color="#7C3AED"/><stop offset="100%" stop-color="#A78BFA"/></linearGradient>
+    {svg_defs()}
   </defs>
-  <rect width="{SVG_W}" height="{H}" fill="url(#bgGrad)"/>
-  <rect width="{SVG_W}" height="{H}" fill="url(#topGlow)"/>
-  <rect x="36" y="32" width="11" height="11" rx="3" fill="{C_T2}"/>
-  <text x="56" y="42" font-family="{FONT_MONO}" font-size="13" font-weight="700" letter-spacing="1.4" fill="{C_T2}">{_esc(kicker)}</text>
-  <text x="36" y="80" font-family="{FONT_SANS}" font-size="29" font-weight="800" fill="{TXT}" letter-spacing="-0.4">{_esc(title)}</text>
-  <text x="36" y="109" font-family="{FONT_SANS}" font-size="16" font-weight="400" fill="{SUB}">{_esc(subtitle)}</text>
+  <rect width="{SVG_W}" height="{H}" fill="{BG}"/>
+  <text x="36" y="42" font-family="{FONT_SANS}" font-size="13" font-weight="{W_REGULAR}" letter-spacing="0.01em" fill="{SUB}">{_esc(kicker)}</text>
+  <text x="36" y="82" font-family="{FONT_SANS}" font-size="31" font-weight="{W_DISPLAY}" fill="{TXT}" letter-spacing="-0.01em">{_esc(title)}</text>
+  <text x="36" y="109" font-family="{FONT_SANS}" font-size="15" font-weight="{W_REGULAR}" fill="{SUB}">{_esc(subtitle)}</text>
   <line x1="36" y1="127" x2="{SVG_W - 36}" y2="127" stroke="{BORDER}" stroke-width="1"/>
   {body}
   <line x1="36" y1="{H - 44}" x2="{SVG_W - 36}" y2="{H - 44}" stroke="{BORDER}" stroke-width="1"/>
-  <text x="36" y="{H - 19}" font-family="{FONT_SANS}" font-size="13" fill="{SUB}">{_esc(footer_left)}</text>
-  <text x="{SVG_W - 36}" y="{H - 19}" text-anchor="end" font-family="{FONT_MONO}" font-size="12.5" font-weight="600" fill="{C_T2}">{_esc(footer_right)}</text>
+  <text x="36" y="{H - 19}" font-family="{FONT_SANS}" font-size="12.5" fill="{SUB}">{_esc(footer_left)}</text>
+  <text x="{SVG_W - 36}" y="{H - 19}" text-anchor="end" font-family="{FONT_SANS}" font-size="12.5" font-weight="{W_MEDIUM}" fill="{SUB}">{_esc(footer_right)}</text>
 </svg>
 """
 
@@ -1847,11 +1884,11 @@ def build_scorecard_svg(rows: List[Tuple[str, str, str]], summaries: Dict[Tuple[
 def render_chart(rows: List[Tuple[str, str, str]], summaries: Dict[Tuple[str, str], dict], out_svg: Path, out_png: Path, *, demo: bool = False) -> None:
     svg = build_scorecard_svg(
         rows, summaries,
-        kicker=f"LOOPING RETROFIT ON FROZEN QWEN4-35B-A3B  ·  SELF-DISTILLED  ·  {JUDGE_SHORT.upper()} GRADER" + ("  ·  DEMO LAYOUT, SYNTHETIC NUMBERS" if demo else ""),
-        title="Open-channel loop adapter: stock vs 2 and 3 passes" + (" (DEMO)" if demo else ""),
+        kicker=f"Looping retrofit on frozen Qwen4-35B-A3B · self-distilled · {JUDGE_SHORT} grader" + (" · demo layout, synthetic numbers" if demo else ""),
+        title="Open-channel loop adapter: stock vs 2 and 3 passes" + (" (demo)" if demo else ""),
         subtitle="Two isolated adapters (T=2, T=3): entry + 4 mixers, no LoRA; same self-distilled data, recipe, base and sampling.",
-        footer_left=f"† HealthBench: non-official grader ({JUDGE_SHORT})  ·  ‡ AutomationBench: public Zapier set, not AutomationBench-AA",
-        footer_right=f"results/RESULTS.md  ·  commit {git_rev()}",
+        footer_left=f"† HealthBench: non-official grader ({JUDGE_SHORT}) · ‡ AutomationBench: public Zapier set, not AutomationBench-AA",
+        footer_right=f"results/RESULTS.md · commit {git_rev()}",
         note="Tokens = mean new tokens per item (stock → best looped arm); GPQA/MMLU-Pro/AIME answers read by the LLM grader; code by execution; LoopCD off (omega 0.0).",
     )
     out_svg.write_text(svg, encoding="utf-8")
@@ -1889,8 +1926,9 @@ def build_hub_chart_svg(data: Dict[str, Any], *, title: str, subtitle: str, kick
     note_lines = [l for s_ in note for l in textwrap.wrap(s_, 150)]
     nh = 10 + 15 * len(note_lines)
     H = py + panel_h + gap + 3 * (panel_h + gap) + 12 + nh + 62
-    fills = {"t2": "url(#t2Grad)", "t3": "url(#t3Grad)", "t2h": "url(#t2Hatch)", "t3h": "url(#t3Hatch)"}
-    tcol = {"t2": C_T2, "t3": C_T3}
+    fills = {"t2": C_T2, "t3": C_T3, "t2h": "url(#t2Hatch)", "t3h": "url(#t3Hatch)"}
+    tcol = {"t2": C_T2_TXT, "t3": C_T3_TXT}
+    bcol = {"t2": C_T2, "t3": C_T3}
     parts: List[str] = []
 
     def row_y(y0: float, i: int) -> float:
@@ -1903,7 +1941,7 @@ def build_hub_chart_svg(data: Dict[str, Any], *, title: str, subtitle: str, kick
         bar_w = w - 16 - label_w - val_w - 14
         wf = lambda v: max(6.0, (v - vmin) / (100.0 - vmin) * bar_w)
         parts.append(f'<rect x="{x:.1f}" y="{y:.1f}" width="{w:.1f}" height="{panel_h}" rx="12" fill="{BG_PANEL}" stroke="{BORDER}" stroke-width="1.2"/>')
-        parts.append(f'<text x="{x + 16:.1f}" y="{y + 24:.1f}" font-family="{FONT_SANS}" font-size="16" font-weight="700" fill="{TXT}">{_esc(pn["label"])}</text>')
+        parts.append(f'<text x="{x + 16:.1f}" y="{y + 24:.1f}" font-family="{FONT_SANS}" font-size="16" font-weight="{W_SEMI}" fill="{TXT}">{_esc(pn["label"])}</text>')
         parts.append(f'<text x="{x + 16:.1f}" y="{y + 42:.1f}" font-family="{FONT_SANS}" font-size="12.5" fill="{SUB}">{_esc(pn["sub"])} · x-axis {vmin:.0f}–100 %</text>')
         y0 = y + 54
         tick = int(vmin)
@@ -1920,55 +1958,55 @@ def build_hub_chart_svg(data: Dict[str, Any], *, title: str, subtitle: str, kick
             if v is None or not idx:
                 continue
             bx = bar_x + wf(v)
-            parts.append(f'<line x1="{bx:.1f}" y1="{row_y(y0, idx[0]) - 1:.1f}" x2="{bx:.1f}" y2="{row_y(y0, idx[-1]) + row_h + 1:.1f}" stroke="#94A3B8" stroke-width="1.4" stroke-dasharray="5,3"/>')
+            parts.append(f'<line x1="{bx:.1f}" y1="{row_y(y0, idx[0]) - 1:.1f}" x2="{bx:.1f}" y2="{row_y(y0, idx[-1]) + row_h + 1:.1f}" stroke="{ZEROC}" stroke-width="1.4" stroke-dasharray="5,3"/>')
         def label_bg(lx: float, by: float, nchar: int) -> None:
             parts.append(f'<rect x="{lx - 3:.1f}" y="{by - 1.5:.1f}" width="{nchar * 7.3 + 6:.1f}" height="{bar_h + 3}" rx="2" fill="{BG_PANEL}"/>')
 
         for i, (arm, clab, fam, base) in enumerate(cols):
             by = row_y(y0, i) + (row_h - bar_h) / 2
-            parts.append(f'<text x="{bar_x - 10:.1f}" y="{by + 9.5:.1f}" text-anchor="end" font-family="{FONT_SANS}" font-size="12" font-weight="600" fill="{LIGHT}">{_esc(clab)}</text>')
+            parts.append(f'<text x="{bar_x - 10:.1f}" y="{by + 9.5:.1f}" text-anchor="end" font-family="{FONT_SANS}" font-size="12" font-weight="{W_MEDIUM}" fill="{LIGHT}">{_esc(clab)}</text>')
             v = pn["pct"].get(arm)
             if v is None:
                 label_bg(bar_x, by, 7)
-                parts.append(f'<text x="{bar_x:.1f}" y="{by + 9.5:.1f}" font-family="{FONT_MONO}" font-size="11.5" fill="{SUB}">pending</text>')
+                parts.append(f'<text x="{bar_x:.1f}" y="{by + 9.5:.1f}" font-family="{FONT_SANS}" font-size="11.5" fill="{SUB}">pending</text>')
                 continue
             if base is None:   # the family's stock
                 fill = "url(#stockHatch)" if fam == "fp8" else C_STOCK_BAR
-                parts.append(f'<rect x="{bar_x:.1f}" y="{by:.1f}" width="{wf(v):.1f}" height="{bar_h}" rx="3" fill="{fill}" stroke="#94A3B8" stroke-width="1"/>')
+                parts.append(f'<rect x="{bar_x:.1f}" y="{by:.1f}" width="{wf(v):.1f}" height="{bar_h}" rx="3" fill="{fill}" stroke="{C_STOCK_EDGE}" stroke-width="1"/>')
                 label_bg(bar_x + wf(v) + 7, by, len(f"{v:.1f}%"))
-                parts.append(f'<text x="{bar_x + wf(v) + 7:.1f}" y="{by + 9.5:.1f}" font-family="{FONT_MONO}" font-size="12" font-weight="600" fill="{LIGHT}">{v:.1f}%</text>')
+                parts.append(f'<text x="{bar_x + wf(v) + 7:.1f}" y="{by + 9.5:.1f}" font-family="{FONT_SANS}" font-size="12" font-weight="{W_MEDIUM}" fill="{LIGHT}">{v:.1f}%</text>')
                 continue
             hue, hatched, cd = HUB_ARM_STYLE[arm]
             fill = fills[hue + ("h" if hatched else "")]
-            stroke = f' stroke="{tcol[hue]}" stroke-width="1.2" stroke-dasharray="3,2"' if cd else ""
+            stroke = f' stroke="{bcol[hue]}" stroke-width="1.2" stroke-dasharray="3,2"' if cd else ""
             parts.append(f'<rect x="{bar_x:.1f}" y="{by:.1f}" width="{wf(v):.1f}" height="{bar_h}" rx="3" fill="{fill}"{stroke}/>')
             bv = pn["pct"].get(base)
             if bv is None:
                 label_bg(bar_x + wf(v) + 7, by, len(f"{v:.1f}%"))
-                parts.append(f'<text x="{bar_x + wf(v) + 7:.1f}" y="{by + 9.5:.1f}" font-family="{FONT_MONO}" font-size="12" font-weight="700" fill="{tcol[hue]}">{v:.1f}%</text>')
+                parts.append(f'<text x="{bar_x + wf(v) + 7:.1f}" y="{by + 9.5:.1f}" font-family="{FONT_SANS}" font-size="12" font-weight="{W_SEMI}" fill="{tcol[hue]}">{v:.1f}%</text>')
                 continue
             dlt = v - bv
             dcol = C_GREEN if dlt >= 0.05 else (C_CORAL if dlt <= -0.05 else SUB)
             label_bg(bar_x + wf(v) + 7, by, len(f"{v:.1f}%") + 1 + len(f"{dlt:+.1f}"))
-            parts.append(f'<text x="{bar_x + wf(v) + 7:.1f}" y="{by + 9.5:.1f}" font-family="{FONT_MONO}" font-size="12" font-weight="700" fill="{tcol[hue]}">{v:.1f}%'
-                         f'<tspan dx="6" font-weight="600" fill="{dcol}">{dlt:+.1f}</tspan></text>')
+            parts.append(f'<text x="{bar_x + wf(v) + 7:.1f}" y="{by + 9.5:.1f}" font-family="{FONT_SANS}" font-size="12" font-weight="{W_SEMI}" fill="{tcol[hue]}">{v:.1f}%'
+                         f'<tspan dx="6" font-weight="{W_MEDIUM}" fill="{dcol}">{dlt:+.1f}</tspan></text>')
 
     panel(px, py, pw, panels[0])
     for j, pn in enumerate(panels[1:]):
         r, c = divmod(j, 2)
         panel(px + c * (col_w + gap), py + panel_h + gap + r * (panel_h + gap), col_w, pn)
     ly = 164
-    sw = [(36, C_STOCK_BAR, "stock (dashed line)", ' stroke="#94A3B8" stroke-width="1"'), (206, "url(#t2Grad)", "2 passes", ""),
-          (298, "url(#t3Grad)", "3 passes", ""), (390, "url(#t2Hatch)", "FP8 checkpoint (hatched)", ""),
+    sw = [(36, C_STOCK_BAR, "stock (dashed line)", f' stroke="{C_STOCK_EDGE}" stroke-width="1"'), (206, C_T2, "2 passes", ""),
+          (298, C_T3, "3 passes", ""), (390, "url(#t2Hatch)", "FP8 checkpoint (hatched)", ""),
           (598, BG_PANEL_ALT, "+ LoopCD (dashed outline)", f' stroke="{C_T2}" stroke-width="1.2" stroke-dasharray="3,2"'),
           (812, BG_PANEL_ALT, "value, Δ vs stock", "")]
     for lx, fill, lab, extra in sw:
         if lab.startswith("value"):
-            parts.append(f'<text x="{lx}" y="{ly}" font-family="{FONT_MONO}" font-size="12" font-weight="700" fill="{C_T2}">65.0%<tspan dx="6" fill="{C_GREEN}">+5.0</tspan></text>')
-            parts.append(f'<text x="{lx + 84}" y="{ly}" font-family="{FONT_SANS}" font-size="13" font-weight="600" fill="{TXT}">{_esc(lab)}</text>')
+            parts.append(f'<text x="{lx}" y="{ly}" font-family="{FONT_SANS}" font-size="12" font-weight="{W_MEDIUM}" fill="{C_T2_TXT}">65.0%<tspan dx="6" fill="{C_GREEN}">+5.0</tspan></text>')
+            parts.append(f'<text x="{lx + 84}" y="{ly}" font-family="{FONT_SANS}" font-size="13" font-weight="{W_MEDIUM}" fill="{TXT}">{_esc(lab)}</text>')
             continue
         parts.append(f'<rect x="{lx}" y="{ly - 11}" width="17" height="13" rx="3" fill="{fill}"{extra}/>')
-        parts.append(f'<text x="{lx + 23}" y="{ly}" font-family="{FONT_SANS}" font-size="13" font-weight="600" fill="{TXT}">{_esc(lab)}</text>')
+        parts.append(f'<text x="{lx + 23}" y="{ly}" font-family="{FONT_SANS}" font-size="13" font-weight="{W_MEDIUM}" fill="{TXT}">{_esc(lab)}</text>')
     ny = H - 62 - nh
     parts.append(f'<rect x="36" y="{ny}" width="{pw}" height="{nh}" rx="8" fill="{BG_PANEL_ALT}" stroke="{BORDER}" stroke-width="1"/>')
     for k, l in enumerate(note_lines):
@@ -1978,29 +2016,17 @@ def build_hub_chart_svg(data: Dict[str, Any], *, title: str, subtitle: str, kick
                          for k, l in enumerate(textwrap.wrap(subtitle, 125)[:2]))
     return f"""<svg xmlns="http://www.w3.org/2000/svg" width="{SVG_W}" height="{H}" viewBox="0 0 {SVG_W} {H}">
   <defs>
-    <linearGradient id="bgGrad" x1="0" y1="0" x2="1" y2="1">
-      <stop offset="0%" stop-color="#090F1D"/><stop offset="55%" stop-color="#0E172B"/><stop offset="100%" stop-color="#091020"/>
-    </linearGradient>
-    <radialGradient id="topGlow" cx="18%" cy="0%" r="58%">
-      <stop offset="0%" stop-color="#38BDF8" stop-opacity="0.13"/><stop offset="100%" stop-color="#38BDF8" stop-opacity="0"/>
-    </radialGradient>
-    <linearGradient id="t2Grad" x1="0" y1="0" x2="1" y2="0"><stop offset="0%" stop-color="#0284C7"/><stop offset="100%" stop-color="#38BDF8"/></linearGradient>
-    <linearGradient id="t3Grad" x1="0" y1="0" x2="1" y2="0"><stop offset="0%" stop-color="#7C3AED"/><stop offset="100%" stop-color="#A78BFA"/></linearGradient>
-    <pattern id="t2Hatch" patternUnits="userSpaceOnUse" width="6" height="6"><rect width="6" height="6" fill="#0C4A6E"/><path d="M-1 7 L7 -1 M-1 1 L1 -1 M5 7 L7 5" stroke="#38BDF8" stroke-width="1.6"/></pattern>
-    <pattern id="t3Hatch" patternUnits="userSpaceOnUse" width="6" height="6"><rect width="6" height="6" fill="#4C1D95"/><path d="M-1 7 L7 -1 M-1 1 L1 -1 M5 7 L7 5" stroke="#A78BFA" stroke-width="1.6"/></pattern>
-    <pattern id="stockHatch" patternUnits="userSpaceOnUse" width="6" height="6"><rect width="6" height="6" fill="#334155"/><path d="M-1 7 L7 -1 M-1 1 L1 -1 M5 7 L7 5" stroke="#94A3B8" stroke-width="1.4"/></pattern>
+    {svg_defs()}
   </defs>
-  <rect width="{SVG_W}" height="{H}" fill="url(#bgGrad)"/>
-  <rect width="{SVG_W}" height="{H}" fill="url(#topGlow)"/>
-  <rect x="36" y="32" width="11" height="11" rx="3" fill="{C_T2}"/>
-  <text x="56" y="42" font-family="{FONT_MONO}" font-size="13" font-weight="700" letter-spacing="1.4" fill="{C_T2}">{_esc(kicker)}</text>
-  <text x="36" y="80" font-family="{FONT_SANS}" font-size="29" font-weight="800" fill="{TXT}" letter-spacing="-0.4">{_esc(title)}</text>
+  <rect width="{SVG_W}" height="{H}" fill="{BG}"/>
+  <text x="36" y="42" font-family="{FONT_SANS}" font-size="13" font-weight="{W_REGULAR}" letter-spacing="0.01em" fill="{SUB}">{_esc(kicker)}</text>
+  <text x="36" y="82" font-family="{FONT_SANS}" font-size="31" font-weight="{W_DISPLAY}" fill="{TXT}" letter-spacing="-0.01em">{_esc(title)}</text>
   {sub_svg}
   <line x1="36" y1="136" x2="{SVG_W - 36}" y2="136" stroke="{BORDER}" stroke-width="1"/>
   {body}
   <line x1="36" y1="{H - 44}" x2="{SVG_W - 36}" y2="{H - 44}" stroke="{BORDER}" stroke-width="1"/>
   <text x="36" y="{H - 19}" font-family="{FONT_SANS}" font-size="13" fill="{SUB}">{_esc(footer_left)}</text>
-  <text x="{SVG_W - 36}" y="{H - 19}" text-anchor="end" font-family="{FONT_MONO}" font-size="12.5" font-weight="600" fill="{C_T2}">{_esc(footer_right)}</text>
+  <text x="{SVG_W - 36}" y="{H - 19}" text-anchor="end" font-family="{FONT_SANS}" font-size="12.5" font-weight="{W_MEDIUM}" fill="{SUB}">{_esc(footer_right)}</text>
 </svg>
 """
 
@@ -2008,12 +2034,12 @@ def build_hub_chart_svg(data: Dict[str, Any], *, title: str, subtitle: str, kick
 def render_hub_chart(data: Dict[str, Any], out_svg: Path, out_png: Path, *, demo: bool = False) -> None:
     svg = build_hub_chart_svg(
         data,
-        kicker="PUBLISHED COMPARISON  ·  STRICT SCORING  ·  ONE RUN PER CELL, EVERY CELL MEASURED HERE" + ("  ·  DEMO LAYOUT, SYNTHETIC NUMBERS" if demo else ""),
-        title="Loop adapters for Qwen4-35B-A3B vs the stock model" + (" (DEMO)" if demo else ""),
+        kicker="Published comparison · strict scoring · one run per cell, every cell measured here" + (" · demo layout, synthetic numbers" if demo else ""),
+        title="Loop adapters for Qwen4-35B-A3B vs the stock model" + (" (demo)" if demo else ""),
         subtitle=f"Six public suites; every bar is this study's own run, scored under the strict rule (correct, stopped by itself, at most "
                  f"{data['cap']:,} new tokens). Each family is compared with its own stock.",
-        footer_left="Looped Qwen4-35B-A3B  ·  open-channel loop adapters  ·  huggingface.co/Msip/Looped-Qwen4-35B-A3B",
-        footer_right=f"results/RESULTS.md  ·  commit {git_rev()}",
+        footer_left="Looped Qwen4-35B-A3B · open-channel loop adapters · huggingface.co/Msip/Looped-Qwen4-35B-A3B",
+        footer_right=f"results/RESULTS.md · commit {git_rev()}",
         note=("BF16 = this study's adapters on the BF16 base; FP8 = the same adapters on the official FP8 checkpoint, nothing retrained; + LoopCD = inference-time LoopCD-Hidden (ω 0.20 at 2x, 0.15 at 3x).",
               "Sampling for every cell: temperature 1.0 / top_p 0.95 / top_k 20, seed 42 + item, effort xhigh (HumanEval+ direct greedy); caps 65,536 (LCB, AIME) / 32,768 (HumanEvalFix) before the strict rule.",
               "Value labels: score, then the difference to the family's stock in points. One problem = 1.7 (stratified 60), 3.0 (hard 33), 3.3 (AIME), 0.6 (HumanEval+ / HumanEvalFix) points."),
@@ -2069,7 +2095,10 @@ def main() -> None:
     ap.add_argument("--out", default=str(ROOT / "results"))
     ap.add_argument("--handoff", default=str(ROOT / "resume_from_here.md"), help="Handoff document whose §5.5 is quoted verbatim")
     ap.add_argument("--demo-layout", action="store_true", help="Render chart_demo.{svg,png} with SYNTHETIC numbers to check the layout (never for results)")
+    ap.add_argument("--theme", choices=tuple(NOF1_THEMES), default="light",
+                    help="design-system colour set; `dark` renders chart_dark.{svg,png} and chart_full_protocol_dark.{svg,png} only (RESULTS.md and the published chart.png are the light theme's)")
     args = ap.parse_args()
+    set_theme(args.theme)
 
     bench, runs, data, logs, parity, out = Path(args.bench), Path(args.runs), Path(args.data), Path(args.logs), Path(args.parity), Path(args.out)
     out.mkdir(parents=True, exist_ok=True)
@@ -2123,6 +2152,11 @@ def main() -> None:
         render_chart(all_rows, demo, out / "chart_demo.svg", out / "chart_demo.png", demo=True)
         render_hub_chart(hub_demo_data(rng), out / "chart_demo_published.svg", out / "chart_demo_published.png", demo=True)
         print(f"[results] demo layouts written to {out / 'chart_demo.png'} and {out / 'chart_demo_published.png'} (synthetic numbers; no RESULTS.md, chart.png untouched)")
+        return
+    if args.theme == "dark":   # the dark set of the two charts, beside the light ones; nothing else is written
+        render_chart(all_rows, summaries, out / "chart_full_protocol_dark.svg", out / "chart_full_protocol_dark.png")
+        render_hub_chart(hub_data, out / "chart_dark.svg", out / "chart_dark.png")
+        print(f"[results] dark set written to {out / 'chart_dark.png'} and {out / 'chart_full_protocol_dark.png'} (RESULTS.md, chart.png untouched)")
         return
 
     # ---- raw copies (summaries, LLM grade summaries, training logs, judge summaries, manifests, parity)

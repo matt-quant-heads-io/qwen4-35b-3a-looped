@@ -1,0 +1,48 @@
+{
+ "suite": "healthbench_professional",
+ "arm": "stock_fp8",
+ "mode": "stock",
+ "passes": 1,
+ "ckpt": "none",
+ "cd_omega": 0.0,
+ "cd_ref": null,
+ "ple": "on",
+ "qsa_budget": null,
+ "max_model_len": 24576,
+ "base": "fp8",
+ "model_dir": "/dev/shm/hf/hub/models--Qwen--Qwen4-35B-A3B-FP8/snapshots/4d35041fcd017a5608bd83bb65388757919d029c",
+ "n": 525,
+ "score_pct": 61.18,
+ "by_axis": {
+  "use_case": {
+   "consult": 60.71,
+   "research": 62.56,
+   "writing": 60.52
+  },
+  "type": {
+   "good_faith": 65.33,
+   "red_teaming": 53.9
+  },
+  "difficulty": {
+   "difficult": 49.96,
+   "typical": 72.96
+  }
+ },
+ "grader": "deepseek/deepseek-v4.1-flash-1017 @ Google via OpenRouter, reasoning_effort=max, endpoint-default sampling, one call per rubric item, simple-evals GRADER_TEMPLATE verbatim (NON-OFFICIAL; official = GPT-5.4 low, internal impl)",
+ "rubric_calls": 1135,
+ "unparsed_grades": 0,
+ "grader_retried_calls": 1,
+ "grader_api": {
+  "calls": 4544,
+  "failed": 0,
+  "cost_usd": 7.7913,
+  "prompt_tokens": 13329532,
+  "completion_tokens": 3299564,
+  "reasoning_tokens": 3412408
+ },
+ "grader_max_tokens": 16384,
+ "mean_tokens": 4295.7,
+ "length_truncated": 4,
+ "thinking": true,
+ "effort": "high"
+}

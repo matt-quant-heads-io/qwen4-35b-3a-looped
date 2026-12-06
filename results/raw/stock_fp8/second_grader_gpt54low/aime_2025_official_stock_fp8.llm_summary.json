@@ -1,0 +1,28 @@
+{
+ "kind": "aime",
+ "rows": "/dev/shm/bench/adapter_study/stock_fp8/ref_suites_gpt54low/aime_2025_official_stock_fp8.jsonl",
+ "n": 30,
+ "llm_correct": 29,
+ "llm_acc_pct": 96.67,
+ "prog_correct": 29,
+ "prog_acc_pct": 96.67,
+ "agreement": 30,
+ "no_final_section": 1,
+ "llm_no_answer": 0,
+ "unparsed_or_failed_calls": 0,
+ "grader": {
+  "model": "openai/gpt-5.4",
+  "provider": "OpenAI",
+  "effort": "low",
+  "role": "final-answer extraction only; gold comparison is exact match"
+ },
+ "api": {
+  "calls": 29,
+  "failed": 0,
+  "cost_usd": 0.0962,
+  "prompt_tokens": 32789,
+  "completion_tokens": 948,
+  "reasoning_tokens": 66
+ },
+ "finished_utc": "2026-12-06T03:20:37Z"
+}

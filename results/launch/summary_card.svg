@@ -1,85 +1,84 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="1200" height="675" viewBox="0 0 1200 675">
-<defs><linearGradient id="bg" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="#090F1D"/><stop offset="60%" stop-color="#0E172B"/><stop offset="100%" stop-color="#091020"/></linearGradient><linearGradient id="g2" x1="0" y1="0" x2="1" y2="0"><stop offset="0%" stop-color="#0284C7"/><stop offset="100%" stop-color="#38BDF8"/></linearGradient><linearGradient id="g3" x1="0" y1="0" x2="1" y2="0"><stop offset="0%" stop-color="#7C3AED"/><stop offset="100%" stop-color="#A78BFA"/></linearGradient></defs>
-<rect width="1200" height="675" fill="url(#bg)"/>
-<rect x="48" y="44" width="11" height="11" rx="3" fill="#38BDF8"/>
-<text x="68" y="54" font-family="JetBrains Mono, SF Mono, Ubuntu Mono, DejaVu Sans Mono, Menlo, monospace" font-size="13" font-weight="700" letter-spacing="1.4" fill="#38BDF8">LOOPED QWEN4-35B-A3B  ·  OPEN-CHANNEL LOOP ADAPTERS  ·  BF16 SERVING</text>
-<text x="48" y="104" font-family="Inter, SF Pro Display, Ubuntu Sans, Ubuntu, DejaVu Sans, Helvetica Neue, Arial, sans-serif" font-size="34" font-weight="800" fill="#F8FAFC" letter-spacing="-0.5">The core layers, run 2× or 3× per token</text>
-<text x="48" y="138" font-family="Inter, SF Pro Display, Ubuntu Sans, Ubuntu, DejaVu Sans, Helvetica Neue, Arial, sans-serif" font-size="15.5" fill="#CBD5E1">Two small adapters let Qwen4-35B-A3B re-run layers 12–27. Each is trained at one depth and served at that depth;</text>
-<text x="48" y="160" font-family="Inter, SF Pro Display, Ubuntu Sans, Ubuntu, DejaVu Sans, Helvetica Neue, Arial, sans-serif" font-size="15.5" fill="#CBD5E1">base weights untouched, LoRA frozen at zero, training data self-distilled from the stock model.</text>
-<text x="48" y="188" font-family="Inter, SF Pro Display, Ubuntu Sans, Ubuntu, DejaVu Sans, Helvetica Neue, Arial, sans-serif" font-size="13" font-weight="700" fill="#E2E8F0">6-suite macro, strict scoring (%)</text>
-<rect x="48" y="200" width="150" height="112" rx="12" fill="#111A2E" stroke="#28395E" stroke-width="1.2"/>
-<rect x="62" y="214" width="122" height="5" rx="2" fill="#475569"/>
-<text x="62" y="244" font-family="Inter, SF Pro Display, Ubuntu Sans, Ubuntu, DejaVu Sans, Helvetica Neue, Arial, sans-serif" font-size="13" font-weight="600" fill="#CBD5E1">stock BF16</text>
-<text x="62" y="286" font-family="JetBrains Mono, SF Mono, Ubuntu Mono, DejaVu Sans Mono, Menlo, monospace" font-size="34" font-weight="800" fill="#E2E8F0">76.5</text>
-<rect x="210" y="200" width="150" height="112" rx="12" fill="#111A2E" stroke="#28395E" stroke-width="1.2"/>
-<rect x="224" y="214" width="122" height="5" rx="2" fill="url(#g2)"/>
-<text x="224" y="244" font-family="Inter, SF Pro Display, Ubuntu Sans, Ubuntu, DejaVu Sans, Helvetica Neue, Arial, sans-serif" font-size="13" font-weight="600" fill="#CBD5E1">2 passes</text>
-<text x="224" y="286" font-family="JetBrains Mono, SF Mono, Ubuntu Mono, DejaVu Sans Mono, Menlo, monospace" font-size="34" font-weight="800" fill="#38BDF8">76.9</text>
-<text x="346" y="286" text-anchor="end" font-family="JetBrains Mono, SF Mono, Ubuntu Mono, DejaVu Sans Mono, Menlo, monospace" font-size="14" font-weight="700" fill="#34D399">+0.4</text>
-<rect x="372" y="200" width="150" height="112" rx="12" fill="#111A2E" stroke="#28395E" stroke-width="1.2"/>
-<rect x="386" y="214" width="122" height="5" rx="2" fill="url(#g3)"/>
-<text x="386" y="244" font-family="Inter, SF Pro Display, Ubuntu Sans, Ubuntu, DejaVu Sans, Helvetica Neue, Arial, sans-serif" font-size="13" font-weight="600" fill="#CBD5E1">3 passes</text>
-<text x="386" y="286" font-family="JetBrains Mono, SF Mono, Ubuntu Mono, DejaVu Sans Mono, Menlo, monospace" font-size="34" font-weight="800" fill="#A78BFA">76.3</text>
-<text x="508" y="286" text-anchor="end" font-family="JetBrains Mono, SF Mono, Ubuntu Mono, DejaVu Sans Mono, Menlo, monospace" font-size="14" font-weight="700" fill="#FB7185">-0.2</text>
-<text x="48" y="342" font-family="Inter, SF Pro Display, Ubuntu Sans, Ubuntu, DejaVu Sans, Helvetica Neue, Arial, sans-serif" font-size="13" fill="#CBD5E1">with inference-time LoopCD-Hidden: 2x + LoopCD 73.8 (-2.7); 3x + LoopCD 73.4 (-3.1)</text>
-<text x="48" y="364" font-family="Inter, SF Pro Display, Ubuntu Sans, Ubuntu, DejaVu Sans, Helvetica Neue, Arial, sans-serif" font-size="13" fill="#CBD5E1">(ω 0.20 at 2x, 0.15 at 3x; the same adapters, nothing retrained)</text>
-<text x="48" y="404" font-family="Inter, SF Pro Display, Ubuntu Sans, Ubuntu, DejaVu Sans, Helvetica Neue, Arial, sans-serif" font-size="13" font-weight="700" fill="#E2E8F0">Largest moves vs stock BF16</text>
-<text x="48" y="426" font-family="Inter, SF Pro Display, Ubuntu Sans, Ubuntu, DejaVu Sans, Helvetica Neue, Arial, sans-serif" font-size="13" fill="#CBD5E1">up: LiveCodeBench v6, hard 33 at 2x, <tspan font-family="JetBrains Mono, SF Mono, Ubuntu Mono, DejaVu Sans Mono, Menlo, monospace" font-weight="700" fill="#34D399">+9.1</tspan> points</text>
-<text x="48" y="448" font-family="Inter, SF Pro Display, Ubuntu Sans, Ubuntu, DejaVu Sans, Helvetica Neue, Arial, sans-serif" font-size="13" fill="#CBD5E1">down: AIME 2025 (30) at 2x, <tspan font-family="JetBrains Mono, SF Mono, Ubuntu Mono, DejaVu Sans Mono, Menlo, monospace" font-weight="700" fill="#FB7185">-13.3</tspan> points</text>
-<text x="48" y="472" font-family="Inter, SF Pro Display, Ubuntu Sans, Ubuntu, DejaVu Sans, Helvetica Neue, Arial, sans-serif" font-size="12.5" fill="#CBD5E1">One problem = 1.7 / 3.0 / 3.3 / 3.3 / 0.6 / 0.6 points on the six rows;</text>
-<text x="48" y="490" font-family="Inter, SF Pro Display, Ubuntu Sans, Ubuntu, DejaVu Sans, Helvetica Neue, Arial, sans-serif" font-size="12.5" fill="#CBD5E1">a move of one problem is noise, not signal.</text>
-<rect x="580" y="172" width="572" height="362" rx="14" fill="#111A2E" stroke="#28395E" stroke-width="1.2"/>
-<text x="600" y="196" font-family="Inter, SF Pro Display, Ubuntu Sans, Ubuntu, DejaVu Sans, Helvetica Neue, Arial, sans-serif" font-size="13" font-weight="700" fill="#E2E8F0">Per suite: score, and the difference to stock BF16 (points)</text>
-<line x1="1022" y1="210" x2="1022" y2="510" stroke="#94A3B8" stroke-width="1.2" stroke-dasharray="4,3"/>
-<text x="600" y="236" font-family="Inter, SF Pro Display, Ubuntu Sans, Ubuntu, DejaVu Sans, Helvetica Neue, Arial, sans-serif" font-size="12.5" font-weight="600" fill="#E2E8F0">LiveCodeBench v6, stratified 60</text>
-<text x="600" y="254" font-family="JetBrains Mono, SF Mono, Ubuntu Mono, DejaVu Sans Mono, Menlo, monospace" font-size="12" fill="#CBD5E1">stock 60.0</text>
-<text x="832" y="235" font-family="JetBrains Mono, SF Mono, Ubuntu Mono, DejaVu Sans Mono, Menlo, monospace" font-size="12" font-weight="700" fill="#38BDF8">2x 65.0</text>
-<rect x="1022.0" y="225" width="27.0" height="12" rx="3" fill="url(#g2)" opacity="1.0"/>
-<text x="1055.0" y="235" text-anchor="start" font-family="JetBrains Mono, SF Mono, Ubuntu Mono, DejaVu Sans Mono, Menlo, monospace" font-size="11.5" font-weight="700" fill="#34D399">+5.0</text>
-<text x="832" y="253" font-family="JetBrains Mono, SF Mono, Ubuntu Mono, DejaVu Sans Mono, Menlo, monospace" font-size="12" font-weight="700" fill="#A78BFA">3x 60.0</text>
-<rect x="1022.0" y="243" width="2.0" height="12" rx="3" fill="url(#g3)" opacity="1.0"/>
-<text x="1030.0" y="253" text-anchor="start" font-family="JetBrains Mono, SF Mono, Ubuntu Mono, DejaVu Sans Mono, Menlo, monospace" font-size="11.5" font-weight="700" fill="#CBD5E1">+0.0</text>
-<text x="600" y="286" font-family="Inter, SF Pro Display, Ubuntu Sans, Ubuntu, DejaVu Sans, Helvetica Neue, Arial, sans-serif" font-size="12.5" font-weight="600" fill="#E2E8F0">LiveCodeBench v6, hard 33</text>
-<text x="600" y="304" font-family="JetBrains Mono, SF Mono, Ubuntu Mono, DejaVu Sans Mono, Menlo, monospace" font-size="12" fill="#CBD5E1">stock 33.3</text>
-<text x="832" y="285" font-family="JetBrains Mono, SF Mono, Ubuntu Mono, DejaVu Sans Mono, Menlo, monospace" font-size="12" font-weight="700" fill="#38BDF8">2x 42.4</text>
-<rect x="1022.0" y="275" width="49.1" height="12" rx="3" fill="url(#g2)" opacity="1.0"/>
-<text x="1077.1" y="285" text-anchor="start" font-family="JetBrains Mono, SF Mono, Ubuntu Mono, DejaVu Sans Mono, Menlo, monospace" font-size="11.5" font-weight="700" fill="#34D399">+9.1</text>
-<text x="832" y="303" font-family="JetBrains Mono, SF Mono, Ubuntu Mono, DejaVu Sans Mono, Menlo, monospace" font-size="12" font-weight="700" fill="#A78BFA">3x 36.4</text>
-<rect x="1022.0" y="293" width="16.4" height="12" rx="3" fill="url(#g3)" opacity="1.0"/>
-<text x="1044.4" y="303" text-anchor="start" font-family="JetBrains Mono, SF Mono, Ubuntu Mono, DejaVu Sans Mono, Menlo, monospace" font-size="11.5" font-weight="700" fill="#34D399">+3.0</text>
-<text x="600" y="336" font-family="Inter, SF Pro Display, Ubuntu Sans, Ubuntu, DejaVu Sans, Helvetica Neue, Arial, sans-serif" font-size="12.5" font-weight="600" fill="#E2E8F0">AIME 2024 (30)</text>
-<text x="600" y="354" font-family="JetBrains Mono, SF Mono, Ubuntu Mono, DejaVu Sans Mono, Menlo, monospace" font-size="12" fill="#CBD5E1">stock 93.3</text>
-<text x="832" y="335" font-family="JetBrains Mono, SF Mono, Ubuntu Mono, DejaVu Sans Mono, Menlo, monospace" font-size="12" font-weight="700" fill="#38BDF8">2x 93.3</text>
-<rect x="1022.0" y="325" width="2.0" height="12" rx="3" fill="url(#g2)" opacity="1.0"/>
-<text x="1030.0" y="335" text-anchor="start" font-family="JetBrains Mono, SF Mono, Ubuntu Mono, DejaVu Sans Mono, Menlo, monospace" font-size="11.5" font-weight="700" fill="#CBD5E1">+0.0</text>
-<text x="832" y="353" font-family="JetBrains Mono, SF Mono, Ubuntu Mono, DejaVu Sans Mono, Menlo, monospace" font-size="12" font-weight="700" fill="#A78BFA">3x 93.3</text>
-<rect x="1022.0" y="343" width="2.0" height="12" rx="3" fill="url(#g3)" opacity="1.0"/>
-<text x="1030.0" y="353" text-anchor="start" font-family="JetBrains Mono, SF Mono, Ubuntu Mono, DejaVu Sans Mono, Menlo, monospace" font-size="11.5" font-weight="700" fill="#CBD5E1">+0.0</text>
-<text x="600" y="386" font-family="Inter, SF Pro Display, Ubuntu Sans, Ubuntu, DejaVu Sans, Helvetica Neue, Arial, sans-serif" font-size="12.5" font-weight="600" fill="#E2E8F0">AIME 2025 (30)</text>
-<text x="600" y="404" font-family="JetBrains Mono, SF Mono, Ubuntu Mono, DejaVu Sans Mono, Menlo, monospace" font-size="12" fill="#CBD5E1">stock 96.7</text>
-<text x="832" y="385" font-family="JetBrains Mono, SF Mono, Ubuntu Mono, DejaVu Sans Mono, Menlo, monospace" font-size="12" font-weight="700" fill="#38BDF8">2x 83.3</text>
-<rect x="950.0" y="375" width="72.0" height="12" rx="3" fill="url(#g2)" opacity="0.55"/>
-<text x="944.0" y="385" text-anchor="end" font-family="JetBrains Mono, SF Mono, Ubuntu Mono, DejaVu Sans Mono, Menlo, monospace" font-size="11.5" font-weight="700" fill="#FB7185">-13.3</text>
-<text x="832" y="403" font-family="JetBrains Mono, SF Mono, Ubuntu Mono, DejaVu Sans Mono, Menlo, monospace" font-size="12" font-weight="700" fill="#A78BFA">3x 93.3</text>
-<rect x="1004.0" y="393" width="18.0" height="12" rx="3" fill="url(#g3)" opacity="0.55"/>
-<text x="998.0" y="403" text-anchor="end" font-family="JetBrains Mono, SF Mono, Ubuntu Mono, DejaVu Sans Mono, Menlo, monospace" font-size="11.5" font-weight="700" fill="#FB7185">-3.3</text>
-<text x="600" y="436" font-family="Inter, SF Pro Display, Ubuntu Sans, Ubuntu, DejaVu Sans, Helvetica Neue, Arial, sans-serif" font-size="12.5" font-weight="600" fill="#E2E8F0">HumanEval+ direct (164)</text>
-<text x="600" y="454" font-family="JetBrains Mono, SF Mono, Ubuntu Mono, DejaVu Sans Mono, Menlo, monospace" font-size="12" fill="#CBD5E1">stock 78.7</text>
-<text x="832" y="435" font-family="JetBrains Mono, SF Mono, Ubuntu Mono, DejaVu Sans Mono, Menlo, monospace" font-size="12" font-weight="700" fill="#38BDF8">2x 78.0</text>
-<rect x="1018.7" y="425" width="3.3" height="12" rx="3" fill="url(#g2)" opacity="0.55"/>
-<text x="1012.7" y="435" text-anchor="end" font-family="JetBrains Mono, SF Mono, Ubuntu Mono, DejaVu Sans Mono, Menlo, monospace" font-size="11.5" font-weight="700" fill="#FB7185">-0.6</text>
-<text x="832" y="453" font-family="JetBrains Mono, SF Mono, Ubuntu Mono, DejaVu Sans Mono, Menlo, monospace" font-size="12" font-weight="700" fill="#A78BFA">3x 77.4</text>
-<rect x="1015.4" y="443" width="6.6" height="12" rx="3" fill="url(#g3)" opacity="0.55"/>
-<text x="1009.4" y="453" text-anchor="end" font-family="JetBrains Mono, SF Mono, Ubuntu Mono, DejaVu Sans Mono, Menlo, monospace" font-size="11.5" font-weight="700" fill="#FB7185">-1.2</text>
-<text x="600" y="486" font-family="Inter, SF Pro Display, Ubuntu Sans, Ubuntu, DejaVu Sans, Helvetica Neue, Arial, sans-serif" font-size="12.5" font-weight="600" fill="#E2E8F0">HumanEvalFix think (164)</text>
-<text x="600" y="504" font-family="JetBrains Mono, SF Mono, Ubuntu Mono, DejaVu Sans Mono, Menlo, monospace" font-size="12" fill="#CBD5E1">stock 97.0</text>
-<text x="832" y="485" font-family="JetBrains Mono, SF Mono, Ubuntu Mono, DejaVu Sans Mono, Menlo, monospace" font-size="12" font-weight="700" fill="#38BDF8">2x 99.4</text>
-<rect x="1022.0" y="475" width="13.2" height="12" rx="3" fill="url(#g2)" opacity="1.0"/>
-<text x="1041.2" y="485" text-anchor="start" font-family="JetBrains Mono, SF Mono, Ubuntu Mono, DejaVu Sans Mono, Menlo, monospace" font-size="11.5" font-weight="700" fill="#34D399">+2.4</text>
-<text x="832" y="503" font-family="JetBrains Mono, SF Mono, Ubuntu Mono, DejaVu Sans Mono, Menlo, monospace" font-size="12" font-weight="700" fill="#A78BFA">3x 97.6</text>
-<rect x="1022.0" y="493" width="3.3" height="12" rx="3" fill="url(#g3)" opacity="1.0"/>
-<text x="1031.3" y="503" text-anchor="start" font-family="JetBrains Mono, SF Mono, Ubuntu Mono, DejaVu Sans Mono, Menlo, monospace" font-size="11.5" font-weight="700" fill="#34D399">+0.6</text>
-<line x1="48" y1="617" x2="1152" y2="617" stroke="#28395E" stroke-width="1"/>
-<text x="48" y="639" font-family="Inter, SF Pro Display, Ubuntu Sans, Ubuntu, DejaVu Sans, Helvetica Neue, Arial, sans-serif" font-size="12.5" fill="#CBD5E1">Strict rule: a completion counts only if correct, stopped by itself and at most 28,672 new tokens. One run per cell, every cell measured here (RTX PRO 6000 Blackwell, vLLM).</text>
-<text x="48" y="659" font-family="JetBrains Mono, SF Mono, Ubuntu Mono, DejaVu Sans Mono, Menlo, monospace" font-size="12" font-weight="600" fill="#38BDF8">huggingface.co/Msip/Looped-Qwen4-35B-A3B  ·  full table, protocol, raw per-item records</text>
+<rect width="1200" height="675" fill="#fdfdfc"/>
+<text x="48" y="54" font-family="'Signifier VF', Signifier, Georgia, 'Times New Roman', serif" font-size="13" font-weight="400" letter-spacing="0.01em" fill="#63635e">Looped Qwen4-35B-A3B · open-channel loop adapters · BF16 serving</text>
+<text x="48" y="104" font-family="'Signifier VF', Signifier, Georgia, 'Times New Roman', serif" font-size="34" font-weight="450" fill="#21201c" letter-spacing="-0.01em">The core layers, run 2× or 3× per token</text>
+<text x="48" y="138" font-family="'Signifier VF', Signifier, Georgia, 'Times New Roman', serif" font-size="15.5" fill="#63635e">Two small adapters let Qwen4-35B-A3B re-run layers 12–27. Each is trained at one depth and served at that depth;</text>
+<text x="48" y="160" font-family="'Signifier VF', Signifier, Georgia, 'Times New Roman', serif" font-size="15.5" fill="#63635e">base weights untouched, LoRA frozen at zero, training data self-distilled from the stock model.</text>
+<text x="48" y="188" font-family="'Signifier VF', Signifier, Georgia, 'Times New Roman', serif" font-size="13" font-weight="460" fill="#21201c">6-suite macro, strict scoring (%)</text>
+<rect x="48" y="200" width="150" height="112" rx="11" fill="#fdfdfc" stroke="rgba(33, 32, 28, 0.08)" stroke-width="1"/>
+<rect x="62" y="214" width="122" height="4" rx="2" fill="#8d8d86"/>
+<text x="62" y="244" font-family="'Signifier VF', Signifier, Georgia, 'Times New Roman', serif" font-size="13" font-weight="460" fill="#63635e">stock BF16</text>
+<text x="62" y="286" font-family="'Signifier VF', Signifier, Georgia, 'Times New Roman', serif" font-size="36" font-weight="450" font-variant-numeric="tabular-nums" fill="#21201c">76.5</text>
+<rect x="210" y="200" width="150" height="112" rx="11" fill="#fdfdfc" stroke="rgba(33, 32, 28, 0.08)" stroke-width="1"/>
+<rect x="224" y="214" width="122" height="4" rx="2" fill="#3d6652"/>
+<text x="224" y="244" font-family="'Signifier VF', Signifier, Georgia, 'Times New Roman', serif" font-size="13" font-weight="460" fill="#63635e">2 passes</text>
+<text x="224" y="286" font-family="'Signifier VF', Signifier, Georgia, 'Times New Roman', serif" font-size="36" font-weight="450" font-variant-numeric="tabular-nums" fill="#3d6652">76.9</text>
+<text x="346" y="286" text-anchor="end" font-family="'Signifier VF', Signifier, Georgia, 'Times New Roman', serif" font-size="14" font-weight="540" fill="#2a7e3b">+0.4</text>
+<rect x="372" y="200" width="150" height="112" rx="11" fill="#fdfdfc" stroke="rgba(33, 32, 28, 0.08)" stroke-width="1"/>
+<rect x="386" y="214" width="122" height="4" rx="2" fill="#f26a2e"/>
+<text x="386" y="244" font-family="'Signifier VF', Signifier, Georgia, 'Times New Roman', serif" font-size="13" font-weight="460" fill="#63635e">3 passes</text>
+<text x="386" y="286" font-family="'Signifier VF', Signifier, Georgia, 'Times New Roman', serif" font-size="36" font-weight="450" font-variant-numeric="tabular-nums" fill="#a94613">76.3</text>
+<text x="508" y="286" text-anchor="end" font-family="'Signifier VF', Signifier, Georgia, 'Times New Roman', serif" font-size="14" font-weight="540" fill="#ce2c31">-0.2</text>
+<text x="48" y="342" font-family="'Signifier VF', Signifier, Georgia, 'Times New Roman', serif" font-size="13" fill="#63635e">With inference-time LoopCD-Hidden, the same adapters, nothing retrained:</text>
+<text x="48" y="364" font-family="'Signifier VF', Signifier, Georgia, 'Times New Roman', serif" font-size="13" fill="#21201c">2x + LoopCD 73.8 (-2.7) · 3x + LoopCD 73.4 (-3.1)</text>
+<text x="48" y="386" font-family="'Signifier VF', Signifier, Georgia, 'Times New Roman', serif" font-size="13" fill="#63635e">ω 0.20 at 2x, 0.15 at 3x.</text>
+<text x="48" y="426" font-family="'Signifier VF', Signifier, Georgia, 'Times New Roman', serif" font-size="13" font-weight="460" fill="#21201c">Largest moves vs stock BF16</text>
+<text x="48" y="448" font-family="'Signifier VF', Signifier, Georgia, 'Times New Roman', serif" font-size="13" fill="#63635e">up: LiveCodeBench v6, hard 33 at 2x, <tspan font-weight="540" fill="#2a7e3b">+9.1</tspan> points</text>
+<text x="48" y="470" font-family="'Signifier VF', Signifier, Georgia, 'Times New Roman', serif" font-size="13" fill="#63635e">down: AIME 2025 (30) at 2x, <tspan font-weight="540" fill="#ce2c31">-13.3</tspan> points</text>
+<text x="48" y="494" font-family="'Signifier VF', Signifier, Georgia, 'Times New Roman', serif" font-size="12.5" fill="#63635e">One problem = 1.7 / 3.0 / 3.3 / 3.3 / 0.6 / 0.6 points on the six rows;</text>
+<text x="48" y="512" font-family="'Signifier VF', Signifier, Georgia, 'Times New Roman', serif" font-size="12.5" fill="#63635e">a move of one problem is noise, not signal.</text>
+<rect x="580" y="172" width="572" height="362" rx="11" fill="#fdfdfc" stroke="rgba(33, 32, 28, 0.08)" stroke-width="1"/>
+<text x="600" y="196" font-family="'Signifier VF', Signifier, Georgia, 'Times New Roman', serif" font-size="13" font-weight="460" fill="#21201c">Per suite: score, and the difference to stock BF16 (points)</text>
+<line x1="1022" y1="210" x2="1022" y2="510" stroke="#82827c" stroke-width="1.2" stroke-dasharray="4,3"/>
+<text x="600" y="236" font-family="'Signifier VF', Signifier, Georgia, 'Times New Roman', serif" font-size="12.5" font-weight="460" fill="#21201c">LiveCodeBench v6, stratified 60</text>
+<text x="600" y="254" font-family="'Signifier VF', Signifier, Georgia, 'Times New Roman', serif" font-size="12" fill="#63635e">stock 60.0</text>
+<text x="832" y="235" font-family="'Signifier VF', Signifier, Georgia, 'Times New Roman', serif" font-size="12.5" font-weight="460" fill="#3d6652">2x 65.0</text>
+<rect x="1022.0" y="225" width="27.0" height="12" rx="3" fill="#3d6652"/>
+<text x="1055.0" y="235" text-anchor="start" font-family="'Signifier VF', Signifier, Georgia, 'Times New Roman', serif" font-size="11.5" font-weight="540" fill="#2a7e3b">+5.0</text>
+<text x="832" y="253" font-family="'Signifier VF', Signifier, Georgia, 'Times New Roman', serif" font-size="12.5" font-weight="460" fill="#a94613">3x 60.0</text>
+<rect x="1022.0" y="243" width="2.0" height="12" rx="3" fill="#f26a2e"/>
+<text x="1030.0" y="253" text-anchor="start" font-family="'Signifier VF', Signifier, Georgia, 'Times New Roman', serif" font-size="11.5" font-weight="540" fill="#63635e">+0.0</text>
+<text x="600" y="286" font-family="'Signifier VF', Signifier, Georgia, 'Times New Roman', serif" font-size="12.5" font-weight="460" fill="#21201c">LiveCodeBench v6, hard 33</text>
+<text x="600" y="304" font-family="'Signifier VF', Signifier, Georgia, 'Times New Roman', serif" font-size="12" fill="#63635e">stock 33.3</text>
+<text x="832" y="285" font-family="'Signifier VF', Signifier, Georgia, 'Times New Roman', serif" font-size="12.5" font-weight="460" fill="#3d6652">2x 42.4</text>
+<rect x="1022.0" y="275" width="49.1" height="12" rx="3" fill="#3d6652"/>
+<text x="1077.1" y="285" text-anchor="start" font-family="'Signifier VF', Signifier, Georgia, 'Times New Roman', serif" font-size="11.5" font-weight="540" fill="#2a7e3b">+9.1</text>
+<text x="832" y="303" font-family="'Signifier VF', Signifier, Georgia, 'Times New Roman', serif" font-size="12.5" font-weight="460" fill="#a94613">3x 36.4</text>
+<rect x="1022.0" y="293" width="16.4" height="12" rx="3" fill="#f26a2e"/>
+<text x="1044.4" y="303" text-anchor="start" font-family="'Signifier VF', Signifier, Georgia, 'Times New Roman', serif" font-size="11.5" font-weight="540" fill="#2a7e3b">+3.0</text>
+<text x="600" y="336" font-family="'Signifier VF', Signifier, Georgia, 'Times New Roman', serif" font-size="12.5" font-weight="460" fill="#21201c">AIME 2024 (30)</text>
+<text x="600" y="354" font-family="'Signifier VF', Signifier, Georgia, 'Times New Roman', serif" font-size="12" fill="#63635e">stock 93.3</text>
+<text x="832" y="335" font-family="'Signifier VF', Signifier, Georgia, 'Times New Roman', serif" font-size="12.5" font-weight="460" fill="#3d6652">2x 93.3</text>
+<rect x="1022.0" y="325" width="2.0" height="12" rx="3" fill="#3d6652"/>
+<text x="1030.0" y="335" text-anchor="start" font-family="'Signifier VF', Signifier, Georgia, 'Times New Roman', serif" font-size="11.5" font-weight="540" fill="#63635e">+0.0</text>
+<text x="832" y="353" font-family="'Signifier VF', Signifier, Georgia, 'Times New Roman', serif" font-size="12.5" font-weight="460" fill="#a94613">3x 93.3</text>
+<rect x="1022.0" y="343" width="2.0" height="12" rx="3" fill="#f26a2e"/>
+<text x="1030.0" y="353" text-anchor="start" font-family="'Signifier VF', Signifier, Georgia, 'Times New Roman', serif" font-size="11.5" font-weight="540" fill="#63635e">+0.0</text>
+<text x="600" y="386" font-family="'Signifier VF', Signifier, Georgia, 'Times New Roman', serif" font-size="12.5" font-weight="460" fill="#21201c">AIME 2025 (30)</text>
+<text x="600" y="404" font-family="'Signifier VF', Signifier, Georgia, 'Times New Roman', serif" font-size="12" fill="#63635e">stock 96.7</text>
+<text x="832" y="385" font-family="'Signifier VF', Signifier, Georgia, 'Times New Roman', serif" font-size="12.5" font-weight="460" fill="#3d6652">2x 83.3</text>
+<rect x="950.0" y="375" width="72.0" height="12" rx="3" fill="#5a9e78"/>
+<text x="944.0" y="385" text-anchor="end" font-family="'Signifier VF', Signifier, Georgia, 'Times New Roman', serif" font-size="11.5" font-weight="540" fill="#ce2c31">-13.3</text>
+<text x="832" y="403" font-family="'Signifier VF', Signifier, Georgia, 'Times New Roman', serif" font-size="12.5" font-weight="460" fill="#a94613">3x 93.3</text>
+<rect x="1004.0" y="393" width="18.0" height="12" rx="3" fill="#ffb88d"/>
+<text x="998.0" y="403" text-anchor="end" font-family="'Signifier VF', Signifier, Georgia, 'Times New Roman', serif" font-size="11.5" font-weight="540" fill="#ce2c31">-3.3</text>
+<text x="600" y="436" font-family="'Signifier VF', Signifier, Georgia, 'Times New Roman', serif" font-size="12.5" font-weight="460" fill="#21201c">HumanEval+ direct (164)</text>
+<text x="600" y="454" font-family="'Signifier VF', Signifier, Georgia, 'Times New Roman', serif" font-size="12" fill="#63635e">stock 78.7</text>
+<text x="832" y="435" font-family="'Signifier VF', Signifier, Georgia, 'Times New Roman', serif" font-size="12.5" font-weight="460" fill="#3d6652">2x 78.0</text>
+<rect x="1018.7" y="425" width="3.3" height="12" rx="3" fill="#5a9e78"/>
+<text x="1012.7" y="435" text-anchor="end" font-family="'Signifier VF', Signifier, Georgia, 'Times New Roman', serif" font-size="11.5" font-weight="540" fill="#ce2c31">-0.6</text>
+<text x="832" y="453" font-family="'Signifier VF', Signifier, Georgia, 'Times New Roman', serif" font-size="12.5" font-weight="460" fill="#a94613">3x 77.4</text>
+<rect x="1015.4" y="443" width="6.6" height="12" rx="3" fill="#ffb88d"/>
+<text x="1009.4" y="453" text-anchor="end" font-family="'Signifier VF', Signifier, Georgia, 'Times New Roman', serif" font-size="11.5" font-weight="540" fill="#ce2c31">-1.2</text>
+<text x="600" y="486" font-family="'Signifier VF', Signifier, Georgia, 'Times New Roman', serif" font-size="12.5" font-weight="460" fill="#21201c">HumanEvalFix think (164)</text>
+<text x="600" y="504" font-family="'Signifier VF', Signifier, Georgia, 'Times New Roman', serif" font-size="12" fill="#63635e">stock 97.0</text>
+<text x="832" y="485" font-family="'Signifier VF', Signifier, Georgia, 'Times New Roman', serif" font-size="12.5" font-weight="460" fill="#3d6652">2x 99.4</text>
+<rect x="1022.0" y="475" width="13.2" height="12" rx="3" fill="#3d6652"/>
+<text x="1041.2" y="485" text-anchor="start" font-family="'Signifier VF', Signifier, Georgia, 'Times New Roman', serif" font-size="11.5" font-weight="540" fill="#2a7e3b">+2.4</text>
+<text x="832" y="503" font-family="'Signifier VF', Signifier, Georgia, 'Times New Roman', serif" font-size="12.5" font-weight="460" fill="#a94613">3x 97.6</text>
+<rect x="1022.0" y="493" width="3.3" height="12" rx="3" fill="#f26a2e"/>
+<text x="1031.3" y="503" text-anchor="start" font-family="'Signifier VF', Signifier, Georgia, 'Times New Roman', serif" font-size="11.5" font-weight="540" fill="#2a7e3b">+0.6</text>
+<line x1="48" y1="617" x2="1152" y2="617" stroke="#dad9d6" stroke-width="1"/>
+<text x="48" y="639" font-family="'Signifier VF', Signifier, Georgia, 'Times New Roman', serif" font-size="12.5" fill="#63635e">Strict rule: a completion counts only if correct, stopped by itself and at most 28,672 new tokens. One run per cell, every cell measured here (RTX PRO 6000 Blackwell, vLLM).</text>
+<text x="48" y="659" font-family="'Signifier VF', Signifier, Georgia, 'Times New Roman', serif" font-size="12" font-weight="460" fill="#63635e">huggingface.co/Msip/Looped-Qwen4-35B-A3B · full table, protocol, raw per-item records</text>
 </svg>
