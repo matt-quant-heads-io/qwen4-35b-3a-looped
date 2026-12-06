@@ -127,7 +127,8 @@ def official_table(official: Dict[str, Any], *, W_: int, left: int) -> Tuple[Lis
         f"flagged, while a benchmark's FP8 run is still in progress); both snapshots: {stocks} (BF16 / FP8). Small print under the stock value: its difference to Qwen's figure -- the protocol gap, which every adapter cell inherits.",
         "Protocol here: GPQA = GPQA Diamond, 198 questions, thinking xhigh, 32k cap, final answer read by the LLM grader; † HealthBench Professional: the public set, 525 conversations, "
         "simple-evals rubric template, non-official LLM grader, thinking high, 16k cap; ‡ AutomationBench: the public set (600 tasks, 6 domains), not the AA variant; "
-        "§ Terminal-Bench 4.1: the same 66 tasks through Harbor, Terminus 2 agent, 3 attempts per task, xhigh, 64k context, sandboxes on Modal. Small print under "
+        "§ Terminal-Bench 4.1: the same 66 tasks through Harbor, Terminus 2 agent, 3 attempts per task, xhigh, 64k context, sandboxes on Modal; ¶ DeepSWE v1.1: the same "
+        "113 tasks through Pier, mini-swe-agent, 1 attempt per task (pass@1), xhigh, 64k context, sandboxes on Modal. Small print under "
         "each adapter value: difference to Qwen's published figure, points (an adapter's own effect: its cell minus the stock cell). * regex-read score (LLM read pending) · ⚠ partial run.")
         for l in textwrap.wrap(s_, int((W_ - 2 * left) / 6.1), break_on_hyphens=False)]
     return cols, rows, foot
@@ -204,7 +205,7 @@ def card_svg(official: Dict[str, Any], data: Dict[str, Any], fam: tuple) -> str:
         notes=("Dashed bar: Qwen4-35B-A3B's published figure, the top row's reference (its model card's chart, read 2026-12-06; Qwen's own harness, precision and budget not stated). "
                "Stock, measured here: the unmodified official FP8 checkpoint under this study's protocol; its difference is the protocol gap. Top row: GPQA Diamond here, 198 Q; † HealthBench Professional: "
                "the public set, non-official grader; ‡ AutomationBench: the public set, not the AA variant Qwen cites; § Terminal-Bench 4.1: 66 tasks, Terminus 2, "
-               "3 attempts, Modal sandboxes.",
+               "3 attempts, Modal sandboxes; ¶ DeepSWE v1.1: 113 tasks, mini-swe-agent, pass@1, Modal sandboxes.",
                f"Bottom row: a completion counts only if correct, stopped by itself and at most {data['cap']:,} new tokens; one problem = 1.7 / 3.0 / 3.3 / 3.3 / 0.6 / 0.6 points on the six "
                "suites, so a one-problem move is noise. + LoopCD: the same adapters with inference-time LoopCD-Hidden (ω 0.20 at 2 passes, 0.15 at 3), nothing retrained."),
         footer_left=HUB_REPO.split("//")[1] + " · full tables, protocol, raw per-item records",
@@ -250,7 +251,8 @@ def copy_md(official: Dict[str, Any], data: Dict[str, Any], cards: List[str]) ->
     lines.append(f"2/ Against Qwen's published figures (the model card's chart, read {src['read']}) on the {n_ran} of its benchmarks this study ran, under this study's own "
                  "protocol -- every difference in parentheses is to Qwen's figure; the stock's is the protocol gap, an adapter's own effect is its figure minus the stock's: "
                  + "; ".join(per) + ". (GPQA here = GPQA Diamond; HealthBench with a non-official grader; AutomationBench = the public set, not the AA variant; "
-                 "Terminal-Bench 4.1 = the same 66 tasks through Harbor with the Terminus 2 agent, 3 attempts per task, sandboxes on Modal.)")
+                 "Terminal-Bench 4.1 = the same 66 tasks through Harbor with the Terminus 2 agent, 3 attempts per task, sandboxes on Modal; DeepSWE v1.1 = the same "
+                 "113 tasks through Pier with mini-swe-agent, one attempt per task, sandboxes on Modal.)")
     lines.append("")
     lines.append(f"3/ Six more public suites the card does not report, strict scoring (correct, stopped by itself, ≤ {data['cap']:,} new tokens), one run per cell, everything "
                  f"measured on the same machine. 6-suite macro vs the stock FP8 release ({fmt(m[bf[0]])}): adapters served in BF16, 2 passes {fmt(m[bf[1]])} "

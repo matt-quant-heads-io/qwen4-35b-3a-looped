@@ -71,7 +71,7 @@ def main() -> None:
     if missing and not args.allow_incomplete:
         sys.exit(f"[card] results/RESULTS.md lacks the section(s) {missing}; run scripts/make_results.py first or pass --allow-incomplete")
     if re.search(r"\|\s*pending\s*\|", parts["Headline table"]) and not args.allow_incomplete:   # a pending cell, not the word in the notes
-        sys.exit("[card] the headline table still has pending cells (an arm of the published comparison has not been measured or re-scored: a Terminal-Bench run "
+        sys.exit("[card] the headline table still has pending cells (an arm of the published comparison has not been measured or re-scored: a Terminal-Bench or DeepSWE run "
                  "or a strict re-scoring still to come); finish the runs, run scripts/study/strict_rescore.sh and scripts/make_results.py, or pass --allow-incomplete")
 
     adapters = []

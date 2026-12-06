@@ -139,6 +139,7 @@ CHART_BENCHMARKS: List[Tuple[str, str, str]] = [
     ("healthbench_professional", "HealthBench Professional †", "525 examples, thinking high, 16k cap, LLM rubric grader (non-official)"),
     ("automationbench_public", "AutomationBench (public) ‡", "600 tasks, api toolset, xhigh, step cap 50, unseeded sampling"),
     ("terminal_bench_4_1", "Terminal-Bench 4.1 §", "66 tasks through Harbor, Terminus 2 agent, 3 attempts per task, reasoning xhigh, 64k context, sandboxes on Modal"),
+    ("deepswe_1_1", "DeepSWE v1.1 ¶", "113 tasks through Pier, mini-swe-agent 2.4.6, 1 attempt per task (pass@1), reasoning xhigh, 64k context, sandboxes on Modal"),
 ]
 # Reference suites: "{cap}" is filled from each suite's summary (`max_tokens`).
 REF_SUITES: List[Tuple[str, str, str]] = [
@@ -153,12 +154,13 @@ REF_SUITES: List[Tuple[str, str, str]] = [
     ("aime_2025_official", "AIME 2025", "thinking xhigh, {cap} cap, 1 trial, final integer read by the LLM grader"),
 ]
 EXPECTED_N: Dict[str, int] = {
-    "gpqa_diamond": 198, "healthbench_professional": 525, "automationbench_public": 600, "terminal_bench_4_1": 66,
+    "gpqa_diamond": 198, "healthbench_professional": 525, "automationbench_public": 600, "terminal_bench_4_1": 66, "deepswe_1_1": 113,
     "humaneval_plus_direct": 164, "mbpp_plus_direct": 378, "humaneval_plus_think": 164, "mbpp_plus_think": 378,
     "humanevalfix_think": 164, "mmlu_pro_500": 500, "livecodebench_v6_full": 175,
     "aime_2024_official": 30, "aime_2025_official": 30,
 }
 N_BENCH = len(CHART_BENCHMARKS) + len(REF_SUITES)      # the full-protocol table: the chart benchmarks + the reference suites
+AGENTIC_SUITES = ("terminal_bench_4_1", "deepswe_1_1")   # agent harnesses in Modal sandboxes: a trial = one attempt at one task, output tokens per trial
 SKIP_DIR_PREFIXES = ("smoke", "run1_", "_", "strict_rescore")   # smoke tests, superseded runs kept for the record, caches, the re-scoring JSONs (their own section)
 
 # The recipe recorded in the vendored code (third_party/loopedqwen/scripts/runpod_qwen4_35b_smart.py @ 33bc0da), run by
@@ -170,8 +172,8 @@ TRAIN_FLAGS = ("core L12..27, mixers L15/19/23/27 (`--mixer-source core_exit`), 
 
 NOT_RUN_FALLBACK = f"""\
 * VideoIndex v1.1 — removed from scope by the user (data deleted).
-* DeepSWE v1.1, NL2Repo, APEX-Agents v1.1 — need Docker/container sandboxes this unprivileged container
-  cannot run. (Terminal-Bench 4.1 is run since 2026-12-06 with its sandboxes on Modal — see the headline table.)
+* NL2Repo, APEX-Agents v1.1 — need Docker/container sandboxes this unprivileged container cannot run.
+  (Terminal-Bench 4.1 and DeepSWE v1.1 are run since 2026-12-06 with their sandboxes on Modal — see the headline table.)
 * Work360, AA-Briefcase Elo, FrontierCode-AA 2.0, Chartography, AutomationBench-AA — private harnesses
   / gated; not reproducible outside their owners. (Public AutomationBench is the substitute.)
 * HealthBench Professional is run with a non-official grader ({JUDGE_SHORT} over the published rubric)."""
@@ -300,9 +302,9 @@ def load_summaries(bench: Path, arms: Sequence[str], quiet_skip: Sequence[str] =
 
 def len_cell(s, suite: str) -> str:
     """Length cell of the extra sections' token tables: mean new tokens / answers cut by the length cap (AutomationBench: tasks
-    aborted by the harness; Terminal-Bench: mean output tokens per trial / trials that errored in the harness), as in the
-    full-protocol length table."""
-    if suite == "terminal_bench_4_1":
+    aborted by the harness; Terminal-Bench and DeepSWE: mean output tokens per trial / trials that ended without a reward), as in
+    the full-protocol length table."""
+    if suite in AGENTIC_SUITES:
         if s is None or s.get("mean_output_tokens") is None:
             return "—"
         return f"{s['mean_output_tokens']:,.0f} / {s['n_errors'] if s.get('n_errors') is not None else '?'}"
@@ -1821,7 +1823,7 @@ def protocol_arms(family: str) -> Dict[str, str]:
 
 CATEGORY = {
     "gpqa_diamond": "PhD science", "healthbench_professional": "Health rubric†", "automationbench_public": "Agentic tools‡",
-    "terminal_bench_4_1": "Terminal agent§",
+    "terminal_bench_4_1": "Terminal agent§", "deepswe_1_1": "SWE agent¶",
     "humaneval_plus_direct": "No-think code", "mbpp_plus_direct": "No-think code", "humaneval_plus_think": "CoT code",
     "mbpp_plus_think": "CoT code", "humanevalfix_think": "Bug repair", "mmlu_pro_500": "Knowledge",
     "livecodebench_v6_full": "Competitive coding", "aime_2024_official": "Math", "aime_2025_official": "Math",
@@ -1838,7 +1840,10 @@ CATEGORY = {
 OFFICIAL_SOURCE = {"model": "Qwen4-35B-A3B", "card": "https://huggingface.co/Qwen/Qwen4-35B-A3B", "snapshot": "849378c8db0d4537b7c6731738147378729d8920",
                    "chart": "https://qianwen-res.oss-cn-beijing.aliyuncs.com/qwen4-35ba3b/score.png", "read": "2026-12-06"}
 OFFICIAL_QWEN4_35B: List[Dict[str, Any]] = [
-    dict(key="deepswe", label="DeepSWE v1.1", category="Software Engineering", value=61.8, unit="%", suite=None, note=""),
+    dict(key="deepswe", label="DeepSWE v1.1", category="Software Engineering", value=61.8, unit="%", suite="deepswe_1_1",
+         note="the card names no source; this study: the same 113 tasks (datacurve/deep-swe-1-1 through Pier, Datacurve's harness behind the public leaderboard), "
+              "mini-swe-agent 2.4.6, 1 attempt per task (pass@1), reasoning xhigh, 65,536-token context, sandboxes on Modal; the model is not on the public "
+              "leaderboard, so the protocol behind the published figure is unknown"),
     dict(key="terminalbench", label="Terminal Bench 4.1", category="Terminal Agent", value=21.2, unit="%", suite="terminal_bench_4_1",
          note="cited from Artificial Analysis; this study: the same 66 tasks (terminal-bench@4.1.0 through Harbor), Terminus 2 agent, 3 attempts per task averaged "
               "per task then across tasks (Artificial Analysis's protocol), reasoning xhigh, 65,536-token context, sandboxes on Modal"),
@@ -1862,6 +1867,7 @@ OFFICIAL_GROUP = {   # suite -> (group label, sub-label) under the bars of the c
     "healthbench_professional": ("HealthBench Professional", "525 conversations · grader differs†"),
     "automationbench_public": ("AutomationBench", "AA variant published · public set here‡"),
     "terminal_bench_4_1": ("Terminal-Bench 4.1", "66 tasks · Terminus 2 · 3 attempts§"),
+    "deepswe_1_1": ("DeepSWE v1.1", "113 tasks · mini-swe-agent · pass@1¶"),
 }
 
 
@@ -2044,7 +2050,7 @@ def protocol_groups(rows: List[Tuple[str, str, str]], summaries: Dict[Tuple[str,
 
 def render_protocol_chart(rows: List[Tuple[str, str, str]], summaries: Dict[Tuple[str, str], dict], out_svg: Path, out_png: Path, *,
                           family: str = "bf16", demo: bool = False) -> None:
-    """results/chart_full_protocol.png (BF16) and chart_full_protocol_fp8.png: the 13 benchmarks x the five published arms of one
+    """results/chart_full_protocol.png (BF16) and chart_full_protocol_fp8.png: the N_BENCH benchmarks x the five published arms of one
     precision family (stock, 2 and 3 passes, each with and without LoopCD); summaries holds the (suite, arm) summaries of those arms."""
     flab = HUB_FAMILIES[family][0]
     served = "BF16 (Qwen/Qwen4-35B-A3B)" if family == "bf16" else "the official FP8 checkpoint (Qwen/Qwen4-35B-A3B-FP8) with the same adapters, nothing retrained"
@@ -2057,7 +2063,7 @@ def render_protocol_chart(rows: List[Tuple[str, str, str]], summaries: Dict[Tupl
                "+ LoopCD: the same adapters with inference-time LoopCD-Hidden (ω 0.20 at 2 passes, 0.15 at 3; nothing retrained) · above each non-stock bar: its difference to stock in points.",
                PUBLISHED_NOTE,
                f"† HealthBench: non-official grader ({JUDGE_SHORT}) · ‡ AutomationBench: public Zapier set, not AutomationBench-AA · § Terminal-Bench 4.1: Terminus 2 agent, "
-               "3 attempts per task, sandboxes on Modal · pending: the cell is not measured yet "
+               "3 attempts per task, sandboxes on Modal · ¶ DeepSWE v1.1: mini-swe-agent, 1 attempt per task, sandboxes on Modal · pending: the cell is not measured yet "
                "(its sweep or its grading still runs) · * after a value: regex-read score, the LLM read of that arm's answers is still pending · ⚠ after a value: partial run."),
         footer_left=PROTOCOL_FOOTER, footer_right=f"results/RESULTS.md · commit {git_rev()}",
     )
@@ -2199,8 +2205,9 @@ NUM_WORDS = {1: "one", 2: "two", 3: "three", 4: "four", 5: "five", 6: "six", 7: 
 
 
 def _short(label: str) -> str:
-    """'HealthBench Professional †' -> 'HealthBench Professional'; 'AutomationBench (public) ‡' -> 'AutomationBench'; 'Terminal-Bench 4.1 §' -> 'Terminal-Bench 4.1'."""
-    return label.split(" (")[0].rstrip(" †‡§")
+    """'HealthBench Professional †' -> 'HealthBench Professional'; 'AutomationBench (public) ‡' -> 'AutomationBench'; 'Terminal-Bench 4.1 §' -> 'Terminal-Bench 4.1';
+    'DeepSWE v1.1 ¶' -> 'DeepSWE v1.1'."""
+    return label.split(" (")[0].rstrip(" †‡§¶")
 
 
 def _stocks(r: Dict[str, Any]) -> str:
@@ -2266,7 +2273,10 @@ def official_markdown(data: Dict[str, Any]) -> str:
              f"simple-evals rubric template, thinking high, 16,384-token cap{sg}; AutomationBench-AA is Artificial Analysis's private variant, this study ran the public "
              "set (600 tasks in 6 domains, `api` toolset, step cap 50); Terminal-Bench 4.1 is published from Artificial Analysis's run and run here on the same 66 tasks "
              "(terminal-bench@4.1.0 through Harbor, the sandboxes on Modal) with the Terminus 2 agent, 3 attempts per task averaged per task then across tasks -- Artificial "
-             "Analysis's protocol, whose methodology page states the three-attempt average but names no agent for 4.1 -- reasoning xhigh, 65,536-token context. "
+             "Analysis's protocol, whose methodology page states the three-attempt average but names no agent for 4.1 -- reasoning xhigh, 65,536-token context; "
+             "DeepSWE v1.1 is run here on the same 113 tasks (datacurve/deep-swe-1-1 through Pier, Datacurve's Harbor fork and the harness behind the public "
+             "leaderboard, the sandboxes on Modal) with mini-swe-agent 2.4.6, one attempt per task (the leaderboard's pass@1), reasoning xhigh, 65,536-token context "
+             "-- the card names no source for its DeepSWE figure and the model is not on the public leaderboard, so the protocol behind the published figure is unknown. "
              "**The adapter columns** are the full-protocol scores of this study's adapters (pinned grader) "
              "served in BF16 and in FP8 -- 2x / 3x: one adapter per depth, trained and served at that depth; + LoopCD: the same adapters with inference-time "
              "LoopCD-Hidden -- and in parentheses the difference to Qwen's published figure, the reference of this comparison (author's order of 2026-12-06 ≈ 11:05 UTC). "
@@ -2320,7 +2330,8 @@ def render_official_chart(data: Dict[str, Any], out_svg: Path, out_png: Path, *,
                f"Protocol here: GPQA = GPQA Diamond, 198 questions, thinking xhigh, 32k cap, final answer read by {JUDGE_SHORT}; † HealthBench Professional: 525 public "
                f"conversations, simple-evals rubric template graded by {JUDGE_SHORT} (non-official grader), thinking high, 16k cap; ‡ AutomationBench: the public set, "
                "not the AA variant Qwen cites; § Terminal-Bench 4.1: the same 66 tasks through Harbor, Terminus 2 agent, 3 attempts per task, xhigh, 64k context, "
-               "sandboxes on Modal. * regex-read score (LLM read pending) · ⚠ partial run · pending: not graded yet."),
+               "sandboxes on Modal; ¶ DeepSWE v1.1: the same 113 tasks through Pier, mini-swe-agent, 1 attempt per task (pass@1), xhigh, 64k context, sandboxes on "
+               "Modal. * regex-read score (LLM read pending) · ⚠ partial run · pending: not graded yet."),
         footer_left=PROTOCOL_FOOTER, footer_right=f"results/RESULTS.md · commit {git_rev()}", plot_h=250,
     )
     svg_to_png(svg, out_svg, out_png)
@@ -2625,7 +2636,7 @@ def main() -> None:
         cells = []
         for a in arms:
             s = summaries.get((suite, a))
-            if suite == "terminal_bench_4_1":
+            if suite in AGENTIC_SUITES:
                 cells.append(len_cell(s, suite))
                 continue
             if s is None or s.get("mean_tokens") is None:
@@ -2641,8 +2652,8 @@ def main() -> None:
         rows.append([label, n] + cells)
     md.append(md_table(["benchmark", "n"] + [lab for _a, lab in ARMS], rows, ["---", "---:"] + ["---:"] * len(ARMS)))
     md.append("\nAutomationBench cells are mean output tokens per task (whole episode) and the number of tasks aborted by the harness rather than cut by a "
-              "length cap; its 65,536-token context is the only cap. Terminal-Bench cells are mean output tokens per trial (whole episode) and the number of "
-              "trials that errored in the harness (excluded from the mean); its 65,536-token context is the only cap.\n")
+              "length cap; its 65,536-token context is the only cap. Terminal-Bench and DeepSWE cells are mean output tokens per trial (whole episode) and the "
+              "number of trials that ended without a reward (excluded from the mean); their 65,536-token context is the only cap.\n")
 
     md.append("## Breakdowns\n")
     gp = [(a, summaries.get(("gpqa_diamond", a))) for a in arms]
@@ -2676,18 +2687,22 @@ def main() -> None:
         h = next((s.get("harness") for _a, s in ab if s and s.get("harness")), None)
         if h:
             md.append(f"Harness: {h}.\n")
-    tb = [(a, summaries.get(("terminal_bench_4_1", a))) for a in arms]
-    if any(s for _a, s in tb):
-        rows = [[lab, str(s.get("n")), str(s.get("n_trials")), str(s.get("n_valid")), str(s.get("n_errors")), str(s.get("resolved")), fmt(s.get("acc_pct")),
-                 fmt(s.get("acc_pct_task_mean")), str(s.get("mean_agent_seconds", "—")), str(s.get("mean_output_tokens", "—")), str(s.get("concurrency", "—"))]
-                for (a, lab), (_a2, s) in zip(ARMS, tb) if s]
-        md.append("Terminal-Bench 4.1 (a trial = one attempt at one task; the score is the mean reward over valid trials, the per-task mean beside it):\n")
-        md.append(md_table(["arm", "tasks", "trials", "valid", "errored", "resolved", "mean reward %", "per-task mean %", "mean agent s", "mean output tokens",
-                            "concurrency"], rows, ["---"] + ["---:"] * 10))
+    for suite, head, desc in (("terminal_bench_4_1", "Terminal-Bench 4.1", "a trial = one attempt at one task; the score is the mean reward over graded trials, the per-task mean beside it"),
+                              ("deepswe_1_1", "DeepSWE v1.1", "one attempt per task; pass@1 = the mean reward over graded trials, its 95% Wilson interval beside it")):
+        ag_ = [(a, summaries.get((suite, a))) for a in arms]
+        if not any(s for _a, s in ag_):
+            continue
+        rows = [[lab, str(s.get("n")), str(s.get("n_trials")), str(s.get("n_valid")), str(s.get("n_errors")), str(s.get("n_agent_timeouts", "—")), str(s.get("resolved")),
+                 fmt(s.get("acc_pct")), fmt(s.get("acc_pct_task_mean")), ("–".join(f"{x:.1f}" for x in s["ci95_pct"]) if s.get("ci95_pct") else "—"),
+                 str(s.get("mean_agent_seconds", "—")), str(s.get("mean_output_tokens", "—")), str(s.get("concurrency", "—"))]
+                for (a, lab), (_a2, s) in zip(ARMS, ag_) if s]
+        md.append(f"{head} ({desc}; a trial whose agent timed out or exited non-zero is verified and graded; errored = ended without a reward):\n")
+        md.append(md_table(["arm", "tasks", "trials", "graded", "errored", "agent timeouts", "resolved", "mean reward %", "per-task mean %", "95% CI", "mean agent s",
+                            "mean output tokens", "concurrency"], rows, ["---"] + ["---:"] * 12))
         md.append("")
-        h = next((s.get("harness") for _a, s in tb if s and s.get("harness")), None)
+        h = next((s.get("harness") for _a, s in ag_ if s and s.get("harness")), None)
         if h:
-            md.append(f"Harness: {h}. " + next((s.get("protocol") for _a, s in tb if s and s.get("protocol")), "") + "\n")
+            md.append(f"Harness: {h}. " + next((s.get("protocol") for _a, s in ag_ if s and s.get("protocol")), "") + "\n")
 
     md.append("## Training\n")
     md.append(training_section(runs, logs))
