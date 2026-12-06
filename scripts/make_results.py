@@ -14,7 +14,7 @@ reported.  Arms or suites without a summary render as "—"; a summary whose ite
 flagged (⚠) under "Completeness".  Raw summaries and training logs are copied under results/raw/.  Directories named
 smoke* / run1_* / _* under the bench root are never read.  results/NOTES.md, when present, is appended verbatim.
 The LoopCD arms (the trained adapters with inference-time LoopCD-Hidden on) and the GLM-5.4-style arm (a separately trained
-adapter of a different recurrence) are reported in sections of their own; the chart and the headline table carry the three
+adapter of a different recurrence) are reported in sections of their own; the chart and the full-protocol table carry the three
 main arms.
 
 Chart: a scorecard in the style of the reference repo's assets/charts/01_hero_benchmark_comparison.png (one row per
@@ -48,7 +48,7 @@ ARM_SPEC = {"stock": ("stock", 1), "loop_t2": ("looped", 2), "loop_t3": ("looped
 # LoopCD arms (author's instruction 2026-12-05 12:56 UTC): the trained adapters served at their own depth with the serving plugin's
 # inference-time LoopCD-Hidden at the reference write-up's per-depth setting (docs/SCORECARD_QWEN4_35B.md §2: T=2 omega 0.20,
 # T=3 omega 0.15, reference pass "first"; thinking-mode generation only, the direct-answer suites run with omega 0).  Reported in
-# a section of their own beside the plain arm each differs from in exactly that one setting; the chart and the headline table
+# a section of their own beside the plain arm each differs from in exactly that one setting; the chart and the full-protocol table
 # carry the three main arms.  (tag, label, the plain arm it is paired with, omega)
 LOOPCD_ARMS: List[Tuple[str, str, str, float]] = [
     ("loopcd_t2", "2x + LoopCD", "loop_t2", 0.20),
@@ -61,7 +61,7 @@ LOOPCD_REF = "first"
 # extra pass over the 4 x 2048 residual stream (s_2 = s_1 + g * (F(s_1) - s_1), tensor `residual_gates.0`), and the recipe's LoRA set
 # trained from step 1 as the frozen-base surrogate of GLM's continued training of the shared block.  Same data, steps, schedule and
 # seed as the main arms (`scripts/study/train_glm_arm.sh`, trainer flag `--loop-mode residual_refine`).  Reported in a section of its
-# own beside stock and the 2x arm of the same depth; the chart and the headline table carry the three main arms.
+# own beside stock and the 2x arm of the same depth; the chart and the full-protocol table carry the three main arms.
 # (tag, label, depth, the main arm of the same depth)
 GLM_ARMS: List[Tuple[str, str, int, str]] = [("glm_t2", "2x GLM-style", 2, "loop_t2")]
 GLM_MODE = "residual_refine"
@@ -94,7 +94,7 @@ PROFILE_CATEGORIES: List[Tuple[str, str]] = [
 # seeds, caps, sampling, engine settings and graders -- nothing is retrained (arm option base=fp8, bench/common.py BASES; tags <arm>_fp8).
 # The adapters were trained against the BF16 base's activations, so an adapter arm on FP8 is a train/serve mismatch, quantified by the
 # parity probe (scripts/study/parity.sh BASE=fp8) before the benchmarks.  Reported in a section of its own, each FP8 arm beside its BF16
-# run; the chart and the headline table carry the BF16 main arms.  (fp8 tag, label, the BF16 arm it pairs with)
+# run; the chart and the full-protocol table carry the BF16 main arms.  (fp8 tag, label, the BF16 arm it pairs with)
 FP8_SNAPSHOT = "4d35041fcd017a5608bd83bb65388757919d029c"   # Qwen/Qwen4-35B-A3B-FP8
 FP8_ARMS: List[Tuple[str, str, str]] = [
     ("stock_fp8", "stock (1x)", "stock"), ("loop_t2_fp8", "2x", "loop_t2"), ("loop_t3_fp8", "3x", "loop_t3"),
@@ -117,7 +117,7 @@ from openrouter_client import GRADER_PROFILES, JUDGE_EFFORT, JUDGE_LABEL, JUDGE_
 
 # The second grader (author's instruction 2026-12-05 12:44 UTC): profile `gpt54low` of scripts/openrouter_client.py, run by
 # scripts/study/grade_second_judge.sh into directories of its own (suffix `_gpt54low`).  Reported beside the primary, never
-# instead of it: the chart and the headline table carry the pinned grader; the second grader gets its own section.
+# instead of it: the chart and the full-protocol table carry the pinned grader; the second grader gets its own section.
 SECOND_GRADER = "gpt54low"
 SG = GRADER_PROFILES[SECOND_GRADER]
 
@@ -286,7 +286,7 @@ def load_summaries(bench: Path, arms: Sequence[str], quiet_skip: Sequence[str] =
 
 def len_cell(s, suite: str) -> str:
     """Length cell of the extra sections' token tables: mean new tokens / answers cut by the length cap (AutomationBench: tasks
-    aborted by the harness), as in the headline length table."""
+    aborted by the harness), as in the full-protocol length table."""
     if s is None or s.get("mean_tokens") is None:
         return "—"
     tr = s.get("aborted") if suite == "automationbench_public" else s.get("length_truncated")
@@ -780,7 +780,7 @@ def loopcd_section(summaries: Dict[Tuple[str, str], dict], lc: Dict[Tuple[str, s
             a, b = summaries.get((suite, plain)), lc.get((suite, tag))
             cells += [cell(a, suite), cell(b, suite), delta(a, b)]
         rows.append(cells)
-    lines.append("Accuracy / score (%), pinned grader where one is involved; flags as in the headline table:\n")
+    lines.append("Accuracy / score (%), pinned grader where one is involved; flags as in the full-protocol table:\n")
     lines.append(md_table(head, rows, ["---"] + ["---:"] * (len(head) - 1)))
     rows = []
     for suite, label, _note in all_rows:
@@ -978,7 +978,7 @@ def glm_section(summaries: Dict[Tuple[str, str], dict], glm: Dict[Tuple[str, str
             a, b = summaries.get((suite, pair)), glm.get((suite, tag))
             cells += [cell(a, suite), cell(b, suite), delta(st, b), delta(a, b)]
         rows.append(cells)
-    lines.append("\nAccuracy / score (%), pinned grader where one is involved; flags as in the headline table:\n")
+    lines.append("\nAccuracy / score (%), pinned grader where one is involved; flags as in the full-protocol table:\n")
     lines.append(md_table(head, rows, ["---"] + ["---:"] * (len(head) - 1)))
     rows = []
     for suite, label, _note in all_rows:
@@ -1229,7 +1229,7 @@ def ablation_section(summaries: Dict[Tuple[str, str], dict], ab: Dict[Tuple[str,
             b = ab.get((suite, tag))
             cells += [cell(b, suite), delta(st, b)]
         rows.append(cells)
-    lines.append("Accuracy / score (%), pinned grader where one is involved; flags as in the headline table:\n")
+    lines.append("Accuracy / score (%), pinned grader where one is involved; flags as in the full-protocol table:\n")
     lines.append(md_table(head, rows, ["---"] + ["---:"] * (len(head) - 1)))
     rows = []
     for suite, label, _note in all_rows:
@@ -1416,7 +1416,7 @@ def fp8_section(bf16: Dict[Tuple[str, str], dict], fp8: Dict[Tuple[str, str], di
             trows.append(cells)
         return md_table(head, trows, ["---"] + ["---:"] * (len(head) - 1))
 
-    lines.append("\nAccuracy / score (%), pinned grader where one is involved, each arm on the BF16 snapshot and on the FP8 checkpoint; flags as in the headline table.\n")
+    lines.append("\nAccuracy / score (%), pinned grader where one is involved, each arm on the BF16 snapshot and on the FP8 checkpoint; flags as in the full-protocol table.\n")
     lines.append("Main arms:\n")
     lines.append(pair_table(FP8_ARMS[:3]))
     lines.append("\nGLM-style and LoopCD arms:\n")
@@ -1721,6 +1721,99 @@ def author_protocol_section(bench: Path) -> Tuple[str, int, List[str], List[Path
     return "\n".join(lines), len(summ), problems, raw
 
 
+# ----------------------------------------------------------------------------- the published headline table (the Hub model card)
+# Author's decision of 2026-12-06 ≈ 02:05 UTC ("this is the exact table we are going to publish with our hugging face card"): rows = the
+# six suites this study and the released card share, columns = the released card's reported stock as the baseline, then this study's
+# T=2 / T=3 adapters (BF16, then the same adapters served on the FP8 checkpoint), plain and with inference-time LoopCD.  Every cell of
+# ours is read from scripts/study/rescore_author_cap.py's JSONs: the study's own outputs scored under the released card's rule (its cap,
+# a completion that did not stop counts wrong) on the card's exact problems.  The baseline counts come from bench/author_protocol.py's
+# transcription of the card's scorecard (AUTHOR["ap_stock"]).
+HUB_ROWS = (("lcb60", "LiveCodeBench v6 (60)", "livecodebench_v6"), ("hard33", "LCB hard 33", "lcb_dsv41_all33"),
+            ("aime24", "AIME 2024 (30)", "aime_2024"), ("aime25", "AIME 2025 (30)", "aime_2025"),
+            ("he", "HumanEval+ direct (164)", "humaneval_plus_direct"), ("hefix", "HumanEvalFix think (164)", "humanevalfix_think"))
+HUB_SUITE_OF = {"aime24": "aime_2024_official", "aime25": "aime_2025_official", "he": "humaneval_plus_direct", "hefix": "humanevalfix_think"}
+HUB_COLS = (("loop_t2", "BF16 2x", "bf16"), ("loop_t3", "BF16 3x", "bf16"), ("loopcd_t2", "BF16 2x + LoopCD", "bf16"), ("loopcd_t3", "BF16 3x + LoopCD", "bf16"),
+            ("loop_t2_fp8", "FP8 2x", "fp8"), ("loop_t3_fp8", "FP8 3x", "fp8"), ("loopcd_t2_fp8", "FP8 2x + LoopCD", "fp8"), ("loopcd_t3_fp8", "FP8 3x + LoopCD", "fp8"))
+HUB_RESCORE = {"bf16": "rescore_bf16_arms.json", "fp8": "rescore_fp8_arms.json"}
+
+
+def hub_cell(rs: Optional[dict], arm: str, key: str) -> Optional[Tuple[int, int]]:
+    """(correct under the card's rule, n) of `arm` on row `key` from a rescore JSON, or None."""
+    if not rs:
+        return None
+    if key in ("lcb60", "hard33"):
+        x = (rs.get(key) or {}).get("per_arm", {}).get(arm)
+        return (int(x["rescored_passed"]), int(rs[key]["n"])) if x else None
+    x = (rs.get("suites") or {}).get(HUB_SUITE_OF[key], {}).get(arm)
+    return (int(x["rescored_passed"]), int(x["n"])) if x else None
+
+
+def hub_headline_table(bench: Path) -> Tuple[str, List[str], List[Path]]:
+    """The published headline table (see HUB_ROWS / HUB_COLS) with its footnotes.  Returns (markdown, pending cells, files to copy)."""
+    sys.path.insert(0, str(ROOT / "bench"))
+    from author_protocol import AUTHOR, THINK_CAP  # noqa: E402
+
+    d = bench / AP_DIR
+    rs = {kind: read_json(d / fn) for kind, fn in HUB_RESCORE.items()}
+    raw = [d / fn for kind, fn in HUB_RESCORE.items() if rs[kind] is not None]
+    pending: List[str] = []
+    base = {key: (AUTHOR["ap_stock"][su], EXPECTED_N_HUB[su]) for key, _lab, su in HUB_ROWS}
+    pct = lambda c: 100.0 * c[0] / c[1]
+    rows = []
+    col_vals: Dict[str, List[Optional[float]]] = {arm: [] for arm, _l, _k in HUB_COLS}
+    base_vals = []
+    for key, lab, _su in HUB_ROWS:
+        row = [lab, f"{pct(base[key]):.1f}"]
+        base_vals.append(pct(base[key]))
+        for arm, clab, kind in HUB_COLS:
+            c = hub_cell(rs[kind], arm, key)
+            if c is None:
+                pending.append(f"{clab} / {lab}")
+                row.append("pending")
+                col_vals[arm].append(None)
+            else:
+                row.append(f"{pct(c):.1f}")
+                col_vals[arm].append(pct(c))
+        rows.append(row)
+    macro = ["6-suite macro", f"{sum(base_vals) / 6:.1f}"]
+    for arm, _l, _k in HUB_COLS:
+        v = col_vals[arm]
+        macro.append("pending" if any(x is None for x in v) else f"{sum(v) / 6:.1f}")
+    rows.append(macro)
+    table = md_table(["suite", "stock (chart)"] + [clab for _a, clab, _k in HUB_COLS], rows, ["---"] + ["---:"] * (1 + len(HUB_COLS)))
+    # footnotes: everything a reader needs to know what the cells are
+    one = "; ".join(f"{lab} {100.0 / n:.1f}" for (key, lab, su), n in ((r, base[r[0]][1]) for r in HUB_ROWS))
+    stock_rule = [hub_cell(rs["bf16"], "stock", key) for key, _l, _s in HUB_ROWS]
+    stock_rule_s = ("this study's stock model, BF16, scored under the same rule on the same problems: " + " / ".join(f"{pct(c):.1f}" if c else "—" for c in stock_rule)
+                    + (f" (macro {sum(pct(c) for c in stock_rule) / 6:.1f})" if all(stock_rule) else "")) if rs["bf16"] else "this study's stock re-scoring is missing"
+    ap = {}
+    for key, _lab, su in HUB_ROWS:
+        f = d / "ap_stock" / f"{su}_ap_stock.summary.json"
+        sm = read_json(f) if f.is_file() else None
+        ap[key] = (int(sm["passed"]), int(sm["n"])) if sm else None
+    ap_s = ("stock served here under the card's full recipe (official FP8 checkpoint, FP8 KV cache, temperature 0.6, its cap and stop-only grading, "
+            "`bench/author_protocol.py`): " + " / ".join(f"{pct(c):.1f}" if c else "—" for c in ap.values())
+            + (f" (macro {sum(pct(c) for c in ap.values()) / 6:.1f})" if all(ap.values()) else "")) if any(ap.values()) else ""
+    notes = (f"Rows: the six suites this study and the released card share, in the card's order of difficulty. **stock (chart)** is the released card's own "
+             f"reported stock figure for `Qwen/Qwen4-35B-A3B-FP8` (its scorecard counts {', '.join(f'{base[k][0]}/{base[k][1]}' for k, _l, _s in HUB_ROWS)}; "
+             "`sliderforthewin/Looped-Qwen4-35B-A3B`, vLLM 0.19.1rc1, H100), transcribed, not measured here. Every other cell is this study's own "
+             "generation output scored under that card's rule -- a completion counts only if it passed, stopped by itself and used at most "
+             f"{THINK_CAP:,} new tokens -- on the card's exact problems: its stratified 60 LiveCodeBench v6 problems (drawn with the card's code and checked "
+             "against its harness's draw), its 33 hard \"DSV4.1\" problems, the 30 problems of each AIME year (regex-graded final answer) and the full "
+             "HumanEval+ direct and HumanEvalFix sets (execution-graded). **BF16** columns: this study's adapters (one per depth, trained on self-distilled "
+             "data, LoRA frozen) served on the BF16 base at the depth they were trained for; **FP8** columns: the same adapters served on the official FP8 "
+             "checkpoint, nothing retrained; **+ LoopCD**: the same adapters with inference-time LoopCD-Hidden (omega 0.20 at 2x, 0.15 at 3x, reference pass "
+             "first). Sampling for every cell of ours: the model card's temperature 1.0 / top_p 0.95 / top_k 20, seed 42 + item index, reasoning effort xhigh "
+             "(HumanEval+ direct greedy, no thinking); the generation cap was 65,536 on LiveCodeBench and AIME and 32,768 on HumanEvalFix, and the card's "
+             f"{THINK_CAP:,} rule is applied afterwards to the recorded token counts. One run per cell; one problem is worth {one} points. "
+             f"For scale, {stock_rule_s}" + (f"; and {ap_s}" if ap_s else "") + ". The 6-suite macro is the unweighted mean of the six rows. "
+             "Full protocol: `results/PROTOCOL_adapter_study.md`; the re-scoring JSONs and per-item records are under `results/raw/author_protocol/`.")
+    return table + "\n\n" + notes + "\n", pending, raw
+
+
+EXPECTED_N_HUB = {"livecodebench_v6": 60, "lcb_dsv41_all33": 33, "aime_2024": 30, "aime_2025": 30, "humaneval_plus_direct": 164, "humanevalfix_think": 164}
+
+
 SVG_W = 1060
 SVG_W = 1060
 BG_PANEL, BG_PANEL_ALT, BORDER, GRIDC = "#111A2E", "#16223B", "#28395E", "#1E2D4D"
@@ -1947,6 +2040,9 @@ def main() -> None:
     abl_problems.extend(check_ablation_summaries(summaries, abl))
     fp8, fp8_problems = load_summaries(bench, fp8_arms, quiet_skip=arms + loopcd_arms + glm_arms + abl_arms)
     ap_md, ap_n, ap_problems, ap_raw = author_protocol_section(bench)
+    hub_md, hub_problems, hub_raw = hub_headline_table(bench)
+    ap_raw = ap_raw + [f for f in hub_raw if f not in ap_raw]
+    problems = problems + hub_problems
     fp8_second, fp8_second_problems = load_second_grader(bench, fp8_arms)
     fp8_problems.extend(fp8_second_problems)
     bf16_all = {**summaries, **lc, **glm, **abl}            # every BF16 arm, the FP8 arms' counterparts
@@ -2098,7 +2194,10 @@ def main() -> None:
               "QSA budget raised to 8,192 tokens) and a batch-1 decode profile of every topology. The FP8 serving pass section repeats every arm on the official "
               "FP8 checkpoint with the same adapters (nothing retrained) beside its BF16 run.\n")
 
-    md.append("## Headline table (accuracy / score, %)\n")
+    md.append("## Headline table (the published comparison: the released card's protocol and problems, %)\n")
+    md.append(hub_md)
+    md.append("")
+    md.append("## Full-protocol table (accuracy / score, %)\n")
     head = ["benchmark", "protocol"] + [lab for _a, lab in ARMS] + ["Δ 2x−stock", "Δ 3x−stock", "Δ 3x−2x"]
     rows = []
     for suite, label, note in all_rows:
@@ -2245,7 +2344,7 @@ def main() -> None:
           f"over {len(all_rows)} benchmarks x {len(ARMS)} arms; {len(problems)} completeness / protocol problem(s); LoopCD arms: {len(lc)} summaries, "
           f"{len(lc_problems)} problem(s); GLM-style arm: {len(glm)} summaries, {len(glm_problems)} problem(s); ablation arms: {len(abl)} summaries, "
           f"{len(abl_problems)} problem(s); FP8 pass: {len(fp8)} summaries, {len(fp8_problems)} problem(s); card-protocol reproduction: {ap_n} summaries, "
-          f"{len(ap_problems)} problem(s)")
+          f"{len(ap_problems)} problem(s); published headline table: {len(hub_problems)} pending cell(s)")
 
 
 if __name__ == "__main__":

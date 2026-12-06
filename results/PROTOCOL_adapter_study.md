@@ -260,6 +260,23 @@ harness code never sets a KV dtype. Every summary carries the harness's and the 
 sha256, the engine evidence (served path, quantization, KV dtype read back) and the card's own count for the same
 cell. No training; no running job is stopped for it.
 
+**Published headline table (author's decision of 2026-12-06 ≈ 02:05 UTC, after an iterative specification of the
+table: "this is the exact table we are going to publish with our hugging face card").** The Hub model card's headline
+table (RESULTS.md "Headline table", copied verbatim by `scripts/study/hf_model_card.py`) has six rows -- the suites
+this study and the released card share: LiveCodeBench v6 on the card's stratified 60, the card's 33 hard "DSV4.1"
+problems, AIME 2024, AIME 2025, HumanEval+ direct, HumanEvalFix think -- plus a 6-suite macro row, and nine columns:
+the released card's reported stock figure as the baseline (its scorecard counts, transcribed from
+`bench/author_protocol.py` `AUTHOR["ap_stock"]`, not measured here), then this study's T=2 and T=3 adapters on BF16,
+the same with inference-time LoopCD, the same four served on the FP8 checkpoint. Every cell of ours is read by
+`scripts/make_results.py` `hub_headline_table` from `scripts/study/rescore_author_cap.py`'s JSONs
+(`author_protocol/rescore_bf16_arms.json`, `rescore_fp8_arms.json`; `scripts/study/author_protocol.sh rescore` writes
+both and the `results` stage of `run_adapter_study.sh` runs it before rendering): this study's own generation outputs
+scored under the card's rule (correct, stopped by itself, at most 28,672 new tokens) on the card's exact problems. The
+table's footnote states, for scale, this study's stock under the same rule and stock served under the card's full
+recipe, so a reader can see that the transcribed baseline sits below stock as measured on this hardware; the full
+12-benchmark table under this study's own protocol follows it as "Full-protocol table". `hf_model_card.py` refuses to
+write a card while any cell is pending.
+
 ## 2. Data: self-distillation (the article's recipe)
 
 `third_party/loopedqwen/scripts/distill_qwen4_35b_traces.py` (upstream, locally patched for `--num-shards` and
@@ -1019,7 +1036,10 @@ construction, arm activation, the request loop) is this study's `bench/author_pr
 KV-cache dtype, so the FP8 KV cache follows the documented recipe and the `ap_stock_kvbf16` control measures what it
 changes; and the card's own figures are single runs whose d=1 control -- mathematically its stock model -- differs
 from its stock column by up to 5 problems per suite, which bounds what any single-run comparison with them can
-resolve.
+resolve. The published headline table measures this study's arms against the released card's transcribed stock figure,
+not against stock measured here; its footnote carries both stock measurements, and the re-scoring applies the card's
+cap after the fact to outputs generated at temperature 1.0 under larger caps, so those cells are this study's protocol
+with the card's rule, not the card's protocol.
 
 ## 9. Results
 

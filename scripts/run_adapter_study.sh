@@ -17,7 +17,7 @@
 #   parity   scripts/study/parity.sh for ref (the released adapter), loop_t2 and loop_t3, one after the other on one GPU.
 #   bench    the stock sweeps (gpqa,ref | hb,ab on two GPUs) unless present, the loop arms through bench_loop_arms.sh (two
 #            GPUs per arm, the same split), then finish_bench.sh (llmgrade per arm, hbgrade once).
-#   results  scripts/fill_protocol.py --write and scripts/make_results.py.
+#   results  scripts/study/author_protocol.sh rescore (the published headline table's cells), scripts/fill_protocol.py --write and scripts/make_results.py.
 #   publish  scripts/study/publish_hf.sh: adapters + results + model card to the Hugging Face repo (NOT part of all;
 #            DRY_RUN=1 stages and lists without uploading).
 #   all      distill data smoke train parity bench results          status   print what exists
@@ -196,7 +196,7 @@ phase_bench() {
 
 # ------------------------------------------------------------------------------------------------------------ results
 phase_results() {
-  ( cd "$ROOT" && "$PY" scripts/fill_protocol.py --write && "$PY" scripts/make_results.py ) || die "results: failed"
+  ( cd "$ROOT" && scripts/study/author_protocol.sh rescore && "$PY" scripts/fill_protocol.py --write && "$PY" scripts/make_results.py ) || die "results: failed"
   log "results: written to $ROOT/results"
 }
 

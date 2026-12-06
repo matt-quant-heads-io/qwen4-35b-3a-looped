@@ -11,6 +11,7 @@
 #   author_protocol.sh prepare                    # datasets (network), suite sizes, the released adapter's sha256 (no GPU)
 #   author_protocol.sh smoke GPU=<g>              # one engine (FP8 + FP8 KV cache + released adapter at T=3), two greedy prompts
 #   author_protocol.sh run GPU=<g> [ARMS="stock t3 ..."] [SKIP_SMOKE=1]   # smoke, then every arm in turn (one engine each)
+#   author_protocol.sh rescore                     # re-score this study's BF16 and FP8 outputs under the card's rule (published headline table)
 #   author_protocol.sh report
 # Runs from the MAIN checkout under the grader sandbox (generated code is executed by the graders).  Output:
 # $BENCH/author_protocol/<tag>/..., logs $LOGS/author_protocol_<mode|tag>.log.
@@ -73,7 +74,11 @@ case "$WHAT" in
       grep -E '^\[ap\] ap_[a-z0-9_]+ [a-z0-9_]+:' "$LOG" | cut -c1-200 | tail -n 8
       if (( r != 0 )); then echo "[$(ts)] arm $TAG FAILED (rc $r), see $LOG"; rc=1; else echo "[$(ts)] arm $TAG done"; fi
     done
-    echo "[$(ts)] AUTHOR PROTOCOL RUN DONE (rc $rc)"; "$0" report; exit $rc ;;
+    echo "[$(ts)] AUTHOR PROTOCOL RUN DONE (rc $rc)"; "$0" rescore; "$0" report; exit $rc ;;
   report) $PY bench/author_protocol.py --report --out "$OUT" ;;
-  *) echo "usage: $0 prepare|smoke|run|report|arms"; exit 2 ;;
+  rescore)   # this study's outputs under the card's rule and on its problem subsets: the BF16 arms, then the FP8 arms (feeds the published headline table)
+    $PY scripts/study/rescore_author_cap.py --out "$OUT/rescore_bf16_arms.json" > "$LOGS/rescore_bf16_arms.log" 2>&1 || { echo "BF16 re-scoring failed (see $LOGS/rescore_bf16_arms.log)"; exit 5; }
+    $PY scripts/study/rescore_author_cap.py --arms stock_fp8,loop_t2_fp8,loop_t3_fp8,loopcd_t2_fp8,loopcd_t3_fp8,glm_t2_fp8 --out "$OUT/rescore_fp8_arms.json" > "$LOGS/rescore_fp8_arms.log" 2>&1 || { echo "FP8 re-scoring failed (see $LOGS/rescore_fp8_arms.log)"; exit 5; }
+    echo "[$(ts)] re-scoring written: $OUT/rescore_bf16_arms.json, $OUT/rescore_fp8_arms.json (arms with no reference-suite files yet are left out)" ;;
+  *) echo "usage: $0 prepare|smoke|run|report|rescore|arms"; exit 2 ;;
 esac
