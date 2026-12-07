@@ -1315,7 +1315,13 @@ tokens to the right) act per token. Files: `/dev/shm/bench/parity/*.json`; the d
   tweet (the full reading), the model-card blurb (after its strict-macro sentence), both summary cards' subtitles (the
   short form first), the launch table image's subtitle and `headline_table.md` (the reading after the strict notes),
   and RESULTS.md after the strict table's notes. The figures themselves are untouched; the reading is re-computed at
-  every render, so a restored or re-scored cell changes it.
+  every render, so a restored or re-scored cell changes it. On the author's further direction of 2026-12-07 (verbatim
+  "give me the launch post needs to have short succinct content and NOT sound like ai slop") the copy was rewritten
+  short and plain: six tweets of about 130-280 characters (what the adapters are; the three model-card benchmarks
+  against Qwen's figures with the stock quoted, so the reader sees the protocol gap; the strict six-suite average in
+  both serving precisions; the largest move each way and the worth of one problem; the tally of cells above, below and
+  level with the stock, "no arm wins everywhere"; the repository link) and a four-sentence blurb, every number still
+  computed; the longer wording survives only in the summary cards' subtitles and the RESULTS.md reading.
 
 ## 8. Limitations to state with the results
 
