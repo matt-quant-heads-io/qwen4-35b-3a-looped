@@ -307,7 +307,16 @@ five arms served in BF16 against the BF16 stock; `chart_full_protocol_fp8.png`: 
 checkpoint; `chart_full_protocol_other_arms.png`: the GLM-style adapter and the two Rapid-MLX ablations against stock,
 both precisions). `hf_model_card.py` refuses to write a card while any cell of part 2 is pending. The launch artefacts
 (`scripts/study/launch_kit.py` → `results/launch/`: both tables as one image, a 16:9 summary card per serving
-precision with both parts, and the launch copy) are drawn from the same data.
+precision with both parts, and the launch copy) are drawn from the same data. Since the author's direction of
+2026-12-07 (verbatim "I think the moral of the post should be results are mixed") the launch copy, the model-card
+blurb, the summary cards' subtitles, the launch table's notes and the headline section of RESULTS.md (which the Hub
+card copies) carry one computed reading, `make_results.py` `mixed_reading` / `mixed_sentence`: every adapter cell's
+difference to the stock model measured here -- in the comparison the adapter's own effect (its cell minus the
+stock's), in the strict table the difference to the stock FP8 release -- counted as above, below or level, the range
+of the strict macro's moves across the eight adapter columns, the largest single moves, and the arms, if any, above or
+below the stock on every row; the sentence ends that running the core layers two or three times per token with these
+adapters neither clearly helps nor clearly hurts the scores measured here (§7 records the figures at the revision of
+the direction).
 
 ## 2. Data: self-distillation (the recorded recipe)
 
@@ -1288,6 +1297,25 @@ tokens to the right) act per token. Files: `/dev/shm/bench/parity/*.json`; the d
   `jobs_ctxwall_2114`), and the relaunch through the keep-alive relay, prepared and put to the author at 22:20 UTC,
   was never run. The generator's not-run record, the headline notes' withheld sentence and the handoff's §5.5 say the
   runs were stopped unfinished instead of in progress. Since 23:23 UTC nothing runs on the GPUs.
+
+* **The moral of the post: results are mixed (author's direction of 2026-12-07, verbatim "I think the moral of the
+  post should be results are mixed").** The launch copy had led with the adapters' figures and left the reading to the
+  reader; since this direction every launch artefact and the headline section of RESULTS.md (which the Hub card
+  copies) carry one reading computed from the two published tables by `make_results.py` `mixed_reading` /
+  `mixed_sentence`: every adapter cell's difference to the stock model measured here -- in the comparison the
+  adapter's own effect (its cell minus the stock's, so the protocol gap cancels), in the strict table the difference
+  to the stock FP8 release -- counted as above, below or level, the range of the strict 6-suite macro's moves across
+  the eight adapter columns, the largest single moves, and the arms, if any, above or below the stock on every row; a
+  pending cell is counted and left out. At this revision (3 benchmarks of the comparison x 8 adapter arms + 6 strict
+  suites x 8 arms = 72 cells, none pending): 29 above, 31 below, 12 level; the macro moves between -1.3 and +1.6
+  points; the largest single moves are +10.0 and -6.7 points; no arm is above the stock on every row and none is below
+  it on every row -- so the sentence ends that running the core layers two or three times per token with these
+  adapters neither clearly helps nor clearly hurts the scores measured here. Where it stands: the launch copy's header
+  (the direction quoted), the first tweet (the upshot before the repository link, in the short form) and a closing
+  tweet (the full reading), the model-card blurb (after its strict-macro sentence), both summary cards' subtitles (the
+  short form first), the launch table image's subtitle and `headline_table.md` (the reading after the strict notes),
+  and RESULTS.md after the strict table's notes. The figures themselves are untouched; the reading is re-computed at
+  every render, so a restored or re-scored cell changes it.
 
 ## 8. Limitations to state with the results
 

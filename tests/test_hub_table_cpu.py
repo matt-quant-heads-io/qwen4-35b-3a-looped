@@ -174,6 +174,29 @@ def official_part(hub):
     assert ET.fromstring(card).tag.endswith("svg") and card.count('class="caption"') == 2 and card.count('class="bar"') == 15 + 35 and card.count('class="delta"') == 12 + 28 and card.count("stroke-dasharray") == 1 + 3, \
         "the card: the official panel (3 groups x 5 bars, no stock bar) over the strict panel (7 groups x 5 bars), one legend (its stock swatch is the strict panel's)"
     assert "Stock (FP8), measured here" in card and "Terminal-Bench" not in card
+    m = MR.mixed_reading(official, hub)                      # the reading of both tables (the moral of the post: results are mixed)
+    exp = []
+    for r in official["rows"]:
+        for fam, (_f, _s, *_tags) in MR.HUB_FAMILIES.items():
+            for k in MR.SERIES_KEYS[1:]:
+                v = r["families"][fam]["values"].get(k)
+                if v is not None and r["stock"] is not None:
+                    exp.append(v - r["stock"])
+    for r in hub["rows"]:
+        for arm, _l, _f, b in MR.HUB_COLS:
+            if b and r["pct"].get(arm) is not None and r["pct"].get("stock_fp8") is not None:
+                exp.append(r["pct"][arm] - r["pct"]["stock_fp8"])
+    assert m["n"] == len(exp) and m["up"] == sum(d > 1e-9 for d in exp) and m["down"] == sum(d < -1e-9 for d in exp) and m["n"] == m["up"] + m["down"] + m["level"], m
+    assert m["n"] + m["pending"] == 8 * (len(official["rows"]) + len(hub["rows"])) and m["pending"] >= 1 and m["max_up"] == max(exp) and m["max_down"] == min(exp), m
+    assert 1 <= m["n_macro"] <= 8 and m["macro_lo"] <= m["macro_hi"] and all(a in dict((c[0], c) for c in MR.HUB_COLS) for a in m["always_up"] + m["always_down"]), m
+    s = MR.mixed_sentence(official, hub)
+    assert s.startswith("**Reading: the results are mixed.** Of the") and f"{m['up']} land above the stock model measured here, {m['down']} below it and {m['level']} level with it" in s \
+        and s.endswith("left out of the count.") and f"{m['max_up']:+.1f} and {m['max_down']:+.1f} points" in s, s
+    plain = MR.mixed_sentence(official, hub, style="plain")
+    assert plain.startswith("The moral: the results are mixed. Of the") and "**" not in plain and plain[len("The moral: the results are mixed."):] == s[len("**Reading: the results are mixed.**"):], plain
+    short = MR.mixed_sentence(official, hub, style="short")
+    assert short.startswith(f"Mixed result: of {m['n']} adapter cells, {m['up']} above the stock model measured here, {m['down']} below, {m['level']} level; strict macro ") \
+        and short.endswith(f"; one run per cell; {m['pending']} pending"), short
     assert MR._esc("Against Qwen's published figures") in card and "Strict scoring, six public suites" in card and 'width="1600" height="900"' in card
     groups = MR.protocol_groups(list(MR.CHART_BENCHMARKS), bf16, MR.protocol_arms("bf16"))
     assert [g["values"].get("published") for g in groups] == [86.9, 47.4, 57.9] and [g["values"]["stock"] for g in groups] == [80.0, 60.0, 50.0], groups

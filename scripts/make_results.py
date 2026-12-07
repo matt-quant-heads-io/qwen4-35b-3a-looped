@@ -2289,6 +2289,70 @@ def official_groups(data: Dict[str, Any], family: str) -> List[Dict[str, Any]]:
     return groups
 
 
+def mixed_reading(official: Dict[str, Any], hub: Dict[str, Any]) -> Dict[str, Any]:
+    """The reading of the two published tables against the stock model measured here (author's direction of 2026-12-07: the moral of the post
+    is that the results are mixed): every adapter cell's difference to the stock -- in the comparison the stock measured here (the adapter's own
+    effect, the protocol gap cancelled), in the strict table the stock FP8 release -- counted as above, below or level; the range of the strict
+    6-suite macro's moves across the adapter columns; the largest single moves; and the arms, if any, above or below the stock on every row.
+    A pending cell is counted as pending and left out."""
+    by_arm: Dict[str, List[float]] = {}
+    pending = 0
+    for r in official["rows"]:
+        for family, (_flab, _stock, *arm_tags) in HUB_FAMILIES.items():
+            vals = r["families"].get(family, {}).get("values", {})
+            for key, tag in zip(SERIES_KEYS[1:], arm_tags):
+                v = vals.get(key)
+                if v is None or r["stock"] is None:
+                    pending += 1
+                    continue
+                by_arm.setdefault(tag, []).append(v - r["stock"])
+    for r in hub["rows"]:
+        st = r["pct"].get("stock_fp8")
+        for arm, _lab, _fam, base in HUB_COLS:
+            if base is None:
+                continue
+            v = r["pct"].get(arm)
+            if v is None or st is None:
+                pending += 1
+                continue
+            by_arm.setdefault(arm, []).append(v - st)
+    eps = 1e-9
+    moves = [d for ds in by_arm.values() for d in ds]
+    st_macro = hub["macro"].get("stock_fp8")
+    macro_moves = [hub["macro"][arm] - st_macro for arm, _l, _f, base in HUB_COLS
+                   if base is not None and hub["macro"].get(arm) is not None and st_macro is not None]
+    return {"up": sum(d > eps for d in moves), "down": sum(d < -eps for d in moves), "level": sum(abs(d) <= eps for d in moves),
+            "n": len(moves), "pending": pending, "max_up": max(moves, default=None), "max_down": min(moves, default=None),
+            "macro_lo": min(macro_moves, default=None), "macro_hi": max(macro_moves, default=None), "n_macro": len(macro_moves),
+            "always_up": [a for a, ds in by_arm.items() if ds and all(d > eps for d in ds)],
+            "always_down": [a for a, ds in by_arm.items() if ds and all(d < -eps for d in ds)]}
+
+
+def mixed_sentence(official: Dict[str, Any], hub: Dict[str, Any], *, style: str = "markdown") -> str:
+    """The reading of mixed_reading() as one paragraph: style "markdown" (bold lead, for RESULTS.md and the launch tables), "plain" (for the
+    thread and the blurb) or "short" (one line, for the cards' subtitles)."""
+    m = mixed_reading(official, hub)
+    labels = {arm: lab for arm, lab, _f, _b in HUB_COLS}
+    lab = lambda arms: ", ".join(labels.get(a, a) for a in arms)   # noqa: E731
+    macro = f"the strict 6-suite macro moves between {m['macro_lo']:+.1f} and {m['macro_hi']:+.1f} points across the {m['n_macro']} adapter columns" if m["n_macro"] else ""
+    pend = "" if not m["pending"] else (f" {m['pending']} pending cell is left out of the count." if m["pending"] == 1 else f" {m['pending']} pending cells are left out of the count.")
+    if style == "short":
+        return (f"Mixed result: of {m['n']} adapter cells, {m['up']} above the stock model measured here, {m['down']} below, {m['level']} level"
+                + (f"; strict macro {m['macro_lo']:+.1f} to {m['macro_hi']:+.1f} points" if m["n_macro"] else "") + "; one run per cell"
+                + (f"; {m['pending']} pending" if m["pending"] else ""))
+    if not m["always_up"] and not m["always_down"]:
+        cons = "no arm is above the stock on every row and none is below it on every row"
+    else:
+        cons = "; ".join(p for p in [f"above the stock on every row: {lab(m['always_up'])}" if m["always_up"] else "",
+                                     f"below it on every row: {lab(m['always_down'])}" if m["always_down"] else ""] if p)
+    lead = "**Reading: the results are mixed.**" if style == "markdown" else "The moral: the results are mixed."
+    big = f"the largest single moves are {m['max_up']:+.1f} and {m['max_down']:+.1f} points" if m["n"] else ""
+    return (f"{lead} Of the {m['n']} adapter cells in these two tables, {m['up']} land above the stock model measured here, {m['down']} below it and "
+            f"{m['level']} level with it (in the comparison the adapter's own effect, its cell minus the stock's, so the protocol gap cancels; in the strict table "
+            f"the difference to the stock FP8 release); " + "; ".join(p for p in [macro, big] if p) + f"; each cell is one run; and {cons}. "
+            "Running the core layers two or three times per token with these adapters neither clearly helps nor clearly hurts the scores measured here." + pend)
+
+
 def official_markdown(data: Dict[str, Any], *, launch: bool = False) -> str:
     """The comparison against Qwen's published figures as a markdown table with its notes, from official_comparison_data().  launch=True
     is the launch kit's table (author's order of 2026-12-06 ≈ 22:40 UTC): only the benchmarks the graphs draw (chart_rows) and no stock
@@ -2682,6 +2746,8 @@ def main() -> None:
     md.append("### Strict scoring on six public suites the model card does not report (stock measured here, %)\n")
     md.append("![strict-scoring chart](chart_strict.png)\n")
     md.append(hub_md)
+    md.append("")
+    md.append(mixed_sentence(official, hub_data) + "\n")   # the reading of both tables (author's direction of 2026-12-07)
     md.append("")
     md.append("## Full-protocol table (accuracy / score, %)\n")
     md.append("![full-protocol chart](chart_full_protocol.png)\n")

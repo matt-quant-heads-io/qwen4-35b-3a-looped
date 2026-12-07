@@ -178,7 +178,7 @@ def tables_svg(official: Dict[str, Any], data: Dict[str, Any]) -> str:
     y = 26.0
     cols, rows, foot = official_table(official, W_=W_, left=left)
     y = table_block(body, y, title="Looped Qwen4-35B-A3B against Qwen's published figures (%)",
-                    subtitle=f"{MR.NUM_WORDS.get(len(MR.chart_rows(official)), str(len(MR.chart_rows(official)))).capitalize()} benchmarks of the Qwen4-35B-A3B model card's chart, "
+                    subtitle=f"{MR.mixed_sentence(official, data, style='short')}. {MR.NUM_WORDS.get(len(MR.chart_rows(official)), str(len(MR.chart_rows(official)))).capitalize()} benchmarks of the Qwen4-35B-A3B model card's chart, "
                              "run here under this study's protocol: Qwen's figure, then the adapters at 2 and 3 passes (with and without LoopCD) served in BF16 and in FP8. "
                              "Every difference is to Qwen's published figure; the stock model measured here is in the footnote (the protocol gap).",
                     cols=cols, rows=rows, foot=foot, W_=W_, left=left, label_w=236)
@@ -207,8 +207,8 @@ def card_svg(official: Dict[str, Any], data: Dict[str, Any], fam: tuple) -> str:
     return MR.build_card_svg(
         official, data, key, width=1600, height=900, title_size=24,
         title="Looped Qwen4-35B-A3B: the core layers run 2× or 3× per token",
-        subtitle=f"Two small adapters (one per depth) re-run layers 12–27 of the stock model; base weights untouched, training data self-distilled from it · adapters served in "
-                 f"{flab} · one run per cell · top row: differences to Qwen's published figure · bottom row: to the stock FP8 release measured here",
+        subtitle=f"{MR.mixed_sentence(official, data, style='short')} · Two small adapters (one per depth) re-run layers 12–27 of the stock model; base weights untouched, training data self-distilled from it · adapters served in "
+                 f"{flab} · top row: differences to Qwen's published figure · bottom row: to the stock FP8 release measured here",
         notes=("Dashed bar: Qwen4-35B-A3B's published figure, the top row's reference (its model card's chart, read 2026-12-06; Qwen's own harness, precision and budget not stated). "
                + MR.stock_note(official, " in the top row") + " Top row: GPQA Diamond here, 198 Q; † HealthBench Professional: "
                "the public set, non-official grader; ‡ AutomationBench: the public set, not the AA variant Qwen cites.",
@@ -232,6 +232,8 @@ def copy_md(official: Dict[str, Any], data: Dict[str, Any], cards: List[str]) ->
         lines += ["**Pending cells (not yet graded or re-scored; the copy below says `pending` where it would use them):** " + "; ".join(pend), ""]
     else:
         lines += ["All cells measured.", ""]
+    lines += ["**Moral of the post** (author's direction of 2026-12-07, verbatim \"I think the moral of the post should be results are mixed\"; the reading below is computed from the two tables by `make_results.py mixed_reading`): "
+              + MR.mixed_sentence(official, data, style="plain"), ""]
 
     def d(a, b):
         return None if (a is None or b is None) else a - b
@@ -242,8 +244,12 @@ def copy_md(official: Dict[str, Any], data: Dict[str, Any], cards: List[str]) ->
     bf = ("stock_fp8", "loop_t2", "loop_t3", "loopcd_t2", "loopcd_t3")      # every strict column against the stock FP8 release
     fp = ("stock_fp8", "loop_t2_fp8", "loop_t3_fp8", "loopcd_t2_fp8", "loopcd_t3_fp8")
     lines += ["## Post thread (draft)", ""]
+    mr = MR.mixed_reading(official, data)
+    labels = {arm: lab for arm, lab, _f, _b in MR.HUB_COLS}
+    ahead = ("no arm is ahead of the stock on every row" if not mr["always_up"] else "ahead of the stock on every row: " + ", ".join(labels.get(a, a) for a in mr["always_up"]))
     lines.append(f"1/ Looped Qwen4-35B-A3B: two small adapters (one per depth) that let the model run its core layers (12–27) two or three times per token. "
                  f"Trained at one depth, served at that depth; base weights untouched, LoRA frozen at zero; training data self-distilled from the stock model. "
+                 f"The upshot, before the numbers: results are mixed -- {MR.mixed_sentence(official, data, style='short')[len('Mixed result: '):]}; {ahead}. "
                  f"Weights, protocol and raw per-item records: {HUB_REPO}")
     lines.append("")
     per, stocks = [], []
@@ -287,6 +293,8 @@ def copy_md(official: Dict[str, Any], data: Dict[str, Any], cards: List[str]) ->
     lines.append("")
     lines.append(f"8/ Under this study's own, looser scoring rule (65,536-token caps, AIME read by an LLM grader) the full {MR.N_BENCH}-benchmark table is in results/RESULTS.md, "
                  "with parity and causality checks of the serving path, the self-distillation recipe, and the list of benchmarks deliberately not run (with Qwen's published figures for them).")
+    lines.append("")
+    lines.append("9/ " + MR.mixed_sentence(official, data, style="plain"))
     lines += ["", "## Model-card blurb (one paragraph)", ""]
     gp = next((r for r in official["rows"] if r["suite"] == "gpqa_diamond"), None)
     gp_txt = ""
@@ -298,7 +306,7 @@ def copy_md(official: Dict[str, Any], data: Dict[str, Any], cards: List[str]) ->
                  f"Hyper-Connection workspace entry plus four cross-pass mixers at the sparse-attention boundaries (L15/19/23/27); every LoRA matrix is zero, so at "
                  f"T=1 the adapter is the stock network. Each adapter was trained at one depth on self-distilled data and is served at that depth.{gp_txt} Under strict "
                  f"scoring (correct, stopped by itself, ≤ {data['cap']:,} new tokens; one run per cell) the 6-suite macro of the stock FP8 release is {fmt(m[bf[0]])}; the adapters "
-                 f"served in BF16 score 2x {fmt(m[bf[1]])} / 3x {fmt(m[bf[2]])}, served on the FP8 checkpoint 2x {fmt(m[fp[1]])} / 3x {fmt(m[fp[2]])}. Every measured figure is this "
+                 f"served in BF16 score 2x {fmt(m[bf[1]])} / 3x {fmt(m[bf[2]])}, served on the FP8 checkpoint 2x {fmt(m[fp[1]])} / 3x {fmt(m[fp[2]])}. {MR.mixed_sentence(official, data, style='plain')} Every measured figure is this "
                  f"study's own; in the comparison against Qwen's published figures every difference is to Qwen's figure (the stock measured here carries the protocol gap), in the strict table to the stock FP8 release. The full tables, "
                  f"protocol, deviations and raw records are in `results/`.")
     lines += ["", "## Files", ""]
@@ -343,7 +351,7 @@ def main() -> None:
     official = load_official(bench)
     (out / "headline_table.md").write_text("## Against Qwen's published figures (%)\n\n"
                                            + MR.official_markdown(official, launch=True) + "\n## Strict scoring on six public suites the model card does not report (stock measured here, %)\n\n"
-                                           + MR.hub_headline_markdown(data), encoding="utf-8")
+                                           + MR.hub_headline_markdown(data) + "\n" + MR.mixed_sentence(official, data) + "\n", encoding="utf-8")
     (out / "headline_table.svg").write_text(tables_svg(official, data), encoding="utf-8")
     png(out / "headline_table.svg", out / "headline_table.png")
     cards: List[str] = []
