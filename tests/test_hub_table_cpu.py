@@ -186,7 +186,7 @@ def official_part(hub):
         for arm, _l, _f, b in MR.HUB_COLS:
             if b and r["pct"].get(arm) is not None and r["pct"].get("stock_fp8") is not None:
                 exp.append(r["pct"][arm] - r["pct"]["stock_fp8"])
-    assert m["n"] == len(exp) and m["up"] == sum(d > 1e-9 for d in exp) and m["down"] == sum(d < -1e-9 for d in exp) and m["n"] == m["up"] + m["down"] + m["level"], m
+    assert m["n"] == len(exp) and m["up"] == sum(round(d, 1) > 1e-9 for d in exp) and m["down"] == sum(round(d, 1) < -1e-9 for d in exp) and m["n"] == m["up"] + m["down"] + m["level"], m
     assert m["n"] + m["pending"] == 8 * (len(official["rows"]) + len(hub["rows"])) and m["pending"] >= 1 and m["max_up"] == max(exp) and m["max_down"] == min(exp), m
     assert 1 <= m["n_macro"] <= 8 and m["macro_lo"] <= m["macro_hi"] and all(a in dict((c[0], c) for c in MR.HUB_COLS) for a in m["always_up"] + m["always_down"]), m
     s = MR.mixed_sentence(official, hub)

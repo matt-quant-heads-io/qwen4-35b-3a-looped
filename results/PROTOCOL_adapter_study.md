@@ -1323,6 +1323,28 @@ tokens to the right) act per token. Files: `/dev/shm/bench/parity/*.json`; the d
   level with the stock, "no arm wins everywhere"; the repository link) and a four-sentence blurb, every number still
   computed; the longer wording survives only in the summary cards' subtitles and the RESULTS.md reading.
 
+* **The post reframed as an ablation write-up (author's direction of 2026-12-08, verbatim "i want to reframe this as:
+  It's not entirely clear that looping bolted on top of an existing model (versus training with loops from scratch) is
+  clearly additive. Here are some ablations around looping qwen4-35B-3A in which we ablated the following: 1)
+  fp8/bf16, 2) 2x loop, 3) 3x loop, 4) with/without LoopCD. GLM-style mHC clearly needs training for it to be additive
+  to learning. All checkpoints to looped qwen4 available via HF here -
+  https://huggingface.co/Msip/Looped-Qwen4-35B-A3B").** `launch_kit.py` `copy_md` now opens with that thesis and walks
+  the four axes with computed figures: 2x vs 3x in BF16 (the strict six-suite average against the BF16 stock, 76.8 at
+  this revision, and the three model-card benchmarks against the stock measured here, Qwen's figures quoted as the
+  setup gap); FP8 vs BF16 with the same adapters (both stocks; at this revision serving precision alone moves the
+  average by up to 2.6 points and looping by up to 1.0); LoopCD on or off (at this revision it hurts in BF16 and helps
+  in FP8, so no consistent direction, the words chosen from the signs); the tally of the 72 cells (29 / 31 / 12, the
+  largest moves, "no arm wins everywhere", "bolted-on looping is not clearly additive here"); then the GLM-5.4-style
+  arm against stock on the twelve full-protocol benchmarks (`glm_reading`, from the summaries under this study's own
+  protocol, served in BF16: at this revision below stock on 7 of 12, above on 1 by at most +0.6, level on 4, mean
+  -0.8) with the author's conclusion that this one needs the loop trained in from the start; then the repository link.
+  The GLM-style arm is named in the post as what was built -- the GLM-5.4-style loop, plain recurrence with damp gates
+  and LoRA (§1, §3) -- and not as mHC, which it does not contain (the Phase A adapters carry the hyper-connection
+  workspace entry; nothing in this study is manifold-constrained); the author was told so. The blurb follows the same
+  frame in four sentences. Cells are now classified above / below / level at the tables' own precision -- the
+  difference rounded to 0.1 before its sign is read, in `mixed_reading` and its test alike, so a 0.04 difference is
+  level -- and the counts at this revision are unchanged (29 / 31 / 12).
+
 ## 8. Limitations to state with the results
 
 One training run per adapter (no seed replication); the 48-row validation set makes `ckpt_best` a noisy choice among

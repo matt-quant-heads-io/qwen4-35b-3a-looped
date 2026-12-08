@@ -2321,11 +2321,12 @@ def mixed_reading(official: Dict[str, Any], hub: Dict[str, Any]) -> Dict[str, An
     st_macro = hub["macro"].get("stock_fp8")
     macro_moves = [hub["macro"][arm] - st_macro for arm, _l, _f, base in HUB_COLS
                    if base is not None and hub["macro"].get(arm) is not None and st_macro is not None]
-    return {"up": sum(d > eps for d in moves), "down": sum(d < -eps for d in moves), "level": sum(abs(d) <= eps for d in moves),
+    signs = [round(d, 1) for d in moves]                      # the sign is read at the tables' own precision: a 0.04 difference is level, not above
+    return {"up": sum(s > eps for s in signs), "down": sum(s < -eps for s in signs), "level": sum(abs(s) <= eps for s in signs),
             "n": len(moves), "pending": pending, "max_up": max(moves, default=None), "max_down": min(moves, default=None),
             "macro_lo": min(macro_moves, default=None), "macro_hi": max(macro_moves, default=None), "n_macro": len(macro_moves),
-            "always_up": [a for a, ds in by_arm.items() if ds and all(d > eps for d in ds)],
-            "always_down": [a for a, ds in by_arm.items() if ds and all(d < -eps for d in ds)]}
+            "always_up": [a for a, ds in by_arm.items() if ds and all(round(d, 1) > eps for d in ds)],
+            "always_down": [a for a, ds in by_arm.items() if ds and all(round(d, 1) < -eps for d in ds)]}
 
 
 def mixed_sentence(official: Dict[str, Any], hub: Dict[str, Any], *, style: str = "markdown") -> str:
