@@ -7,23 +7,13 @@ plain (author's directions of 2026-12-07 and 2026-12-08). Do not edit numbers by
 
 All cells measured.
 
-## Post thread
+## Post thread (three tweets)
 
-1/ It's not clear that looping bolted onto an existing model (vs training with loops from scratch) is additive. Some ablations on Qwen4-35B-A3B: FP8 vs BF16 serving, 2x loop, 3x loop, with and without LoopCD. Numbers below; all checkpoints on HF (last tweet).
+1/ It's not clear that looping bolted onto an existing model (vs training with loops from scratch) is additive. Ablations on Qwen4-35B-A3B: FP8 vs BF16, 2x, 3x, LoopCD on/off. Two small adapters re-run layers 12–27; base weights untouched, trained on the model's own outputs.
 
-2/ Setup: two small adapters (one per depth) re-run layers 12–27 two or three times per token. Base weights untouched, trained on the model's own outputs, served on the BF16 and on the official FP8 checkpoint. Strict scoring, one run per cell.
+2/ Strict 6-suite average: BF16 stock 76.8, 2x 77.8, 3x 76.8; FP8 stock 76.2, 2x 75.2, 3x 76.8. LoopCD hurts in BF16, helps in FP8. Over 72 cells: 29 above stock, 31 below, 12 unchanged. No arm wins everywhere. Precision moves the average more than looping (2.6 vs 1.0).
 
-3/ 2x vs 3x, BF16. Strict 6-suite average: stock 76.8, 2x 77.8, 3x 76.8. Model-card benchmarks vs the stock measured here: GPQA 84.3 / 85.3 vs 82.8; HealthBench Pro 61.4 / 62.3 vs 61.2; AutomationBench 51.2 / 50.5 vs 50.8. Qwen publishes 86.9 / 47.4 / 57.9: that gap is the setup.
-
-4/ FP8 vs BF16, same adapters, strict 6-suite average. BF16: stock 76.8, 2x 77.8, 3x 76.8. FP8: stock 76.2, 2x 75.2, 3x 76.8. Serving precision alone moves the average by up to 2.6 points; looping by up to 1.0.
-
-5/ LoopCD on / off (inference-time, nothing retrained). BF16: 2x 77.8 → 74.9, 3x 76.8 → 75.0. FP8: 2x 75.2 → 77.0, 3x 76.8 → 77.2. Hurts in BF16, helps in FP8: no consistent direction.
-
-6/ Over all 72 adapter cells (both tables, every arm, both precisions): 29 above the stock model, 31 below, 12 unchanged; largest moves +10.0 and -6.7, each one run. No arm wins everywhere. Bolted-on looping is not clearly additive here.
-
-7/ GLM-5.4-style loop (plain recurrence with damp gates and LoRA), trained the same way on top of the stock model: below stock on 7 of 12 benchmarks, above on 1 (at most +0.6), mean -0.8. This one clearly needs the loop trained in from the start to add anything.
-
-8/ All checkpoints for looped Qwen4-35B-A3B, the eval protocol and the per-item outputs: https://huggingface.co/Msip/Looped-Qwen4-35B-A3B
+3/ GLM-5.4-style loop (plain recurrence, damp gates, LoRA), trained the same way: below stock on 7 of 12 benchmarks, above on 1. It needs the loop trained in from the start. All checkpoints, protocol and per-item outputs: https://huggingface.co/Msip/Looped-Qwen4-35B-A3B
 
 ## Model-card blurb
 

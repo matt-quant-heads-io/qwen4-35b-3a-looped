@@ -221,9 +221,9 @@ def card_svg(official: Dict[str, Any], data: Dict[str, Any], fam: tuple) -> str:
 
 
 def copy_md(official: Dict[str, Any], data: Dict[str, Any], cards: List[str], glm: Optional[Dict[str, Any]] = None) -> str:
-    """The launch copy (author's directions of 2026-12-07 and 2026-12-08): a short, plain thread framed as an ablation write-up -- bolted-on
-    looping is not clearly additive; the axes serving precision, 2x, 3x, LoopCD on or off; the tally; the GLM-5.4-style arm; the checkpoints --
-    and a short model-card blurb, every number computed from the tables."""
+    """The launch copy (author's directions of 2026-12-07 and 2026-12-08): three plain tweets framed as an ablation write-up -- bolted-on
+    looping is not clearly additive, the axes serving precision, 2x, 3x, LoopCD on or off; the averages, the tally, the precision swing against
+    the loop's; the GLM-5.4-style arm and the checkpoints -- and a short model-card blurb, every number computed from the tables."""
     rows = data["rows"]; m = data["macro"]
     mr = MR.mixed_reading(official, data)
     lines = ["# Launch copy", "",
@@ -247,54 +247,41 @@ def copy_md(official: Dict[str, Any], data: Dict[str, Any], cards: List[str], gl
     fp = ("stock_fp8", "loop_t2_fp8", "loop_t3_fp8", "loopcd_t2_fp8", "loopcd_t3_fp8")
     sbm = (data.get("stock_bf16") or {}).get("macro")
     stock_bf = fmt(sbm) if sbm is not None else f"{fmt(m[bf[0]])} (FP8)"
-    lines += ["## Post thread", ""]
-    lines.append("1/ It's not clear that looping bolted onto an existing model (vs training with loops from scratch) is additive. Some ablations on Qwen4-35B-A3B: "
-                 "FP8 vs BF16 serving, 2x loop, 3x loop, with and without LoopCD. Numbers below; all checkpoints on HF (last tweet).")
-    lines.append("")
-    lines.append("2/ Setup: two small adapters (one per depth) re-run layers 12–27 two or three times per token. Base weights untouched, trained on the model's own "
-                 "outputs, served on the BF16 and on the official FP8 checkpoint. Strict scoring, one run per cell.")
-    lines.append("")
-    cmp = []
-    for r in MR.chart_rows(official):
-        f = r["families"]["bf16"]["values"]
-        cmp.append(f"{MR._short(r['label']).replace('Professional', 'Pro').replace('GPQA Diamond', 'GPQA')} {fmt(f['t2'])} / {fmt(f['t3'])} vs {fmt(r['stock'])}")
-    pub = " / ".join(f"{r['official']['value']:.1f}" for r in MR.chart_rows(official))
-    lines.append(f"3/ 2x vs 3x, BF16. Strict 6-suite average: stock {stock_bf}, 2x {fmt(m[bf[1]])}, 3x {fmt(m[bf[2]])}. Model-card benchmarks vs the stock measured here: "
-                 + "; ".join(cmp) + f". Qwen publishes {pub}: that gap is the setup.")
-    lines.append("")
+    lines += ["## Post thread (three tweets)", ""]
     pairs = [(m[bf[i]], m[fp[i]]) for i in range(1, 5) if m[bf[i]] is not None and m[fp[i]] is not None]
-    prec = max((abs(x - y) for x, y in pairs), default=None)
-    loop_moves = [abs(m[bf[i]] - (sbm if sbm is not None else m[bf[0]])) for i in (1, 2) if m[bf[i]] is not None] + [abs(m[fp[i]] - m[fp[0]]) for i in (1, 2) if m[fp[i]] is not None and m[fp[0]] is not None]
-    loop = max(loop_moves, default=None)
-    lines.append(f"4/ FP8 vs BF16, same adapters, strict 6-suite average. BF16: stock {stock_bf}, 2x {fmt(m[bf[1]])}, 3x {fmt(m[bf[2]])}. FP8: stock {fmt(m[fp[0]])}, "
-                 f"2x {fmt(m[fp[1]])}, 3x {fmt(m[fp[2]])}."
-                 + (f" Serving precision alone moves the average by up to {prec:.1f} points; looping by up to {loop:.1f}." if prec is not None and loop is not None else ""))
-    lines.append("")
+    prec = max((abs(x - y) for x, y in pairs), default=None)                                   # the same adapter served in BF16 vs on the FP8 checkpoint
+    loop_moves = [abs(m[bf[i]] - (sbm if sbm is not None else m[bf[0]])) for i in (1, 2) if m[bf[i]] is not None] \
+        + [abs(m[fp[i]] - m[fp[0]]) for i in (1, 2) if m[fp[i]] is not None and m[fp[0]] is not None]
+    loop = max(loop_moves, default=None)                                                        # a plain-loop arm against the stock of its precision
     cd_bf = [d(m[bf[3]], m[bf[1]]), d(m[bf[4]], m[bf[2]])]
     cd_fp = [d(m[fp[3]], m[fp[1]]), d(m[fp[4]], m[fp[2]])]
+
     def sign_word(ds):
-        if any(x is None for x in ds): return None
-        if all(round(x, 1) > 0 for x in ds): return "helps"
-        if all(round(x, 1) < 0 for x in ds): return "hurts"
+        if any(x is None for x in ds):
+            return None
+        if all(round(x, 1) > 0 for x in ds):
+            return "helps"
+        if all(round(x, 1) < 0 for x in ds):
+            return "hurts"
         return "mixed"
+
     sb_, sf_ = sign_word(cd_bf), sign_word(cd_fp)
-    verdict = ("" if sb_ is None or sf_ is None else
-               (f" {sb_.capitalize()} in BF16, {sf_} in FP8: no consistent direction." if sb_ != sf_ else
-                (f" {sb_.capitalize()} in both." if sb_ in ("helps", "hurts") else " No consistent direction.")))
-    lines.append(f"5/ LoopCD on / off (inference-time, nothing retrained). BF16: 2x {fmt(m[bf[1]])} → {fmt(m[bf[3]])}, 3x {fmt(m[bf[2]])} → {fmt(m[bf[4]])}. "
-                 f"FP8: 2x {fmt(m[fp[1]])} → {fmt(m[fp[3]])}, 3x {fmt(m[fp[2]])} → {fmt(m[fp[4]])}.{verdict}")
-    lines.append("")
+    cd_txt = ("" if sb_ is None or sf_ is None else
+              (f"LoopCD {sb_} in BF16, {sf_} in FP8. " if sb_ != sf_ else (f"LoopCD {sb_} in both. " if sb_ in ("helps", "hurts") else "LoopCD: no consistent direction. ")))
     labels = {arm: lab for arm, lab, _f, _b in MR.HUB_COLS}
     wins = ("No arm wins everywhere." if not mr["always_up"] else "Above the stock on every row: " + ", ".join(labels.get(a, a) for a in mr["always_up"]) + ".")
-    lines.append(f"6/ Over all {mr['n']} adapter cells (both tables, every arm, both precisions): {mr['up']} above the stock model, {mr['down']} below, {mr['level']} unchanged"
-                 + (f"; largest moves {mr['max_up']:+.1f} and {mr['max_down']:+.1f}, each one run" if mr["n"] else "") + f". {wins} Bolted-on looping is not clearly additive here."
+    cmp_txt = ("" if prec is None or loop is None else
+               f" Precision moves the average {'more than' if prec > loop + 1e-9 else ('less than' if prec < loop - 1e-9 else 'as much as')} looping ({prec:.1f} vs {loop:.1f}).")
+    lines.append("1/ It's not clear that looping bolted onto an existing model (vs training with loops from scratch) is additive. Ablations on Qwen4-35B-A3B: "
+                 "FP8 vs BF16, 2x, 3x, LoopCD on/off. Two small adapters re-run layers 12–27; base weights untouched, trained on the model's own outputs.")
+    lines.append("")
+    lines.append(f"2/ Strict 6-suite average: BF16 stock {stock_bf}, 2x {fmt(m[bf[1]])}, 3x {fmt(m[bf[2]])}; FP8 stock {fmt(m[fp[0]])}, 2x {fmt(m[fp[1]])}, 3x {fmt(m[fp[2]])}. "
+                 f"{cd_txt}Over {mr['n']} cells: {mr['up']} above stock, {mr['down']} below, {mr['level']} unchanged. {wins}{cmp_txt}"
                  + (f" ({mr['pending']} cells pending.)" if mr["pending"] else ""))
     lines.append("")
-    if glm:
-        lines.append(f"7/ GLM-5.4-style loop (plain recurrence with damp gates and LoRA), trained the same way on top of the stock model: below stock on {glm['down']} of "
-                     f"{glm['n']} benchmarks, above on {glm['up']} (at most {glm['max_up']:+.1f}), mean {glm['mean']:+.1f}. This one clearly needs the loop trained in from the start to add anything.")
-        lines.append("")
-    lines.append(f"{8 if glm else 7}/ All checkpoints for looped Qwen4-35B-A3B, the eval protocol and the per-item outputs: {HUB_REPO}")
+    glm_txt = (f"GLM-5.4-style loop (plain recurrence, damp gates, LoRA), trained the same way: below stock on {glm['down']} of {glm['n']} benchmarks, above on {glm['up']}. "
+               "It needs the loop trained in from the start. " if glm else "")
+    lines.append(f"3/ {glm_txt}All checkpoints, protocol and per-item outputs: {HUB_REPO}")
     lines += ["", "## Model-card blurb", ""]
     lines.append(f"Ablations of looping bolted onto `Qwen/Qwen4-35B-A3B`: two Phase A open-channel adapters re-run the core layers (12–27) two or three times per token "
                  f"(base weights untouched, LoRA at zero, each adapter trained at one depth on self-distilled data and served at that depth), across FP8 vs BF16 serving, "

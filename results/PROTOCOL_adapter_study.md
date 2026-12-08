@@ -1343,7 +1343,12 @@ tokens to the right) act per token. Files: `/dev/shm/bench/parity/*.json`; the d
   workspace entry; nothing in this study is manifold-constrained); the author was told so. The blurb follows the same
   frame in four sentences. Cells are now classified above / below / level at the tables' own precision -- the
   difference rounded to 0.1 before its sign is read, in `mixed_reading` and its test alike, so a 0.04 difference is
-  level -- and the counts at this revision are unchanged (29 / 31 / 12).
+  level -- and the counts at this revision are unchanged (29 / 31 / 12). On the author's further direction of
+  2026-12-08 (verbatim "make it 3 tweets") the thread is three tweets of at most 280 characters: the thesis, the four
+  axes and the setup; the strict six-suite averages of both precisions, LoopCD's direction read from the signs, the
+  tally of the 72 cells, "no arm wins everywhere" and the precision swing against the loop's ("more than", "less than"
+  or "as much as" chosen from the two figures); the GLM-5.4-style arm's count against stock with the author's
+  conclusion, and the repository link. The model-card benchmark figures left the thread for the card and the tables.
 
 ## 8. Limitations to state with the results
 
